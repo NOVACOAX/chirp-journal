@@ -1,0 +1,147 @@
+import 'dart:isolate';
+
+import 'package:chirp_journal/config/local_auth.dart';
+import 'package:client_information/client_information.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_native_splash/flutter_native_splash.dart';
+import 'package:flutter_quill/flutter_quill.dart';
+import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+// import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:chirp_journal/config/firebase_options.dart';
+import 'package:chirp_journal/config/quick_actions.dart';
+import 'package:chirp_journal/models/app_data_model.dart';
+import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/models/user_model.dart';
+import 'package:chirp_journal/screens/main_wrapper.dart';
+import 'package:chirp_journal/services/binding.dart';
+import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/routes.dart';
+import 'package:chirp_journal/shared/color_schemes.g.dart';
+import 'package:chirp_journal/shared/variables.dart';
+import 'package:quick_actions/quick_actions.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+// import 'package:chirp_journal/config/firebase_messaging.dart';
+
+Future<void> main() async {
+  WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
+  FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
+  SystemChrome.setEnabledSystemUIMode(
+    SystemUiMode.manual,
+    overlays: [SystemUiOverlay.bottom, SystemUiOverlay.top],
+  );
+  Animate.restartOnHotReload = true;
+
+  await GetStorage.init();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  if (!kDebugMode) {
+    // * Pass all uncaught "fatal" errors from the framework to Crashlytics
+    FlutterError.onError = (errorDetails) {
+      FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
+    };
+    // * Pass all uncaught asynchronous errors that aren't handled by the Flutter framework to Crashlytics
+    PlatformDispatcher.instance.onError = (error, stack) {
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      return true;
+    };
+    // * To catch errors that happen outside of the Flutter context, install an error listener on the current Isolate
+    Isolate.current.addErrorListener(
+      RawReceivePort((pair) async {
+        final List<dynamic> errorAndStacktrace = pair;
+        await FirebaseCrashlytics.instance.recordError(
+          errorAndStacktrace.first,
+          errorAndStacktrace.last,
+          fatal: true,
+        );
+      }).sendPort,
+    );
+  }
+
+  // await FirebaseAppCheck.instance.activate(
+  //   // webRecaptchaSiteKey: 'recaptcha-v3-site-key',
+  //   // * Set androidProvider to `AndroidProvider.debug`
+  //   androidProvider: AndroidProvider.debug,
+  // );
+  clientInformation = await ClientInformation.fetch();
+
+  // * Initialize Quick Actions
+  QuickActions quickActions = const QuickActions();
+  setQuickActions(quickActions);
+  quickActions.initialize((String shortcutType) {
+    // * Handle Quick Action based on the shortcutType
+    if (shortcutType == 'new_entry') {
+      // * Handle "New Entry" action
+      if (kDebugMode) {
+        print('Handling new_entry');
+      }
+      // * Navigate to the screen for creating a new entry
+    } else if (shortcutType == 'new_photo_entry') {
+      // * Handle "New Photo Entry" action
+      if (kDebugMode) {
+        print('Handling new_photo_entry');
+      }
+      // * Navigate to the screen for creating a new photo entry
+    } else if (shortcutType == 'new_video_entry') {
+      // * Handle "New Video Entry" action
+      if (kDebugMode) {
+        print('Handling new_video_entry');
+      }
+      // * Navigate to the screen for creating a new video entry
+    } else if (shortcutType == 'new_voice_entry') {
+      // * Handle "New Voice Entry" action
+      if (kDebugMode) {
+        print('Handling new_voice_entry');
+      }
+      // * Navigate to the screen for creating a new voice entry
+    }
+  });
+
+  // final firebaseMessagingService = FirebaseMessagingService();
+  // await firebaseMessagingService.initialize();
+  await Hive.initFlutter();
+  Hive.registerAdapter(AppDataAdapter());
+  await Hive.openBox<AppData>('AppData');
+  appDataBox = Hive.box<AppData>('AppData');
+  Hive.registerAdapter(UserModelAdapter());
+  Hive.registerAdapter(JournalModelAdapter());
+
+  sharedPreferences = await SharedPreferences.getInstance();
+  final bool? appSecurity = sharedPreferences.getBool('appSecurity');
+
+  // ignore: unrelated_type_equality_checks
+  if (appSecurity == true) {
+    await PerformAppAuthentication.authenticate();
+  }
+  FlutterNativeSplash.remove();
+  debugRepaintRainbowEnabled = false;
+  runApp(const MyApp());
+}
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  // * This widget is the root of your application.
+  @override
+  Widget build(BuildContext context) {
+    return GetMaterialApp(
+      localizationsDelegates: FlutterQuillLocalizations.localizationsDelegates,
+      theme: AppFunctions().updateLightThemeData(lightColorScheme()),
+      darkTheme: AppFunctions().updateDarkThemeData(darkColorScheme()),
+      // themeMode: Get.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      themeMode: ThemeMode.system,
+      initialBinding: AuthBinding(),
+      navigatorKey: Get.key,
+      debugShowCheckedModeBanner: true,
+      showPerformanceOverlay: false,
+      getPages: RouteClass.routes,
+      home: const MainWrapper(),
+    );
+  }
+}

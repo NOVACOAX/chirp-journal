@@ -1,0 +1,158 @@
+# Chirp Journal
+
+A feature-rich, cross-platform journaling app built with Flutter. Chirp Journal lets you capture daily thoughts, memories, and media in a beautiful, secure, and adaptive interface — with cloud backup and offline-first local storage.
+
+**Version**: 2.2.0+6 · **Platform**: Android, iOS
+
+---
+
+## Features
+
+- **Rich text editor** — Format entries with bold, italic, headings, lists, links, and more via `flutter_quill`
+- **Media attachments** — Embed images, videos, and audio recordings directly in entries
+- **Calendar view** — Browse and navigate entries by date
+- **Media gallery** — Visual grid of all photos and videos across your journal
+- **Google Drive backup & restore** — Back up your entire journal to your Google account and restore on any device
+- **Biometric lock** — Protect your journal with Face ID / fingerprint via `local_auth`
+- **Google Sign-In & Email/Password auth** — Secure Firebase authentication
+- **export/import** — Export/import entries from other apps.
+- **Dark & light themes** — Fully themed UI with `GetStorage`-persisted preference
+- **Adaptive layout** — Responsive two-pane design for tablets (≥600 px wide), single-pane for phones
+- **Offline-first** — All journal data stored locally in Hive; no internet required to read or write
+<!-- - **Push notifications** — Firebase Cloud Messaging for reminders and updates -->
+<!-- - **Map integration** — View entries with location context on a Google Map -->
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Flutter / Dart |
+| State & DI | GetX (`get`) |
+| Local storage | Hive + `hive_flutter` |
+| Auth | Firebase Authentication + Google Sign-In |
+| Cloud DB | Cloud Firestore (user profiles) |
+| Cloud backup | Google Drive API (`googleapis`) |
+| Rich text | `flutter_quill` (QuillDelta) |
+| Notifications | Firebase Cloud Messaging + `flutter_local_notifications` |
+| Maps | `google_maps_flutter` |
+| PDF | `pdf` + `printing` |
+| Biometrics | `local_auth` |
+| Media | `image_picker`, `video_player`, `audioplayers`, `audio_waveforms` |
+
+---
+
+## Project Structure
+
+```
+lib/
+├── main.dart                   # Entry point — Firebase/Hive init, biometric lock
+├── main_wrapper.dart           # Auth gate routing
+├── models/                     # Hive data models (JournalModel, AppData, UserModel)
+├── services/
+│   ├── auth.dart               # Firebase auth service (europe-west1 region)
+│   ├── backup_restore.dart     # Google Drive backup/restore logic
+│   ├── binding.dart            # GetX AuthBinding — AppDataController, UserController
+│   ├── controllers.dart        # UserController, JournalEntriesController, AppDataController
+│   ├── functions.dart          # AppFunctions utility — file I/O, media, theming, dates
+│   └── routes.dart             # Named routes + AuthMiddleware
+├── screens/
+│   ├── auth/                   # Login, register, welcome screens
+│   ├── home/                   # Home feed
+│   ├── journal/                # Entry editor (Quill)
+│   ├── calendar/               # Calendar view
+│   ├── media/                  # Photo/video gallery
+│   ├── map/                    # Map view
+│   └── settings/               # App settings
+├── shared/
+│   └── variables.dart          # Global reactive singletons + enums
+└── widgets/
+    └── two_pane_scaffold.dart  # Adaptive tablet layout
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) (Dart SDK is bundled)
+- Android SDK / Xcode (for device targets)
+- A Firebase project with **Authentication**, **Firestore**, **Storage**, **Messaging**, **Crashlytics**, and **App Check** enabled
+- Google Maps API key configured for Android and iOS
+- Google Drive API enabled in your Google Cloud project (for backup/restore)
+
+### Setup
+
+```bash
+# 1. Clone the repo
+git clone https://github.com/MAgPIE-The-Brand/chirp_journal.git
+cd chirp_journal
+
+# 2. Install dependencies
+flutter pub get
+
+# 3. Run the app
+flutter run
+```
+
+### Common development commands
+
+```bash
+# Static analysis
+flutter analyze
+
+# Run tests
+flutter test
+
+# Run a single test file
+flutter test test/path/to/test_file.dart
+
+# Regenerate Hive type adapters (required after modifying @HiveType models)
+dart run build_runner build --delete-conflicting-outputs
+
+# Regenerate splash screen assets
+dart run flutter_native_splash:create
+
+# Regenerate app icons
+dart run flutter_launcher_icons
+```
+
+---
+
+## Architecture Notes
+
+**Storage strategy**: Journal entries are stored entirely in Hive (`journalBox`, opened per user UID on sign-in). Entry content is a QuillDelta JSON string; media filenames (not full paths) are stored in the model and resolved at runtime via `AppFunctions().getDirectory()`. User profile data lives in Firestore at `users/{uid}`. App settings (theme, backup status, streak) are in `appDataBox`.
+
+**Navigation flow**:
+```
+MainWrapper
+  ├─ unauthenticated → Welcome → Login / Register
+  └─ authenticated   → TopLevelWrapper (Home | Media | Calendar)
+                           └─ detail pane → Journal (entry editor)
+```
+
+**Hive model rules**: Field numbers are permanent — never reuse a `@HiveField` number after removing a field. Always increment to the next available integer for new fields. Never edit `.g.dart` files manually; regenerate them with `build_runner`.
+
+---
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/my-feature`)
+3. Commit your changes
+4. Push to your fork and open a pull request with a clear description
+
+---
+
+## Contact
+
+- **Email**: https://github.com/NOVACOAX/chirp-journal/issues
+- **GitHub**: [MAgPIE The Brand](https://github.com/MAgPIE-The-Brand)
+
+---
+
+## License
+
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.

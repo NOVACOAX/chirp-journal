@@ -1,0 +1,77 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'journal_model.dart';
+
+// **************************************************************************
+// TypeAdapterGenerator
+// **************************************************************************
+
+class JournalModelAdapter extends TypeAdapter<JournalModel> {
+  @override
+  final int typeId = 0;
+
+  @override
+  JournalModel read(BinaryReader reader) {
+    final numOfFields = reader.readByte();
+    final fields = <int, dynamic>{
+      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
+    };
+    return JournalModel(
+      id: fields[0] as String?,
+      json: fields[1] as String?,
+      images: (fields[2] as List?)?.cast<String>(),
+      videos: (fields[3] as List?)?.cast<String>(),
+      audio: (fields[4] as List?)?.cast<String>(),
+      labels: (fields[5] as List?)?.cast<String>(),
+      latitude: fields[6] as double?,
+      longitude: fields[7] as double?,
+      address: fields[8] as String?,
+      timestamp: fields[9] as DateTime?,
+      lastBackup: fields[10] as DateTime?,
+      favorite: fields[11] as bool,
+      localChanges: fields[12] as bool?,
+    );
+  }
+
+  @override
+  void write(BinaryWriter writer, JournalModel obj) {
+    writer
+      ..writeByte(13)
+      ..writeByte(0)
+      ..write(obj.id)
+      ..writeByte(1)
+      ..write(obj.json)
+      ..writeByte(2)
+      ..write(obj.images)
+      ..writeByte(3)
+      ..write(obj.videos)
+      ..writeByte(4)
+      ..write(obj.audio)
+      ..writeByte(5)
+      ..write(obj.labels)
+      ..writeByte(6)
+      ..write(obj.latitude)
+      ..writeByte(7)
+      ..write(obj.longitude)
+      ..writeByte(8)
+      ..write(obj.address)
+      ..writeByte(9)
+      ..write(obj.timestamp)
+      ..writeByte(10)
+      ..write(obj.lastBackup)
+      ..writeByte(11)
+      ..write(obj.favorite)
+      ..writeByte(12)
+      ..write(obj.localChanges);
+  }
+
+  @override
+  int get hashCode => typeId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is JournalModelAdapter &&
+          runtimeType == other.runtimeType &&
+          typeId == other.typeId;
+}

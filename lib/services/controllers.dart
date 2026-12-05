@@ -1,0 +1,342 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:cloud_firestore/cloud_firestore.dart' as firestore;
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/models/app_data_model.dart';
+import 'package:chirp_journal/models/user_model.dart';
+import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/routes.dart';
+import 'package:chirp_journal/shared/variables.dart';
+
+/// The `UserController` class in Dart manages user authentication and data retrieval using Firebase
+/// services.
+class UserController extends GetxController {
+  static UserController instance = Get.find();
+
+  StreamSubscription<firestore.DocumentSnapshot<Map<String, dynamic>>>?
+      userListener;
+
+  Rxn<User?> user = Rxn<User>();
+  FirebaseAuth auth = FirebaseAuth.instance;
+
+  @override
+  void onReady() {
+    super.onReady();
+    user = Rxn<User?>(auth.currentUser);
+    user.bindStream(auth.authStateChanges());
+    ever(user, _initialScreen);
+  }
+
+  /// The `_initialScreen` function checks if a user is logged in and navigates to the appropriate
+  /// screen while handling journal entries.
+  ///
+  /// Args:
+  ///   user (User): The `user` parameter in the `_initialScreen` function is of type `User?`, which
+  /// means it can either be a `User` object or `null`. The function checks if the `user` is `null` and
+  /// then navigates to different screens based on that condition.
+  void _initialScreen(User? user) async {
+    updateUserData();
+    if (user == null) {
+      Get.offAllNamed(RouteClass.welcome);
+      // if (Get.isRegistered<JournalEntriesController>()) {
+      //   Get.delete<JournalEntriesController>(force: true);
+      // }
+      // await AppFunctions().closeJournalBox();
+      clear();
+    } else {
+      Get.offAllNamed(RouteClass.wrapper);
+      await AppFunctions()
+          .initializeJournalBox(auth.currentUser!.uid)
+          .then((value) {
+        Get.put<JournalEntriesController>(JournalEntriesController(),
+            permanent: true);
+      });
+    }
+  }
+
+  /// The `updateUserData` function listens to the user document from Firestore based on the current user's ID
+  /// and updates the user interface accordingly.
+  void updateUserData() {
+    late String? id = auth.currentUser?.uid;
+    userListener = firestore.FirebaseFirestore.instance
+        .collection('users')
+        .doc(id)
+        .snapshots()
+        .listen((docSnapshot) {
+      if (docSnapshot.exists) {
+        if (kDebugMode) {
+          print('Firestore user doc: ${docSnapshot.data()}');
+        }
+        final userModel = UserModel.fromDocumentSnapshot(doc: docSnapshot);
+        userData.value = userModel;
+        userData.refresh();
+      } else {
+        userData.value = UserModel();
+        userData.refresh();
+      }
+    });
+  }
+
+  /// The `clear` function resets user data and closes the journal box in a Dart application.
+  Future<void> clear() async {
+    userListener?.cancel();
+    userData.value = UserModel();
+    userData.refresh();
+
+    AppData initialData = appData.value;
+    initialData.gAccessToken = null;
+    initialData.gIdToken = null;
+    initialData.backupEmail = null;
+    AppDataController().updateData(initialData);
+
+    if (Get.isRegistered<JournalEntriesController>()) {
+      Get.delete<JournalEntriesController>(force: true);
+    }
+    await AppFunctions().closeJournalBox();
+  }
+}
+
+/// The `JournalEntriesController` class in Dart manages journal entries, including updating, deleting,
+/// saving to local storage, and handling media attachments.
+class JournalEntriesController extends GetxController {
+  static JournalEntriesController instance = Get.find();
+
+  @override
+  void onInit() async {
+    super.onInit();
+    updateJournalEntriesList();
+    initializeCount();
+    journalBox.watch().listen((event) {
+      //* Update journalEntriesList whenever journalBox changes
+      updateJournalEntriesList();
+    });
+  }
+
+  /// The function `updateJournalEntriesList` retrieves journal entries from a box, sorts them by
+  /// timestamp, and updates two lists with the sorted entries.
+  void updateJournalEntriesList() {
+    if (kDebugMode) {
+      print('Called updateJournalEntriesList !!!');
+    }
+    final List<JournalModel> entries = journalBox.values.toList();
+    entries.sort((a, b) => b.timestamp!.compareTo(a.timestamp!));
+    journalEntriesList.value = entries;
+    compiledJournalEntriesList.value = AppFunctions().compileJournalEntries();
+  }
+
+  /// The `deleteEntry` function deletes an entry from a journal, including associated media files, and
+  /// updates consecutive days with entries.
+  ///
+  /// Args:
+  ///   id (String): The `deleteEntry` function takes a required parameter `id` of type `String`. This
+  /// `id` is used to identify the entry that needs to be deleted from the journalEntriesList and
+  /// journalBox.
+  ///
+  /// Returns:
+  ///   The `deleteEntry` function returns a `Future<void>`.
+  Future<void> deleteEntry({required String id}) async {
+    // * Retrieve the entry to get the media lists
+    final entry =
+        journalEntriesList.firstWhereOrNull((element) => element.id == id);
+    if (entry == null) return;
+
+    // * Iterate through images and delete them
+    for (var imageName in entry.images ?? []) {
+      await AppFunctions().deleteFile(name: imageName, type: Filetype.image);
+    }
+
+    // * Iterate through videos and delete them
+    for (var videoName in entry.videos ?? []) {
+      await AppFunctions().deleteFile(name: videoName, type: Filetype.video);
+    }
+
+    // * Iterate through audio files and delete them
+    for (var audioName in entry.audio ?? []) {
+      await AppFunctions().deleteFile(name: audioName, type: Filetype.audio);
+    }
+
+    // * Delete the entry from journalBox
+    await journalBox.delete(id);
+
+    AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
+
+    return;
+  }
+
+  /// The `clear` function clears a journal box, updates the journal entries list, and retrieves the
+  /// consecutive days with entries.
+  Future<void> clear() async {
+    await journalBox.clear();
+    // * Update journalEntriesList after clearing
+    updateJournalEntriesList();
+    AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
+  }
+
+  /// The function `saveEntriesToLocalStorage` saves journal entries to local storage, either as a
+  /// single entry or a list of entries, and updates the consecutive days with entries if the storage is
+  /// modified.
+  ///
+  /// Args:
+  ///   entries (dynamic): The `entries` parameter in the `saveEntriesToLocalStorage` function can be
+  /// either a single `JournalModel` object or a list of `JournalModel` objects. The function checks the
+  /// type of `entries` and then saves them to local storage accordingly.
+  ///
+  /// Returns:
+  ///   The function `saveEntriesToLocalStorage` is returning a `Future<void>`.
+  Future<void> saveEntriesToLocalStorage(dynamic entries) async {
+    int initialLength = journalEntriesList.length;
+    if (entries is JournalModel) {
+      await journalBox.put(entries.id, entries);
+    } else if (entries is List<JournalModel>) {
+      await journalBox.clear(); // * Clear existing entries
+
+      final Map<String, JournalModel> entriesMap = {
+        for (var entry in entries) entry.id ?? 'id': entry,
+      };
+
+      await journalBox.putAll(entriesMap);
+    } else {
+      if (kDebugMode) {
+        print('Invalid argument type');
+      }
+    }
+    if (journalEntriesList.length != initialLength) {
+      AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
+    }
+    AppData initialData = appData.value;
+    initialData.lastLocalUpdate = DateTime.now();
+    AppDataController().updateData(initialData);
+    return;
+  }
+
+  /// The function `removeMediaFromEntry` removes media files from an entry in Hive based on the
+  /// provided media list.
+  ///
+  /// Args:
+  ///   entryId (String): The `entryId` parameter is a required `String` that represents the unique
+  /// identifier of the entry from which you want to remove media.
+  ///   mediaList (List<Map<MediaType, String>>): The `mediaList` parameter is a list of maps where each
+  /// map contains a `MediaType` key and a corresponding file name value. The `MediaType` enum is used
+  /// to determine the type of media (image, video, or audio) that needs to be removed from the entry.
+  ///
+  /// Returns:
+  ///   The `removeMediaFromEntry` function is returning a `Future<void>`.
+  Future<void> removeMediaFromEntry(
+      {required String entryId,
+      required List<Map<MediaType, String>> mediaList}) async {
+    // * Fetch the entry from Hive
+    final entry = journalBox.get(entryId);
+    if (entry != null) {
+      // * Update the entry's media lists based on mediaList
+      for (var media in mediaList) {
+        media.forEach((type, fileName) async {
+          switch (type) {
+            case MediaType.image:
+              AppFunctions().deleteFile(name: fileName, type: Filetype.image);
+              entry.images?.remove(fileName);
+              break;
+            case MediaType.video:
+              AppFunctions().deleteFile(name: fileName, type: Filetype.video);
+              entry.videos?.remove(fileName);
+              break;
+            case MediaType.audio:
+              AppFunctions().deleteFile(name: fileName, type: Filetype.audio);
+              entry.audio?.remove(fileName);
+              break;
+          }
+        });
+      }
+      // * Save the updated entry back to Hive
+      await journalBox.put(entryId, entry);
+    } else {
+      if (kDebugMode) {
+        print('Entry with the provided ID does not exist in Hive.');
+      }
+      // * Handle the case where entry is not found
+    }
+    return;
+  }
+
+  Future<void> initializeCount() async {
+    final AppDataController appDataController = Get.find<AppDataController>();
+    // * Wait for AppDataController to complete its onInit
+    await appDataController.onInitCompleter.future;
+
+    // * Now call the function
+    AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
+  }
+
+  @override
+  void onClose() {
+    journalBox.close();
+    super.onClose();
+  }
+}
+
+/// The `AppDataController` class in Dart manages app data, initializes values from a Hive box, updates
+/// data and theme, and handles theme mode changes.
+class AppDataController extends GetxController {
+  final Completer<void> onInitCompleter = Completer<void>();
+  @override
+  Future<void> onInit() async {
+    super.onInit();
+    // * Initialize the observable with the current value from the Hive box
+    appData.value = appDataBox.get('user_data') ?? AppData();
+    Directory? directory = await AppFunctions().getDirectory(
+      type: Filetype.doc,
+      showDialog: false,
+    );
+
+    // * Set the initial theme
+    updateTheme();
+
+    // * Set up a listener to update the observable whenever the Hive box changes
+    appDataBox.listenable().addListener(() {
+      appData.value = appDataBox.get('user_data') ?? AppData();
+      // * Update the theme whenever the user data changes
+      updateTheme();
+    });
+    AppData initialData = appDataBox.get('user_data') ?? AppData();
+    initialData.directory = directory?.path ?? '';
+    appDataBox.put('user_data', initialData);
+    onInitCompleter.complete();
+  }
+
+  /// The function `updateData` updates the 'user_data' in the appDataBox with the provided newData
+  /// asynchronously.
+  ///
+  /// Args:
+  ///   newData (AppData): The `newData` parameter in the `updateData` function represents the updated
+  /// application data that you want to store in the appDataBox under the key 'user_data'. This
+  /// parameter should be an instance of the `AppData` class.
+  void updateData(AppData newData) async {
+    await appDataBox.put('user_data', newData);
+    appData.refresh();
+  }
+
+  /// The function `updateTheme` updates the theme of the app to the system theme if in debug mode and
+  /// stores new app data if provided.
+  ///
+  /// Args:
+  ///   newData (AppData): The `newData` parameter is an optional parameter of type `AppData`. It is used
+  /// to update the theme data in the `updateTheme` function. If `newData` is provided, it will be stored
+  /// in the `appDataBox` using the key `'user_data'`.
+  ///
+  /// Returns:
+  ///   The `updateTheme` function is returning a `Future<void>`.
+  Future<void> updateTheme({AppData? newData}) async {
+    if (newData != null) {
+      await appDataBox.put('user_data', newData);
+    }
+    if (kDebugMode) {
+      print('Called change theme!!!');
+    }
+    Get.changeThemeMode(ThemeMode.system);
+    return;
+  }
+}

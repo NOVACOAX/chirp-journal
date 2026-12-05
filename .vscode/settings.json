@@ -1,0 +1,16 @@
+{
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "CodeGPT.apiKey": "CodeGPT Plus Beta",
+  "cSpell.words": [
+    "audioplayers",
+    "Cupertino",
+    "Freebird",
+    "journaling",
+    "leusink",
+    "linkify",
+    "magpiethebrand",
+    "rxdart",
+    "Schyler"
+  ],
+  "cmake.ignoreCMakeListsMissing": true
+}
