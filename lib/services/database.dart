@@ -18,7 +18,7 @@ class Database {
     if (kIsWeb) {
       // * Web configuration
     } else {
-      // * Non-Web (Android, iOS, macOS)
+      // * Android and iOS
       firestore.settings = const Settings(persistenceEnabled: true);
     }
   }

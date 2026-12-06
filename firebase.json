@@ -16,23 +16,12 @@
           "fileOutput": "ios/Runner/GoogleService-Info.plist"
         }
       },
-      "macos": {
-        "default": {
-          "projectId": "magpie-journal",
-          "appId": "1:894340920056:ios:d48a1e3fe1896302d4410d",
-          "uploadDebugSymbols": true,
-          "fileOutput": "macos/Runner/GoogleService-Info.plist"
-        }
-      },
       "dart": {
         "lib/config/firebase_options.dart": {
           "projectId": "magpie-journal",
           "configurations": {
             "android": "1:894340920056:android:7350709b4d5bb69dd4410d",
-            "ios": "1:894340920056:ios:d48a1e3fe1896302d4410d",
-            "macos": "1:894340920056:ios:d48a1e3fe1896302d4410d",
-            "web": "1:894340920056:web:8c8c572ae2406c41d4410d",
-            "windows": "1:894340920056:web:8c8c572ae2406c41d4410d"
+            "ios": "1:894340920056:ios:d48a1e3fe1896302d4410d"
           }
         }
       }
