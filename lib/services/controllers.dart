@@ -13,10 +13,20 @@ import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/variables.dart';
 
+/// Sorts entries newest first. Entries without a timestamp (e.g. from a bad
+/// import) sort last instead of crashing the app.
+int compareEntriesNewestFirst(JournalModel a, JournalModel b) {
+  final at = a.timestamp, bt = b.timestamp;
+  if (at == null && bt == null) return 0;
+  if (at == null) return 1;
+  if (bt == null) return -1;
+  return bt.compareTo(at);
+}
+
 /// The `UserController` class in Dart manages user authentication and data retrieval using Firebase
 /// services.
 class UserController extends GetxController {
-  static UserController instance = Get.find();
+  static UserController get instance => Get.find();
 
   StreamSubscription<firestore.DocumentSnapshot<Map<String, dynamic>>>?
       userListener;
@@ -49,13 +59,16 @@ class UserController extends GetxController {
       // await AppFunctions().closeJournalBox();
       clear();
     } else {
+      // * Open the journal box and register the controller before showing
+      // * the home screen; its widgets read both immediately.
+      await AppFunctions().initializeJournalBox(user.uid);
+      if (!Get.isRegistered<JournalEntriesController>()) {
+        Get.put<JournalEntriesController>(
+          JournalEntriesController(),
+          permanent: true,
+        );
+      }
       Get.offAllNamed(RouteClass.wrapper);
-      await AppFunctions()
-          .initializeJournalBox(auth.currentUser!.uid)
-          .then((value) {
-        Get.put<JournalEntriesController>(JournalEntriesController(),
-            permanent: true);
-      });
     }
   }
 
@@ -104,14 +117,18 @@ class UserController extends GetxController {
 /// The `JournalEntriesController` class in Dart manages journal entries, including updating, deleting,
 /// saving to local storage, and handling media attachments.
 class JournalEntriesController extends GetxController {
-  static JournalEntriesController instance = Get.find();
+  // * A getter, not a field: a static field caches the first instance and
+  // * keeps pointing at the deleted controller after sign-out/sign-in.
+  static JournalEntriesController get instance => Get.find();
+
+  StreamSubscription<BoxEvent>? _boxSubscription;
 
   @override
   void onInit() async {
     super.onInit();
     updateJournalEntriesList();
     initializeCount();
-    journalBox.watch().listen((event) {
+    _boxSubscription = journalBox.watch().listen((event) {
       //* Update journalEntriesList whenever journalBox changes
       updateJournalEntriesList();
     });
@@ -124,9 +141,12 @@ class JournalEntriesController extends GetxController {
       print('Called updateJournalEntriesList !!!');
     }
     final List<JournalModel> entries = journalBox.values.toList();
-    entries.sort((a, b) => b.timestamp!.compareTo(a.timestamp!));
+    entries.sort(compareEntriesNewestFirst);
     journalEntriesList.value = entries;
     compiledJournalEntriesList.value = AppFunctions().compileJournalEntries();
+    // * Covers new photos, zip imports and Drive restores: anything that
+    // * lands in the box gets its thumbnail made off the scroll path.
+    AppFunctions().warmThumbnails(entries);
   }
 
   /// The `deleteEntry` function deletes an entry from a journal, including associated media files, and
@@ -190,22 +210,25 @@ class JournalEntriesController extends GetxController {
   ///   The function `saveEntriesToLocalStorage` is returning a `Future<void>`.
   Future<void> saveEntriesToLocalStorage(dynamic entries) async {
     int initialLength = journalEntriesList.length;
+    bool bulkWrite = false;
     if (entries is JournalModel) {
       await journalBox.put(entries.id, entries);
     } else if (entries is List<JournalModel>) {
-      await journalBox.clear(); // * Clear existing entries
-
+      // * Upsert only. Clearing the box first meant that a crash or kill
+      // * between clear() and putAll() lost every entry.
       final Map<String, JournalModel> entriesMap = {
-        for (var entry in entries) entry.id ?? 'id': entry,
+        for (var entry in entries)
+          if (entry.id != null) entry.id!: entry,
       };
-
       await journalBox.putAll(entriesMap);
+      bulkWrite = true;
     } else {
       if (kDebugMode) {
         print('Invalid argument type');
       }
     }
-    if (journalEntriesList.length != initialLength) {
+    if (bulkWrite || journalEntriesList.length != initialLength) {
+      updateJournalEntriesList();
       AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
     }
     AppData initialData = appData.value;
@@ -273,6 +296,7 @@ class JournalEntriesController extends GetxController {
 
   @override
   void onClose() {
+    _boxSubscription?.cancel();
     journalBox.close();
     super.onClose();
   }
@@ -303,6 +327,10 @@ class AppDataController extends GetxController {
     });
     AppData initialData = appDataBox.get('user_data') ?? AppData();
     initialData.directory = directory?.path ?? '';
+    // * These flags are persisted, so a backup/restore killed mid-run would
+    // * otherwise block every future backup and restore.
+    initialData.performingBackup = false;
+    initialData.performingRestore = false;
     appDataBox.put('user_data', initialData);
     onInitCompleter.complete();
   }

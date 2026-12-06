@@ -1,5 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/screens/auth/welcome.dart';
 import 'package:chirp_journal/screens/top_level_wrapper.dart';
 
@@ -15,7 +17,13 @@ class MainWrapper extends StatelessWidget {
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, snapshot) {
           if (snapshot.hasData) {
-            return const TopLevelWrapper();
+            // * UserController opens the user's journal box, registers
+            // * JournalEntriesController, then navigates to the wrapper.
+            // * Showing TopLevelWrapper before that raced the box opening.
+            if (Get.isRegistered<JournalEntriesController>()) {
+              return const TopLevelWrapper();
+            }
+            return const Center(child: CircularProgressIndicator.adaptive());
           } else {
             return const Welcome();
           }

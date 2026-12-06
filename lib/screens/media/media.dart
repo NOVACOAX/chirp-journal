@@ -88,7 +88,6 @@ class _MediaState extends State<Media> {
               SliverPadding(
                 padding: const EdgeInsets.all(5),
                 sliver: SliverGrid(
-                  key: UniqueKey(),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: widget.constraints.maxWidth <= 600
                         ? 2

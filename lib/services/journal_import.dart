@@ -1,0 +1,240 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive_io.dart';
+import 'package:chirp_journal/models/journal_model.dart';
+import 'package:path/path.dart' as p;
+
+/// Result of reading a journal export archive.
+class JournalZipImportResult {
+  JournalZipImportResult({
+    required this.entries,
+    required this.mediaPaths,
+    required this.skippedEntries,
+  });
+
+  final List<JournalModel> entries;
+
+  /// Absolute paths of media files written to the app directory.
+  final List<String> mediaPaths;
+
+  /// Entries that could not be parsed and were left out.
+  final int skippedEntries;
+}
+
+/// Matches thumbnails cached next to the originals: current
+/// `<name>_512_resized.jpg` (plus its `.partial` while being written) and
+/// legacy `<name>_150_resized.png`. They are derived data and never exported,
+/// imported or backed up.
+final RegExp resizedThumbnailPattern = RegExp(
+  r'_\d+_resized\.(png|jpg)(\.partial)?$',
+);
+
+bool isDerivedThumbnail(String path) => resizedThumbnailPattern.hasMatch(path);
+
+/// Joins [relative] onto [root] and returns null when the result would escape
+/// [root] (zip-slip: entries such as `media/../../shared_prefs/x.xml`).
+String? safeJoin(String root, String relative) {
+  final normalizedRoot = p.normalize(p.absolute(root));
+  final target = p.normalize(p.join(normalizedRoot, relative));
+  if (!p.isWithin(normalizedRoot, target)) return null;
+  return target;
+}
+
+double? _toDouble(Object? value) => value is num ? value.toDouble() : null;
+
+DateTime? _toDateTime(Object? value) =>
+    value is String ? DateTime.tryParse(value) : null;
+
+List<String> _toStringList(Object? value) =>
+    value is List ? value.whereType<String>().toList() : <String>[];
+
+/// Parses one entry of a Chirp Journal `journal_entries.json` export.
+///
+/// Tolerates the shapes older exports and hand-edited files produce:
+/// whole-number coordinates, missing lists and missing timestamps. Returns
+/// null when the entry has no id, since the id is the Hive key.
+JournalModel? chirpEntryFromJson(Object? raw, {DateTime? fallbackTimestamp}) {
+  if (raw is! Map) return null;
+  final json = Map<String, dynamic>.from(raw);
+  final id = json['id'];
+  if (id is! String || id.isEmpty) return null;
+
+  return JournalModel(
+    id: id,
+    json: json['json'] is String ? json['json'] as String : null,
+    images: _toStringList(json['images']),
+    videos: _toStringList(json['videos']),
+    audio: _toStringList(json['audio']),
+    labels: _toStringList(json['labels']),
+    latitude: _toDouble(json['latitude']),
+    longitude: _toDouble(json['longitude']),
+    address: json['address'] is String ? json['address'] as String : null,
+    timestamp: _toDateTime(json['timestamp']) ??
+        _toDateTime(json['lastBackup']) ??
+        fallbackTimestamp ??
+        DateTime.now(),
+    lastBackup: _toDateTime(json['lastBackup']),
+    favorite: json['favorite'] == true,
+    localChanges: json['localChanges'] is bool
+        ? json['localChanges'] as bool
+        : null,
+  );
+}
+
+/// Converts Day One rich text (or plain text) to the Quill delta JSON string
+/// this app stores. Supplied by the caller so this file stays free of the
+/// Flutter-dependent helpers in `AppFunctions`.
+typedef DayOneTextConverter = String Function(String dayOneText);
+
+/// Parses one Day One `Journal.json` entry.
+JournalModel? dayOneEntryFromJson(
+  Object? raw,
+  DayOneTextConverter convertText,
+) {
+  if (raw is! Map) return null;
+  final entry = Map<String, dynamic>.from(raw);
+  final id = entry['uuid'];
+  if (id is! String || id.isEmpty) return null;
+
+  List<String> mediaNames(Object? list, String extKey) => list is List
+      ? list
+          .whereType<Map>()
+          .where((m) => m['md5'] != null && m[extKey] != null)
+          .map((m) => '${m['md5']}.${m[extKey]}')
+          .toList()
+      : <String>[];
+
+  final location = entry['location'] is Map ? entry['location'] as Map : null;
+  final text = entry['richText'] ?? entry['text'] ?? '';
+
+  return JournalModel(
+    id: id,
+    json: convertText(text is String ? text : ''),
+    images: mediaNames(entry['photos'], 'type'),
+    videos: mediaNames(entry['videos'], 'type'),
+    audio: mediaNames(entry['audios'], 'format'),
+    labels: _toStringList(entry['tags']),
+    latitude: _toDouble(location?['latitude']),
+    longitude: _toDouble(location?['longitude']),
+    address: location?['address'] is String
+        ? location!['address'] as String
+        : null,
+    timestamp: _toDateTime(entry['creationDate'])?.toLocal() ??
+        _toDateTime(entry['modifiedDate'])?.toLocal() ??
+        DateTime.now(),
+    favorite: entry['starred'] == true,
+  );
+}
+
+/// Which export format [processJournalZip] should read.
+enum JournalZipFormat { chirp, dayOne }
+
+/// Reads a Chirp Journal or Day One export from [zipPath] and copies its
+/// media into `<appDirectory>/media/...`.
+///
+/// The archive is read from disk entry by entry rather than loaded into
+/// memory, so large exports with video do not run the app out of memory.
+/// Safe to call from `Isolate.run`.
+JournalZipImportResult processJournalZip({
+  required String zipPath,
+  required String appDirectory,
+  required JournalZipFormat format,
+  DayOneTextConverter? convertDayOneText,
+}) {
+  final input = InputFileStream(zipPath);
+  final entries = <JournalModel>[];
+  final mediaPaths = <String>[];
+  var skipped = 0;
+
+  try {
+    final archive = ZipDecoder().decodeBuffer(input);
+    final mediaRoot = p.join(appDirectory, 'media');
+
+    for (final file in archive.files) {
+      if (!file.isFile) continue;
+      final name = file.name.replaceAll('\\', '/');
+
+      if (format == JournalZipFormat.chirp && name == 'journal_entries.json') {
+        final decoded = jsonDecode(utf8.decode(file.content as List<int>));
+        if (decoded is! List) {
+          throw const FormatException('journal_entries.json is not a list');
+        }
+        for (final raw in decoded) {
+          final entry = chirpEntryFromJson(raw);
+          entry == null ? skipped++ : entries.add(entry);
+        }
+        continue;
+      }
+
+      if (format == JournalZipFormat.dayOne && name == 'Journal.json') {
+        final decoded = jsonDecode(utf8.decode(file.content as List<int>));
+        final list = decoded is Map ? decoded['entries'] : null;
+        if (list is! List) {
+          throw const FormatException('Journal.json has no entries list');
+        }
+        final convert = convertDayOneText ?? (String s) => s;
+        for (final raw in list) {
+          final entry = dayOneEntryFromJson(raw, convert);
+          entry == null ? skipped++ : entries.add(entry);
+        }
+        continue;
+      }
+
+      final String? relativeTarget = switch (format) {
+        JournalZipFormat.chirp when name.startsWith('media/') =>
+          name.substring('media/'.length),
+        JournalZipFormat.dayOne when name.startsWith('photos/') =>
+          'images/${name.substring('photos/'.length)}',
+        JournalZipFormat.dayOne when name.startsWith('videos/') =>
+          'videos/${name.substring('videos/'.length)}',
+        JournalZipFormat.dayOne when name.startsWith('audios/') =>
+          'audio/${name.substring('audios/'.length)}',
+        JournalZipFormat.dayOne when name.startsWith('pdfs/') =>
+          'documents/${name.substring('pdfs/'.length)}',
+        _ => null,
+      };
+      if (relativeTarget == null || isDerivedThumbnail(relativeTarget)) {
+        continue;
+      }
+
+      final targetPath = safeJoin(mediaRoot, relativeTarget);
+      if (targetPath == null) continue;
+
+      final target = File(targetPath);
+      target.parent.createSync(recursive: true);
+      final output = OutputFileStream(targetPath);
+      try {
+        file.writeContent(output);
+      } finally {
+        output.closeSync();
+      }
+      mediaPaths.add(target.path);
+    }
+  } finally {
+    input.closeSync();
+  }
+
+  return JournalZipImportResult(
+    entries: entries,
+    mediaPaths: mediaPaths,
+    skippedEntries: skipped,
+  );
+}
+
+/// Returns the imported entries that should be written, keeping the local copy
+/// whenever an entry with the same id already exists, so an import never
+/// overwrites edits made since the export.
+List<JournalModel> entriesToMerge({
+  required Iterable<JournalModel> imported,
+  required Set<String?> existingIds,
+}) {
+  final seen = <String>{};
+  return [
+    for (final entry in imported)
+      if (entry.id != null &&
+          !existingIds.contains(entry.id) &&
+          seen.add(entry.id!))
+        entry,
+  ];
+}

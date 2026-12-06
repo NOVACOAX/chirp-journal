@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +6,7 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/audio_duration_widget.dart';
+import 'package:chirp_journal/widgets/local_thumbnail.dart';
 import 'package:chirp_journal/widgets/video_thumbnail_widget.dart';
 
 class MediaIndicator extends StatelessWidget {
@@ -95,29 +94,9 @@ class MediaIndicator extends StatelessWidget {
                         memCacheHeight: size.toInt(),
                         memCacheWidth: size.toInt(),
                       )
-                    : FutureBuilder<File>(
-                        future: AppFunctions().resizeImage(
-                            File(mediaPath.value ?? ''), size.toInt()),
-                        builder: (context, snapshot) {
-                          if (snapshot.connectionState ==
-                                  ConnectionState.done &&
-                              snapshot.hasData) {
-                            return Image.file(
-                              snapshot.data!,
-                              fit: BoxFit.cover,
-                            );
-                          }
-                          return const SizedBox(
-                            width: 10,
-                            height: 10,
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                    // * Grid cells are ~500px wide, so the 512px thumbnail
+                    // * is decoded as-is.
+                    : LocalThumbnail(imagePath: mediaPath.value ?? ''),
               )
             else if (mediaType == 'video')
               Stack(

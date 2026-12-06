@@ -8,6 +8,7 @@ import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/database.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/journal_import.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:flutter/foundation.dart';
@@ -269,7 +270,7 @@ Future<void> doBackup(String accessToken) async {
     return;
   }
   if (kDebugMode) {
-    print('Backup started with token: $accessToken');
+    print('Backup started');
   }
   try {
     // * Only continue if there's a newer local update than the last drive backup.
@@ -595,22 +596,37 @@ Future<List<Map<String, dynamic>>> listDriveAppDataFiles(
   String accessToken,
 ) async {
   final client = HttpClient();
-  final uri = Uri.https('www.googleapis.com', '/drive/v3/files', {
-    'spaces': 'appDataFolder',
-    'fields': 'files(id,name,mimeType,modifiedTime)',
-  });
+  final files = <Map<String, dynamic>>[];
+  String? pageToken;
+  try {
+    // * Drive returns one page at a time; follow nextPageToken to the end.
+    do {
+      final uri = Uri.https('www.googleapis.com', '/drive/v3/files', {
+        'spaces': 'appDataFolder',
+        'fields': 'nextPageToken,files(id,name,mimeType,modifiedTime)',
+        'pageSize': '1000',
+        if (pageToken != null) 'pageToken': pageToken,
+      });
 
-  final req = await client.getUrl(uri);
-  req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $accessToken');
-  final resp = await req.close();
-  final body = await resp.transform(utf8.decoder).join();
+      final req = await client.getUrl(uri);
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $accessToken');
+      final resp = await req.close();
+      final body = await resp.transform(utf8.decoder).join();
 
-  if (resp.statusCode != 200) {
-    throw Exception('Failed to list files: ${resp.statusCode} $body');
+      if (resp.statusCode != 200) {
+        throw Exception('Failed to list files: ${resp.statusCode} $body');
+      }
+
+      final json = jsonDecode(body) as Map<String, dynamic>;
+      files.addAll(
+        (json['files'] as List? ?? const []).cast<Map<String, dynamic>>(),
+      );
+      pageToken = json['nextPageToken'] as String?;
+    } while (pageToken != null);
+  } finally {
+    client.close();
   }
-
-  final json = jsonDecode(body) as Map<String, dynamic>;
-  return (json['files'] as List).cast<Map<String, dynamic>>();
+  return files;
 }
 
 //* Uploads (or updates) a file to Google Drive's appDataFolder using a resumable upload.
@@ -731,8 +747,9 @@ Future<Map<String, dynamic>?> uploadOrUpdateResumable({
       ..set(HttpHeaders.authorizationHeader, 'Bearer $accessToken')
       ..set(HttpHeaders.contentTypeHeader, mimeType);
 
-    final fileBytes = await fileToUpload.readAsBytes();
-    putReq.add(fileBytes);
+    // * Stream the file instead of reading it fully into memory.
+    putReq.contentLength = await fileToUpload.length();
+    await putReq.addStream(fileToUpload.openRead());
     final putResp = await putReq.close();
 
     // * Handle resumable response
@@ -897,26 +914,16 @@ Future<bool> restoreAllBackups(String accessToken) async {
     final httpClient = HttpClient();
     // final restoredMediaPaths = <String>[];
 
-    // * List all files in appDataFolder
-    final listUrl = Uri.https('www.googleapis.com', '/drive/v3/files', {
-      'spaces': 'appDataFolder',
-      'fields': 'files(id,name,mimeType)',
+    // * List every file in appDataFolder (paginated).
+    final List<Map<String, dynamic>> files =
+        await listDriveAppDataFiles(accessToken);
+
+    // * Restore the journal JSON last, after its media is on disk.
+    files.sort((a, b) {
+      final aJson = (a['name'] as String).endsWith('.json') ? 1 : 0;
+      final bJson = (b['name'] as String).endsWith('.json') ? 1 : 0;
+      return aJson - bJson;
     });
-
-    final listReq = await httpClient.getUrl(listUrl);
-    listReq.headers.set(HttpHeaders.authorizationHeader, 'Bearer $accessToken');
-
-    final listResp = await listReq.close();
-    final listBody = await listResp.transform(utf8.decoder).join();
-
-    if (listResp.statusCode != 200) {
-      Analytics.logError(
-        errorMessage: 'Failed to list backup files: $listBody',
-      );
-      throw Exception('Failed to list backup files: $listBody');
-    }
-
-    final files = (jsonDecode(listBody)['files'] as List);
 
     // * Loop through each file
     for (final file in files) {
@@ -948,12 +955,11 @@ Future<bool> restoreAllBackups(String accessToken) async {
         continue;
       }
 
-      final bytes = await consolidateHttpClientResponseBytes(downloadResp);
-
-      // * Create a temporary file for media
+      // * Stream straight to a temp file; buffering a video in memory can
+      // * exhaust the heap.
       final tempDir = await getTemporaryDirectory();
-      final tempFile = File('${tempDir.path}/$fileName');
-      await tempFile.writeAsBytes(bytes, flush: true);
+      final tempFile = File('${tempDir.path}/${fileName.split('/').last}');
+      await downloadResp.pipe(tempFile.openWrite());
 
       // * Handle JSON file separately
       if (fileName.endsWith('.json')) {
@@ -962,13 +968,16 @@ Future<bool> restoreAllBackups(String accessToken) async {
         final journalList = jsonDecode(journalJson) as List<dynamic>;
 
         for (var journalData in journalList) {
-          entryList.add(JournalModel.fromJson(journalData));
+          final entry = chirpEntryFromJson(journalData);
+          if (entry != null) entryList.add(entry);
         }
 
         if (entryList.isNotEmpty) {
           await JournalEntriesController.instance.saveEntriesToLocalStorage(
-            [...entryList, ...journalEntriesList]
-              ..sort((a, b) => b.timestamp!.compareTo(a.timestamp!)),
+            entriesToMerge(
+              imported: entryList,
+              existingIds: journalEntriesList.map((e) => e.id).toSet(),
+            ),
           );
           DialogHelper.successSnackBar(body: 'Entries imported successfully');
         } else {

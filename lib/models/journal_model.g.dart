@@ -28,7 +28,7 @@ class JournalModelAdapter extends TypeAdapter<JournalModel> {
       address: fields[8] as String?,
       timestamp: fields[9] as DateTime?,
       lastBackup: fields[10] as DateTime?,
-      favorite: fields[11] as bool,
+      favorite: fields[11] == null ? false : fields[11] as bool,
       localChanges: fields[12] as bool?,
     );
   }

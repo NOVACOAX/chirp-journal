@@ -121,7 +121,10 @@ class DialogHelper {
   ///   dismissible (bool): The `dismissible` parameter in the `showLoading` function is a boolean
   /// parameter that determines whether the loading dialog can be dismissed by tapping outside of it. If
   /// `dismissible` is set to `true`, the dialog can be dismissed by tapping outside of it. Defaults to false
+  static int _openLoadingDialogs = 0;
+
   static void showLoading([String? message, bool dismissible = false]) {
+    _openLoadingDialogs++;
     Get.dialog(
       barrierDismissible: dismissible,
       Dialog(
@@ -144,11 +147,20 @@ class DialogHelper {
           ),
         ),
       ),
-    );
+    ).whenComplete(() {
+      // * Also covers a dismissible dialog closed by the user.
+      if (_openLoadingDialogs > 0) _openLoadingDialogs--;
+    });
   }
 
   // * Hide loading
+  /// Closes a loading dialog opened by [showLoading]. Does nothing when none
+  /// is open, so callers that hide twice (e.g. in both `catch` and `finally`)
+  /// no longer pop an unrelated dialog or the current page.
   static void hideLoading() {
-    if (Get.isDialogOpen!) Navigator.of(Get.overlayContext!).pop();
+    if (_openLoadingDialogs <= 0) return;
+    if (Get.isDialogOpen == true && Get.overlayContext != null) {
+      Navigator.of(Get.overlayContext!).pop();
+    }
   }
 }

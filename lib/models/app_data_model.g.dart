@@ -18,22 +18,25 @@ class AppDataAdapter extends TypeAdapter<AppData> {
     };
     return AppData()
       ..directory = fields[0] as String?
-      ..isDarkMode = fields[1] as bool
-      ..streak = fields[2] as int
-      ..userEmailFetch = fields[3] as int
+      ..isDarkMode = fields[1] == null ? true : fields[1] as bool
+      ..streak = fields[2] == null ? 0 : fields[2] as int
+      ..userEmailFetch = fields[3] == null ? 0 : fields[3] as int
       ..userEmailFetchTime = fields[4] as DateTime?
-      ..colorScheme = fields[5] as String
+      ..colorScheme =
+          fields[5] == null ? 'ColorSchemes.green' : fields[5] as String
       ..lastSync = fields[7] as DateTime?
-      ..security = fields[8] as bool
+      ..security = fields[8] == null ? false : fields[8] as bool
       ..gAccessToken = fields[9] as String?
       ..gIdToken = fields[10] as String?
       ..backupEmail = fields[11] as String?
       ..lastDriveBackup = fields[12] as DateTime?
       ..lastLocalUpdate = fields[13] as DateTime?
-      ..deletedMedia = (fields[14] as List).cast<String>()
-      ..addedMedia = (fields[15] as List).cast<String>()
-      ..performingBackup = fields[16] as bool
-      ..performingRestore = fields[17] as bool;
+      ..deletedMedia =
+          fields[14] == null ? [] : (fields[14] as List).cast<String>()
+      ..addedMedia =
+          fields[15] == null ? [] : (fields[15] as List).cast<String>()
+      ..performingBackup = fields[16] == null ? false : fields[16] as bool
+      ..performingRestore = fields[17] == null ? false : fields[17] as bool;
   }
 
   @override

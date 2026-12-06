@@ -17,38 +17,21 @@ import 'package:flutter/foundation.dart'
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      return web;
+      throw UnsupportedError(
+        'DefaultFirebaseOptions are not configured for web.',
+      );
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
         return ios;
-      case TargetPlatform.macOS:
-        return macos;
-      case TargetPlatform.windows:
-        return windows;
-      case TargetPlatform.linux:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for linux - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
       default:
         throw UnsupportedError(
           'DefaultFirebaseOptions are not supported for this platform.',
         );
     }
   }
-
-  static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyCEUR1Ft3iQnC0OlsPs_6-NNOHifJltyNk',
-    appId: '1:894340920056:web:8c8c572ae2406c41d4410d',
-    messagingSenderId: '894340920056',
-    projectId: 'magpie-journal',
-    authDomain: 'magpie-journal.firebaseapp.com',
-    storageBucket: 'magpie-journal.appspot.com',
-    measurementId: 'G-74GF1B9X0X',
-  );
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyCmnv77U4kMRlL6jtVPplejD-nv-yKzupc',
@@ -67,27 +50,6 @@ class DefaultFirebaseOptions {
     androidClientId: '894340920056-744o005fv4gantoime5rvtsh0o8bg5rn.apps.googleusercontent.com',
     iosClientId: '894340920056-pqh8lfpp747d5j4m4bigtdr4m07p6vmn.apps.googleusercontent.com',
     iosBundleId: 'com.magpiethebrand.journal',
-  );
-
-  static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: 'AIzaSyA-FsOQFdRxnoW1RK-t8f0QMHJ0HidAB_U',
-    appId: '1:894340920056:ios:d48a1e3fe1896302d4410d',
-    messagingSenderId: '894340920056',
-    projectId: 'magpie-journal',
-    storageBucket: 'magpie-journal.appspot.com',
-    androidClientId: '894340920056-744o005fv4gantoime5rvtsh0o8bg5rn.apps.googleusercontent.com',
-    iosClientId: '894340920056-pqh8lfpp747d5j4m4bigtdr4m07p6vmn.apps.googleusercontent.com',
-    iosBundleId: 'com.magpiethebrand.journal',
-  );
-
-  static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyCEUR1Ft3iQnC0OlsPs_6-NNOHifJltyNk',
-    appId: '1:894340920056:web:8c8c572ae2406c41d4410d',
-    messagingSenderId: '894340920056',
-    projectId: 'magpie-journal',
-    authDomain: 'magpie-journal.firebaseapp.com',
-    storageBucket: 'magpie-journal.appspot.com',
-    measurementId: 'G-74GF1B9X0X',
   );
 
 }

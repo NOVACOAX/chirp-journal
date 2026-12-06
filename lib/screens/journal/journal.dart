@@ -7,6 +7,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:get/get.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
 import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/services/quill_json.dart';
 import 'package:chirp_journal/screens/journal/media_carousel.dart';
 import 'package:chirp_journal/screens/journal/journal_floating_action_button.dart';
 import 'package:chirp_journal/screens/journal/journal_text_edit_toolbar.dart';
@@ -105,7 +106,7 @@ class _JournalState extends State<Journal> {
 
       String jsonString = entry.value?.json ?? '';
       if (jsonString.isNotEmpty) {
-        _controller.document = Document.fromJson(jsonDecode(jsonString));
+        _controller.document = quillDocumentFromJsonString(jsonString);
         addListenerToController(_controller);
       }
     }
