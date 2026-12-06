@@ -137,6 +137,12 @@ MainWrapper
 
 ---
 
+## Roadmap
+
+Planned work and decisions are in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+---
+
 ## Contributing
 
 1. Fork the repository
