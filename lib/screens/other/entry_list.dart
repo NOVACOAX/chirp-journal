@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:get/get.dart';
@@ -7,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/quill_json.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/audio_duration_widget.dart';
+import 'package:chirp_journal/widgets/local_thumbnail.dart';
 import 'package:chirp_journal/widgets/video_thumbnail_widget.dart';
 
 class EntryListWidget extends StatelessWidget {
@@ -25,10 +25,7 @@ class EntryListWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final QuillController controller = QuillController.basic();
-    String jsonString = entry.json ?? '';
-    if (jsonString.isNotEmpty) {
-      controller.document = Document.fromJson(jsonDecode(jsonString));
-    }
+    controller.document = quillDocumentFromJsonString(entry.json);
     var mediaCount =
         (entry.audio?.length ?? 0) +
         (entry.images?.length ?? 0) +
@@ -250,30 +247,9 @@ class _EntryListMediaIndicatorState extends State<EntryListMediaIndicator> {
                               memCacheHeight: 400,
                               memCacheWidth: 400,
                             )
-                          : FutureBuilder<File>(
-                              future: AppFunctions().resizeImage(
-                                File(mediaPath.value ?? ''),
-                                400,
-                              ),
-                              builder: (context, snapshot) {
-                                if (snapshot.connectionState ==
-                                        ConnectionState.done &&
-                                    snapshot.hasData) {
-                                  return Image.file(
-                                    snapshot.data!,
-                                    fit: BoxFit.cover,
-                                  );
-                                }
-                                return const SizedBox(
-                                  width: 5,
-                                  height: 5,
-                                  child: Center(
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                    ),
-                                  ),
-                                );
-                              },
+                          : LocalThumbnail(
+                              imagePath: mediaPath.value ?? '',
+                              cacheWidth: 400,
                             ),
                     )
                   else if (widget.entry.videos?.isNotEmpty ?? false)

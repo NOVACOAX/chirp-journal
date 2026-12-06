@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - prod
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
 
 jobs:
   build-and-deploy:
@@ -24,6 +29,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.41.6
           cache: true
 
       - name: Decode keystore
@@ -46,8 +52,22 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Test
+        run: flutter test
+
+      # Play rejects an upload whose versionCode was used before. Derive a
+      # unique, increasing one per run. Raise BUILD_NUMBER_OFFSET (repo
+      # variable) if a higher code was ever uploaded by hand.
       - name: Build release AAB
-        run: flutter build appbundle --release
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          BUILD_NUMBER_OFFSET: ${{ vars.BUILD_NUMBER_OFFSET || '100' }}
+        run: |
+          flutter build appbundle --release \
+            --build-number=$((BUILD_NUMBER_OFFSET + BUILD_NUMBER))
 
       - name: Upload to Play Store (internal track)
         uses: r0adkll/upload-google-play@v1

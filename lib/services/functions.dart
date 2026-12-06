@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
 import 'dart:isolate';
-// import 'dart:ui' as ui;
+import 'dart:ui' as ui;
 import 'package:archive/archive_io.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dio/dio.dart';
@@ -13,6 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:chirp_journal/services/analytics.dart';
+import 'package:chirp_journal/services/image_sampling.dart';
+import 'package:chirp_journal/services/quill_json.dart';
 import 'package:get_thumbnail_video/index.dart';
 import 'package:local_auth/local_auth.dart';
 // ignore: depend_on_referenced_packages
@@ -33,6 +35,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/database.dart';
+import 'package:chirp_journal/services/journal_import.dart';
 import 'package:chirp_journal/services/storage.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:path/path.dart' as path;
@@ -1047,6 +1050,7 @@ class AppFunctions {
     if (await file!.exists()) {
       // * If file is in images folder, also delete resized versions
       if (file.path.contains('/media/images/')) {
+        forgetThumbnail(file.path);
         try {
           final imagesDir = Directory('${directory.path}/media/images');
           if (await imagesDir.exists()) {
@@ -2002,6 +2006,10 @@ class AppFunctions {
       if (kDebugMode) {
         print('Error initializing journalBox: $e');
       }
+      // * Rethrow: swallowing this left `journalBox` uninitialized and the
+      // * app crashed later with an unhelpful LateInitializationError.
+      Analytics.logError(errorMessage: 'Error initializing journalBox: $e');
+      rethrow;
     }
   }
 
@@ -2118,7 +2126,16 @@ class AppFunctions {
         if (mediaDirectory != null) {
           mediaDirectory = Directory('${mediaDirectory.path}/media');
           if (await mediaDirectory.exists()) {
-            await encoder.addDirectory(mediaDirectory);
+            // * Add files one by one so cached calendar thumbnails
+            // * (`*_150_resized.png`) stay out of the export.
+            final String mediaParent = mediaDirectory.parent.path;
+            await for (final entity in mediaDirectory.list(recursive: true)) {
+              if (entity is! File || isDerivedThumbnail(entity.path)) continue;
+              final String zipName = entity.path
+                  .substring(mediaParent.length + 1)
+                  .replaceAll(Platform.pathSeparator, '/');
+              await encoder.addFile(entity, zipName);
+            }
           }
         }
 
@@ -2160,11 +2177,8 @@ class AppFunctions {
           if (kDebugMode) {
             print('Export file: ${file.path}');
           }
-          // * Read the content of the source file
-          final contents = await createdFile.readAsBytes();
-
-          // * Write the content to the destination file
-          await file.writeAsBytes(contents);
+          // * Copy on disk; reading a large export into memory can crash.
+          await createdFile.copy(file.path);
           DialogHelper.hideLoading();
           DialogHelper.successSnackBar(body: 'Entries exported successfully');
           Analytics.logExportJournal(
@@ -2213,11 +2227,8 @@ class AppFunctions {
   Future<void> importJournal<T>({
     JournalImportType importType = JournalImportType.chirpJournal,
   }) async {
-    Directory? directory;
-    if (appData.value.directory != null) {
-      directory = Directory(appData.value.directory!);
-    }
-    if (directory == null) {
+    final String? appDirectory = appData.value.directory;
+    if (appDirectory == null || appDirectory.isEmpty) {
       DialogHelper.errorSnackBar(body: 'App Directory not found!');
       return;
     }
@@ -2227,174 +2238,78 @@ class AppFunctions {
       fileExtensions: ['zip'],
     );
     final File? file = files.isNotEmpty ? files.first : null;
+    if (file == null) return;
 
-    if (file != null) {
-      DialogHelper.showLoading('Importing .zip file');
-      try {
-        // * Read file bytes
-        final bytes = file.readAsBytesSync();
-        DialogHelper.hideLoading();
+    final String zipPath = file.path;
+    final JournalZipFormat format = importType == JournalImportType.dayOneJournal
+        ? JournalZipFormat.dayOne
+        : JournalZipFormat.chirp;
 
-        // * Run heavy processing in an isolate
-        DialogHelper.showLoading('Processing .zip file');
-        final importResult = await Isolate.run(() {
-          return _processJournalZip(bytes, directory!.path, importType);
-        });
-        DialogHelper.hideLoading();
-        final journalList = importResult.$1;
-        final addedMediaPaths = importResult.$2;
-
-        // * Update added media paths in the main thread
-        if (addedMediaPaths.isNotEmpty) {
-          AppData initialData = appData.value;
-          initialData.addedMedia = [
-            ...initialData.addedMedia,
-            ...addedMediaPaths,
-          ];
-          AppDataController().updateData(initialData);
-          if (kDebugMode) {
-            print('Added media paths: $addedMediaPaths');
-          }
-        }
-
-        // * Save processed data to Hive in the main thread
-        DialogHelper.showLoading('Saving entries to Journal');
-        if (journalList.isNotEmpty) {
-          await JournalEntriesController.instance.saveEntriesToLocalStorage(
-            [...journalList, ...journalEntriesList]
-              ..sort((a, b) => b.timestamp!.compareTo(a.timestamp!)),
-          );
-          DialogHelper.hideLoading();
-          DialogHelper.successSnackBar(body: 'Entries imported successfully');
-          Analytics.logImportJournal(journalType: importType);
-        } else {
-          DialogHelper.hideLoading();
-          DialogHelper.errorSnackBar(
-            body: 'No valid entries found in the file.',
-          );
-        }
-      } catch (e) {
-        if (kDebugMode) {
-          print('Error importing entries: $e');
-        }
-        DialogHelper.hideLoading();
-        DialogHelper.errorSnackBar(
-          title: 'Error Importing File',
-          body: 'Something went wrong!',
-        );
-      } finally {
-        DialogHelper.hideLoading();
-      }
-    }
-  }
-
-  // * Heavy computation isolated into a separate function
-  (List<JournalModel>, List<String>) _processJournalZip(
-    List<int> zipBytes,
-    String appDirectory,
-    JournalImportType importType,
-  ) {
-    final archive = ZipDecoder().decodeBytes(zipBytes);
-    final List<JournalModel> entryList = [];
-    final List<String> addedMediaPaths = [];
-    for (final file in archive) {
-      if (importType == JournalImportType.chirpJournal) {
-        if (file.name == 'journal_entries.json') {
-          final journalJson = utf8.decode(file.content as List<int>);
-          final journalList = jsonDecode(journalJson) as List<dynamic>;
-
-          for (var journalData in journalList) {
-            entryList.add(JournalModel.fromJson(journalData));
-          }
-        } else if (file.isFile && file.name.startsWith('media/')) {
-          final mediaDirectoryPath = '$appDirectory/media';
-          final relativeFilePath = file.name.substring('media/'.length);
-          final filePath = '$mediaDirectoryPath/$relativeFilePath';
-          final mediaFile = File(filePath);
-
-          if (!mediaFile.parent.existsSync()) {
-            mediaFile.parent.createSync(recursive: true);
-          }
-
-          mediaFile.writeAsBytesSync(file.content as List<int>);
-
-          addedMediaPaths.add(mediaFile.path);
-        }
-      } else if (importType == JournalImportType.dayOneJournal) {
-        if (file.name == 'Journal.json') {
-          final journalJson = utf8.decode(file.content as List<int>);
-          final journalData = jsonDecode(journalJson) as Map<String, dynamic>;
-          final entries = journalData['entries'] as List<dynamic>;
-
-          for (var entryData in entries) {
-            entryList.add(
-              JournalModel(
-                id: entryData['uuid'],
-                json: markdownToQuillDelta(
-                  jsonToMarkdown(
-                    entryData['richText'] ?? entryData['text'] ?? '',
-                  ),
-                ),
-                images:
-                    (entryData['photos'] as List?)
-                        ?.map((photo) => '${photo['md5']}.${photo['type']}')
-                        .toList() ??
-                    [],
-                videos:
-                    (entryData['videos'] as List?)
-                        ?.map((video) => '${video['md5']}.${video['type']}')
-                        .toList() ??
-                    [],
-                audio:
-                    (entryData['audios'] as List?)
-                        ?.map((audio) => '${audio['md5']}.${audio['format']}')
-                        .toList() ??
-                    [],
-                labels: List<String>.from(entryData['tags'] ?? []),
-                latitude: entryData['location']?['latitude'],
-                longitude: entryData['location']?['longitude'],
-                address: entryData['location']?['address'],
-                timestamp: Timestamp.fromDate(
-                  DateTime.parse(entryData['creationDate']),
-                ).toDate(),
-                favorite: entryData['starred'] ?? false,
+    DialogHelper.showLoading('Importing .zip file');
+    try {
+      // * Read and unpack in an isolate, streaming from disk. Only plain
+      // * values are captured so the closure can be sent to the isolate.
+      final JournalZipImportResult result = await Isolate.run(
+        () => processJournalZip(
+          zipPath: zipPath,
+          appDirectory: appDirectory,
+          format: format,
+          convertDayOneText: (text) =>
+              AppFunctions().markdownToQuillDelta(
+                AppFunctions().jsonToMarkdown(text),
               ),
-            );
-          }
-        }
-        // * Handle media files from the root directory
-        else if (file.isFile) {
-          String targetDirectory;
+        ),
+      );
 
-          if (file.name.startsWith('photos/')) {
-            targetDirectory = '$appDirectory/media/images';
-          } else if (file.name.startsWith('videos/')) {
-            targetDirectory = '$appDirectory/media/videos';
-          } else if (file.name.startsWith('audios/')) {
-            targetDirectory = '$appDirectory/media/audio';
-          } else if (file.name.startsWith('pdfs/')) {
-            targetDirectory = '$appDirectory/media/documents';
-          } else {
-            continue; // * Skip files that are not in the expected directories
-          }
-
-          final String relativeFilePath = file.name.substring(
-            file.name.indexOf('/') + 1,
-          );
-          final String filePath = '$targetDirectory/$relativeFilePath';
-          final mediaFile = File(filePath);
-
-          if (!mediaFile.parent.existsSync()) {
-            mediaFile.parent.createSync(recursive: true);
-          }
-
-          mediaFile.writeAsBytesSync(file.content as List<int>);
-          addedMediaPaths.add(mediaFile.path);
-        }
+      if (result.mediaPaths.isNotEmpty) {
+        AppData initialData = appData.value;
+        initialData.addedMedia = {
+          ...initialData.addedMedia,
+          ...result.mediaPaths,
+        }.toList();
+        AppDataController().updateData(initialData);
       }
-    }
 
-    return (entryList, addedMediaPaths);
+      final toWrite = entriesToMerge(
+        imported: result.entries,
+        existingIds: journalEntriesList.map((e) => e.id).toSet(),
+      );
+
+      DialogHelper.hideLoading();
+      if (result.entries.isEmpty) {
+        DialogHelper.errorSnackBar(
+          body: 'No valid entries found in the file.',
+        );
+        return;
+      }
+
+      await JournalEntriesController.instance.saveEntriesToLocalStorage(
+        toWrite,
+      );
+      final alreadyPresent = result.entries.length - toWrite.length;
+      DialogHelper.successSnackBar(
+        body: [
+          'Imported ${toWrite.length} '
+              '${toWrite.length == 1 ? 'entry' : 'entries'}',
+          if (alreadyPresent > 0) '$alreadyPresent already in your journal',
+          if (result.skippedEntries > 0)
+            '${result.skippedEntries} could not be read',
+        ].join(' · '),
+      );
+      Analytics.logImportJournal(journalType: importType);
+    } catch (e, stack) {
+      if (kDebugMode) {
+        print('Error importing entries: $e\n$stack');
+      }
+      Analytics.logError(errorMessage: 'Error importing entries: $e');
+      DialogHelper.hideLoading();
+      DialogHelper.errorSnackBar(
+        title: 'Error Importing File',
+        body: e is FormatException
+            ? 'This file is not a valid journal export.'
+            : 'Something went wrong!',
+      );
+    }
   }
 
   /// The function `jsonToMarkdown` converts a JSON string containing structured text content into
@@ -2489,7 +2404,7 @@ class AppFunctions {
   ///   A JSON-encoded Quill Delta object representing the converted markdown content.
   String markdownToQuillDelta(String markdown) {
     if (markdown.isEmpty) {
-      return jsonEncode({"ops": []}); // * Return an empty Quill Delta
+      return jsonEncode(emptyQuillOps); // * Empty Quill delta (must be a non-empty list)
     }
     // * Configure the markdown parser
     final mdDocument = md.Document(encodeHtml: false);
@@ -2571,32 +2486,114 @@ class AppFunctions {
     }
   }
 
-  /// This Dart function resizes an image file to a specified width and compresses it before returning
-  /// the resized file.
-  ///
-  /// Args:
-  ///   imageFile (File): The `imageFile` parameter is the original image file that you want to resize.
-  ///   targetWidth (int): The `targetWidth` parameter in the `resizeImage` function represents the
-  /// desired width in pixels to which the image should be resized. This parameter specifies the width
-  /// that the image should be scaled down to while maintaining its aspect ratio.
-  ///
-  /// Returns:
-  ///   The function `resizeImage` returns a `Future<File>`, which represents a file that has been
-  /// resized and potentially compressed.
-  Future<File> resizeImage(File imageFile, int targetWidth) async {
-    final resizedFilePath = '${imageFile.path}_${targetWidth}_resized.png';
-    final resizedFile = File(resizedFilePath);
+  /// Short side, in pixels, of the one on-disk thumbnail per photo. The home
+  /// list, media grid and calendar all share it and scale it down at decode
+  /// time with `cacheWidth`, so each photo is only ever decoded once.
+  static const int thumbnailSize = 512;
 
-    // * If the resized file already exists, return it directly.
-    if (await resizedFile.exists()) {
-      return resizedFile;
+  /// Thumbnail generation decodes a full photo on a native thread pool. Two
+  /// at a time keeps scrolling smooth; the plugin's own pool runs 8, which
+  /// caused GC storms of 20-30 MB every second.
+  static final TaskQueue<File> _thumbnailQueue = TaskQueue<File>(
+    maxConcurrent: 2,
+  );
+
+  /// Thumbnails known to exist on disk, keyed by original image path, so a
+  /// tile scrolled back into view can show its image in the same frame.
+  static final Map<String, File> _readyThumbnails = {};
+
+  /// Image paths already handed to [warmThumbnails] this session.
+  static final Set<String> _warmedThumbnails = {};
+  static bool _legacyThumbnailsCleaned = false;
+
+  String thumbnailPathFor(String imagePath) =>
+      '${imagePath}_${thumbnailSize}_resized.jpg';
+
+  /// The thumbnail for [imagePath] if it is already known to be on disk.
+  File? readyThumbnail(String imagePath) => _readyThumbnails[imagePath];
+
+  /// Returns the thumbnail for [imagePath], generating it if needed.
+  ///
+  /// [urgent] requests (a tile on screen) jump ahead of background warming.
+  Future<File> thumbnail(String imagePath, {bool urgent = true}) async {
+    final ready = _readyThumbnails[imagePath];
+    if (ready != null) return ready;
+
+    // * Checked outside the queue so existing thumbnails never wait
+    // * behind a decode.
+    final thumbnailFile = File(thumbnailPathFor(imagePath));
+    if (await thumbnailFile.exists()) {
+      return _readyThumbnails[imagePath] = thumbnailFile;
     }
+
+    final created = await _thumbnailQueue.run(
+      imagePath,
+      () => _createThumbnail(File(imagePath), thumbnailFile),
+      urgent: urgent,
+    );
+    return _readyThumbnails[imagePath] = created;
+  }
+
+  /// Drops the cached thumbnail for [imagePath] (call after deleting it).
+  void forgetThumbnail(String imagePath) {
+    _readyThumbnails.remove(imagePath);
+    _warmedThumbnails.remove(imagePath);
+  }
+
+  /// Generates missing thumbnails for every local image in [entries] in the
+  /// background, so scrolling finds them ready instead of decoding photos.
+  ///
+  /// Cheap to call on every journal change: images already seen this
+  /// session are skipped without touching the disk.
+  void warmThumbnails(Iterable<JournalModel> entries) {
+    for (final entry in entries) {
+      for (final name in entry.images ?? const <String>[]) {
+        final path = getFilePath(type: Filetype.image, name: name);
+        if (path == null || isRemoteUrl(path)) continue;
+        if (!_warmedThumbnails.add(path)) continue;
+        thumbnail(path, urgent: false).ignore();
+      }
+    }
+    if (!_legacyThumbnailsCleaned) {
+      _legacyThumbnailsCleaned = true;
+      _deleteLegacyThumbnails().ignore();
+    }
+  }
+
+  bool isRemoteUrl(String path) {
+    final uri = Uri.tryParse(path);
+    return uri != null && uri.hasScheme && uri.host.isNotEmpty;
+  }
+
+  /// Removes the PNG thumbnails older builds made at 150/400/600-ish sizes.
+  Future<void> _deleteLegacyThumbnails() async {
+    final directory = appData.value.directory;
+    if (directory == null) return;
+    final imagesDir = Directory('$directory/media/images');
+    if (!await imagesDir.exists()) return;
+    final legacy = RegExp(r'_\d+_resized\.png$');
+    await for (final entity in imagesDir.list()) {
+      if (entity is File && legacy.hasMatch(entity.path)) {
+        await entity.delete().then((_) {}, onError: (_) {});
+      }
+    }
+  }
+
+  Future<File> _createThumbnail(File imageFile, File thumbnailFile) async {
+    // * Another caller may have finished it since the check in thumbnail().
+    if (await thumbnailFile.exists()) return thumbnailFile;
 
     final compressedBytes = await FlutterImageCompress.compressWithFile(
       imageFile.absolute.path,
-      minWidth: targetWidth,
-      quality: 90, // * Adjust quality as needed (0-100)
-      format: CompressFormat.png,
+      // * Both bounds = target so the shorter side lands on thumbnailSize.
+      // * The plugin's default minHeight (1920) otherwise yields ~1440x1920.
+      minWidth: thumbnailSize,
+      minHeight: thumbnailSize,
+      // * Subsample during decode instead of decoding the full-size original.
+      inSampleSize: await _decodeSampleSize(imageFile, thumbnailSize),
+      // * JPEG: several times faster to encode and smaller than PNG.
+      quality: 85,
+      format: CompressFormat.jpeg,
     );
 
     if (compressedBytes == null) {
@@ -2604,10 +2601,28 @@ class AppFunctions {
       throw Exception('Failed to compress image');
     }
 
-    // * Write the compressed bytes to a new file.
-    await resizedFile.writeAsBytes(compressedBytes);
+    // * Write then rename, so a half-written file never passes the exists()
+    // * check above.
+    final partial = File('${thumbnailFile.path}.partial');
+    await partial.writeAsBytes(compressedBytes, flush: true);
+    return partial.rename(thumbnailFile.path);
+  }
 
-    return resizedFile;
+  /// Reads only the image header to pick a decode sample size. Falls back to 1
+  /// (full decode, the old behaviour) for formats the engine can't sniff.
+  Future<int> _decodeSampleSize(File imageFile, int target) async {
+    ui.ImmutableBuffer? buffer;
+    ui.ImageDescriptor? descriptor;
+    try {
+      buffer = await ui.ImmutableBuffer.fromFilePath(imageFile.path);
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      return thumbnailSampleSize(descriptor.width, descriptor.height, target);
+    } catch (_) {
+      return 1;
+    } finally {
+      descriptor?.dispose();
+      buffer?.dispose();
+    }
   }
 
   // !

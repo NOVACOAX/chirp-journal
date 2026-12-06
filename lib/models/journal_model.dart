@@ -31,7 +31,7 @@ class JournalModel extends HiveObject {
   DateTime? timestamp;
   @HiveField(10)
   DateTime? lastBackup;
-  @HiveField(11)
+  @HiveField(11, defaultValue: false)
   bool favorite = false;
   @HiveField(12)
   bool? localChanges;

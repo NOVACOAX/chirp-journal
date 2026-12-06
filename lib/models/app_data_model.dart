@@ -9,25 +9,25 @@ class AppData extends HiveObject {
   @HiveField(0)
   String? directory;
 
-  @HiveField(1)
+  @HiveField(1, defaultValue: true)
   bool isDarkMode = true;
 
-  @HiveField(2)
+  @HiveField(2, defaultValue: 0)
   int streak = 0;
 
-  @HiveField(3)
+  @HiveField(3, defaultValue: 0)
   int userEmailFetch = 0;
 
   @HiveField(4)
   DateTime? userEmailFetchTime;
 
-  @HiveField(5)
+  @HiveField(5, defaultValue: 'ColorSchemes.green')
   String colorScheme = 'ColorSchemes.green';
 
   @HiveField(7)
   DateTime? lastSync;
 
-  @HiveField(8)
+  @HiveField(8, defaultValue: false)
   bool security = false;
 
   @HiveField(9)
@@ -40,20 +40,20 @@ class AppData extends HiveObject {
   String? backupEmail;
 
   @HiveField(12)
-   DateTime? lastDriveBackup;
+  DateTime? lastDriveBackup;
 
   @HiveField(13)
-   DateTime? lastLocalUpdate;
+  DateTime? lastLocalUpdate;
 
-  @HiveField(14)
-   List<String> deletedMedia = [];
+  @HiveField(14, defaultValue: <String>[])
+  List<String> deletedMedia = [];
 
-  @HiveField(15)
-   List<String> addedMedia = [];
+  @HiveField(15, defaultValue: <String>[])
+  List<String> addedMedia = [];
 
-  @HiveField(16)
-   bool performingBackup = false;
+  @HiveField(16, defaultValue: false)
+  bool performingBackup = false;
 
-  @HiveField(17)
-   bool performingRestore = false;
+  @HiveField(17, defaultValue: false)
+  bool performingRestore = false;
 }

@@ -107,8 +107,7 @@ Future<void> main() async {
   // await firebaseMessagingService.initialize();
   await Hive.initFlutter();
   Hive.registerAdapter(AppDataAdapter());
-  await Hive.openBox<AppData>('AppData');
-  appDataBox = Hive.box<AppData>('AppData');
+  appDataBox = await openAppDataBox();
   Hive.registerAdapter(UserModelAdapter());
   Hive.registerAdapter(JournalModelAdapter());
 
@@ -122,6 +121,26 @@ Future<void> main() async {
   FlutterNativeSplash.remove();
   debugRepaintRainbowEnabled = false;
   runApp(const MyApp());
+}
+
+/// Opens the app-settings box. If its contents can't be read (for example a
+/// record written by an incompatible build), the box is rebuilt from defaults
+/// rather than crashing on every launch. It holds only settings and backup
+/// bookkeeping; journal entries live in per-user boxes and are untouched.
+Future<Box<AppData>> openAppDataBox() async {
+  try {
+    return await Hive.openBox<AppData>('AppData');
+  } catch (error, stack) {
+    if (!kDebugMode) {
+      await FirebaseCrashlytics.instance.recordError(
+        error,
+        stack,
+        reason: 'AppData box unreadable; resetting to defaults',
+      );
+    }
+    await Hive.deleteBoxFromDisk('AppData');
+    return Hive.openBox<AppData>('AppData');
+  }
 }
 
 class MyApp extends StatelessWidget {
