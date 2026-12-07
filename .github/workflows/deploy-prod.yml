@@ -68,13 +68,43 @@ jobs:
       # Play rejects an upload whose versionCode was used before. Derive a
       # unique, increasing one per run. Raise BUILD_NUMBER_OFFSET (repo
       # variable) if a higher code was ever uploaded by hand.
+      # The version name (x.y.z) comes from pubspec.yaml.
+      # --split-debug-info and --obfuscate strip Dart symbols out of the app
+      # to shrink it; the symbols land in build/symbols and are kept below.
       - name: Build release AAB
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           BUILD_NUMBER_OFFSET: ${{ vars.BUILD_NUMBER_OFFSET || '100' }}
         run: |
           flutter build appbundle --release \
-            --build-number=$((BUILD_NUMBER_OFFSET + BUILD_NUMBER))
+            --build-number=$((BUILD_NUMBER_OFFSET + BUILD_NUMBER)) \
+            --obfuscate \
+            --split-debug-info=build/symbols
+
+      # Needed to read obfuscated Dart stack traces (`flutter symbolize`).
+      - name: Keep Dart debug symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: dart-symbols-${{ github.run_number }}
+          path: build/symbols
+          retention-days: 90
+
+      # Lets Crashlytics show readable Dart stack traces. Skipped until the
+      # FIREBASE_SERVICE_ACCOUNT_JSON secret exists (a service account with
+      # the "Firebase Crashlytics Admin" role on magpie-journal).
+      - name: Upload Dart symbols to Crashlytics
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT_JSON is not set; Crashlytics Dart traces will stay obfuscated. Symbols are in the dart-symbols artifact."
+            exit 0
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          npx --yes firebase-tools crashlytics:symbols:upload \
+            --app=1:894340920056:android:7350709b4d5bb69dd4410d \
+            build/symbols
 
       - name: Upload to Play Store (internal track)
         uses: r0adkll/upload-google-play@v1
@@ -82,5 +112,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.magpiethebrand.journal
           releaseFiles: build/app/outputs/bundle/release/app-release.aab
+          # * R8 mapping, so Play Console can deobfuscate Java/Kotlin crashes.
+          mappingFile: build/app/outputs/mapping/release/mapping.txt
           track: internal
           status: completed
