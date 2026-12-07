@@ -74,36 +74,9 @@ Future<void> main() async {
   clientInformation = await ClientInformation.fetch();
 
   // * Initialize Quick Actions
-  QuickActions quickActions = const QuickActions();
-  setQuickActions(quickActions);
-  quickActions.initialize((String shortcutType) {
-    // * Handle Quick Action based on the shortcutType
-    if (shortcutType == 'new_entry') {
-      // * Handle "New Entry" action
-      if (kDebugMode) {
-        print('Handling new_entry');
-      }
-      // * Navigate to the screen for creating a new entry
-    } else if (shortcutType == 'new_photo_entry') {
-      // * Handle "New Photo Entry" action
-      if (kDebugMode) {
-        print('Handling new_photo_entry');
-      }
-      // * Navigate to the screen for creating a new photo entry
-    } else if (shortcutType == 'new_video_entry') {
-      // * Handle "New Video Entry" action
-      if (kDebugMode) {
-        print('Handling new_video_entry');
-      }
-      // * Navigate to the screen for creating a new video entry
-    } else if (shortcutType == 'new_voice_entry') {
-      // * Handle "New Voice Entry" action
-      if (kDebugMode) {
-        print('Handling new_voice_entry');
-      }
-      // * Navigate to the screen for creating a new voice entry
-    }
-  });
+  // * Home-screen shortcuts. A shortcut that launched the app waits in
+  // * AppActions until the journal is open.
+  setQuickActions(const QuickActions());
 
   // final firebaseMessagingService = FirebaseMessagingService();
   // await firebaseMessagingService.initialize();

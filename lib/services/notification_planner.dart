@@ -38,7 +38,7 @@ class NotificationPrefs {
 enum NotificationKind { daily, onThisDay, streak }
 
 /// Payloads, also used by [AppActions] when a notification is tapped.
-const String newEntryPayload = 'new_entry';
+const String newEntryPayload = 'reminder_new_entry';
 const String onThisDayPayload = 'on_this_day';
 
 class PlannedNotification {

@@ -1,6 +1,8 @@
+import 'package:chirp_journal/config/quick_actions.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
+import 'package:chirp_journal/services/entry_media.dart';
 import 'package:chirp_journal/services/notification_planner.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/foundation.dart';
@@ -45,7 +47,33 @@ class AppActions {
         await newEntry(button: NewEntryButtonType.notification);
       case onThisDayPayload:
         openOnThisDay();
+      case quickNewEntry:
+        await newEntry(button: NewEntryButtonType.quickAction);
+      case quickNewPhotoEntry:
+        await newMediaEntry(FileSelectType.photoCapture);
+      case quickNewVideoEntry:
+        await newMediaEntry(FileSelectType.video);
+      case quickNewVoiceEntry:
+        await newMediaEntry(FileSelectType.audioCapture);
     }
+  }
+
+  /// Captures media first and only then creates the entry, so cancelling
+  /// the camera or recorder leaves no empty entry behind.
+  static Future<void> newMediaEntry(FileSelectType source) async {
+    final media = await captureMedia(source);
+    if (media.isEmpty) return;
+    final entry = JournalModel(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      timestamp: DateTime.now(),
+    );
+    attachMedia(entry, media);
+    await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
+    selectedEntryId.value = entry.id!;
+    Analytics.logEntryCreate(
+      page: NewEntryPageType.home,
+      buttonClicked: NewEntryButtonType.quickAction,
+    );
   }
 
   /// Creates an empty entry and opens it, like the + button does.

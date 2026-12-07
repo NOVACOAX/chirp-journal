@@ -96,6 +96,9 @@ class _JournalState extends State<Journal> {
     super.initState();
     _controller = QuillController.basic(
       config: QuillControllerConfig(
+        // * Image paste is only available through Quill's experimental
+        // * clipboard API. Recheck this when upgrading flutter_quill.
+        // ignore: experimental_member_use
         clipboardConfig: QuillClipboardConfig(onImagePaste: _handleImagePaste),
       ),
     );
