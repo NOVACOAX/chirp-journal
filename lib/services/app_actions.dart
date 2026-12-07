@@ -19,11 +19,23 @@ class AppActions {
   AppActions._();
 
   static String? _pending;
+  static String? _lastAction;
+  static DateTime? _lastAt;
 
   static void handle(String action) {
     if (kDebugMode) {
       print('AppActions.handle($action)');
     }
+    // * On a cold start the Android quick_actions plugin delivers the same
+    // * shortcut twice (on attach and from getLaunchAction). Drop the repeat.
+    final now = DateTime.now();
+    if (action == _lastAction &&
+        _lastAt != null &&
+        now.difference(_lastAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastAction = action;
+    _lastAt = now;
     _pending = action;
     _flush();
   }
