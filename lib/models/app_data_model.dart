@@ -56,4 +56,17 @@ class AppData extends HiveObject {
 
   @HiveField(17, defaultValue: false)
   bool performingRestore = false;
+
+  /// 'system', 'light' or 'dark'. Replaces [isDarkMode], which was never
+  /// applied.
+  @HiveField(18, defaultValue: 'system')
+  String themeMode = 'system';
+
+  /// Use the phone's colors (Material You) when the phone has them.
+  @HiveField(19, defaultValue: true)
+  bool followSystemColors = true;
+
+  /// ARGB seed used when [colorScheme] is 'custom'.
+  @HiveField(20)
+  int? customSeedColor;
 }

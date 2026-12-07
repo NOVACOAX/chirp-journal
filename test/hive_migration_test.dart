@@ -124,6 +124,9 @@ void main() {
     expect(data.security, isFalse);
     expect(data.isDarkMode, isTrue);
     expect(data.colorScheme, 'ColorSchemes.green');
+    expect(data.themeMode, 'system');
+    expect(data.followSystemColors, isTrue);
+    expect(data.customSeedColor, isNull);
 
     // The defaulted lists must be growable so later code can add to them.
     data.addedMedia.add('a.png');

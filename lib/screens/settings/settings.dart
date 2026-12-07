@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chirp_journal/screens/settings/backup_restore.dart';
 import 'package:chirp_journal/screens/settings/import_export.dart';
 import 'package:chirp_journal/screens/settings/info.dart';
+import 'package:chirp_journal/screens/settings/appearance.dart';
 import 'package:chirp_journal/screens/settings/notifications.dart';
 import 'package:chirp_journal/screens/settings/security.dart';
 import 'package:chirp_journal/screens/settings/user.dart';
@@ -77,6 +78,8 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                             return const SecurityScreen();
                           case 'notifications':
                             return const NotificationScreen();
+                          case 'appearance':
+                            return const AppearanceScreen();
                           case 'backup & restore':
                             return const BackupRestoreScreen();
                           case 'import/export':
@@ -251,6 +254,16 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           selectedPageValue: 'security',
                           onTap: () {
                             selectedPage.value = 'security';
+                            setState(() {});
+                          },
+                          selectedPage: selectedPage,
+                        ),
+                        CustomListTile(
+                          leadingIcon: Icons.palette_outlined,
+                          title: 'Appearance',
+                          selectedPageValue: 'appearance',
+                          onTap: () {
+                            selectedPage.value = 'appearance';
                             setState(() {});
                           },
                           selectedPage: selectedPage,

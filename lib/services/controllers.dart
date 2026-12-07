@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart' as firestore;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:chirp_journal/models/journal_model.dart';
@@ -14,6 +13,7 @@ import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/services/search_index.dart';
+import 'package:chirp_journal/shared/theme_settings.dart';
 import 'package:chirp_journal/shared/variables.dart';
 
 /// Sorts entries newest first. Entries without a timestamp (e.g. from a bad
@@ -427,7 +427,13 @@ class AppDataController extends GetxController {
     if (kDebugMode) {
       print('Called change theme!!!');
     }
-    Get.changeThemeMode(ThemeMode.system);
+    final settings = ThemeSettings.fromAppData(
+      appDataBox.get('user_data') ?? AppData(),
+    );
+    themeSettings.value = settings;
+    // * GetMaterialApp prefers Get's own theme mode over its themeMode
+    // * argument, so keep the two in step.
+    Get.changeThemeMode(settings.mode);
     return;
   }
 }

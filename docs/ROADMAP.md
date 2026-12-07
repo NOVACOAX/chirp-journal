@@ -126,7 +126,12 @@ One notification service on `flutter_local_notifications`, with a settings scree
 - **Streak alert**: in the evening if today's entry is missing and the streak is at least 2 days.
 - Request permission on first enable (Android 13+ and iOS). Reschedule after reboot and time-zone changes.
 
-### 1.5 Theme
+### 1.5 Theme (done, not yet tested on a phone)
+
+Settings → Appearance (it wasn't linked from anywhere before) offers System,
+Light or Dark, "Use your phone's colors", the three presets, and a custom
+color picker (swatches plus a hue slider). `AppData` fields 18–20 store the
+choices. The old `isDarkMode` field was never applied and is now unused.
 
 - Follow the phone's colors (Material You `dynamic_color` on Android 12+), with the existing presets as fallback.
 - A custom seed color picker. Light, dark or follow system.
