@@ -50,7 +50,7 @@ class _InfoScreenState extends State<InfoScreen> {
       'version': '1.0.0',
       'date': '2024-11-04',
       'content':
-          'Initial release of MAgPIE Journal with basic journaling features.\nBeta testing with enhanced security features. \nEnjoy rich text editing, media attachments, calendar view, and more.'
+          'Initial release of Chirp Journal (then called MAgPIE Journal) with basic journaling features.\nBeta testing with enhanced security features. \nEnjoy rich text editing, media attachments, calendar view, and more.'
     },
   ];
 

@@ -142,7 +142,13 @@ Pinned entries also stay in their month, so the timeline has no gaps.
 
 - Pin or unpin from the entry menu. Pinned entries sit in a section at the top of Home.
 
-### 1.7 Rename to Chirp Journal
+### 1.7 Rename to Chirp Journal (done)
+
+Most of this was already done. The app name on Android and iOS, the splash
+image, export file names and in-app text all said Chirp Journal. What was left:
+the old Firebase notification channel's visible name, and one release note.
+Store listing text to paste into Play Console is in `docs/store-listing.md`.
+The `magpie-journal.web.app` links stay, because that's the live site.
 
 - App name on Android and iOS, splash, store listing text, notification channel names, export file names and in-app text.
 - Leave the Android package id `com.magpiethebrand.journal` unchanged, because changing it creates a new Play Store app.
