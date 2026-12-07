@@ -1,3 +1,5 @@
+import 'package:chirp_journal/services/search_index.dart';
+import 'package:chirp_journal/widgets/search_results.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:flutter/foundation.dart';
@@ -32,6 +34,7 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
   final RxList<JournalModel> selectedEntries = <JournalModel>[].obs;
   final SearchController _searchController = SearchController();
   final FocusNode _searchFocusNode = FocusNode();
+  final Rx<SearchFilters> _searchFilters = const SearchFilters().obs;
   // bool _showDetail = false;
   int currentIndex = 0;
   bool hideBottomBar = false;
@@ -576,8 +579,58 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
           Analytics.logSearch(searchTerm: controller.text);
         }
 
+        void openEntry(String id) {
+          controller.closeView(controller.text);
+          selectedEntryId.value = id;
+        }
+
+        final bool browsing =
+            controller.text == 'favorites' ||
+            controller.text == 'tags' ||
+            controller.text == 'places' ||
+            controller.text.startsWith('favorites >') ||
+            controller.text.startsWith('tags >') ||
+            controller.text.startsWith('places >');
+
+        if (!browsing && controller.text.trim().isNotEmpty) {
+          // * Full-text search, with matching tags and places on top.
+          return [
+            for (final filter
+                in filteredResults
+                    .where((f) => f['type'] != SearchType.favorite)
+                    .take(5))
+              ListTile(
+                title: Text(filter['title']),
+                leading: Icon(
+                  filter['type'] == SearchType.favorite
+                      ? Icons.favorite
+                      : filter['type'] == SearchType.label
+                      ? Icons.tag
+                      : Icons.place,
+                ),
+                trailing: Text('${filter['entryId'].length}'),
+                onTap: () {
+                  controller.text =
+                      "${filter['type'] == SearchType.label ? 'tags' : 'places'}"
+                      " > ${filter['title']}";
+                },
+              ),
+            SearchResultsView(
+              query: controller.text,
+              filters: _searchFilters,
+              onOpen: openEntry,
+            ),
+          ];
+        }
+
         if (controller.text.isEmpty || controller.text == '') {
           return [
+            // * Filters alone (e.g. "videos in March") also find entries.
+            SearchResultsView(
+              query: '',
+              filters: _searchFilters,
+              onOpen: openEntry,
+            ),
             ListTile(
               title: const Text('Favorites'),
               leading: const Icon(Icons.favorite),

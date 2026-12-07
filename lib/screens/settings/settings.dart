@@ -2,6 +2,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chirp_journal/screens/settings/backup_restore.dart';
 import 'package:chirp_journal/screens/settings/import_export.dart';
 import 'package:chirp_journal/screens/settings/info.dart';
+import 'package:chirp_journal/screens/settings/appearance.dart';
+import 'package:chirp_journal/screens/settings/notifications.dart';
 import 'package:chirp_journal/screens/settings/security.dart';
 import 'package:chirp_journal/screens/settings/user.dart';
 import 'package:flutter/material.dart';
@@ -74,6 +76,10 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                             return const UserScreen();
                           case 'security':
                             return const SecurityScreen();
+                          case 'notifications':
+                            return const NotificationScreen();
+                          case 'appearance':
+                            return const AppearanceScreen();
                           case 'backup & restore':
                             return const BackupRestoreScreen();
                           case 'import/export':
@@ -252,16 +258,26 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           },
                           selectedPage: selectedPage,
                         ),
-                        // CustomListTile(
-                        //   leadingIcon: Icons.notifications_outlined,
-                        //   title: 'Notifications',
-                        //   selectedPageValue: 'notifications',
-                        //   onTap: () {
-                        //     selectedPage.value = 'notifications';
-                        //     setState(() {});
-                        //   },
-                        //   selectedPage: selectedPage,
-                        // ),
+                        CustomListTile(
+                          leadingIcon: Icons.palette_outlined,
+                          title: 'Appearance',
+                          selectedPageValue: 'appearance',
+                          onTap: () {
+                            selectedPage.value = 'appearance';
+                            setState(() {});
+                          },
+                          selectedPage: selectedPage,
+                        ),
+                        CustomListTile(
+                          leadingIcon: Icons.notifications_outlined,
+                          title: 'Notifications',
+                          selectedPageValue: 'notifications',
+                          onTap: () {
+                            selectedPage.value = 'notifications';
+                            setState(() {});
+                          },
+                          selectedPage: selectedPage,
+                        ),
                         CustomListTile(
                           leadingIcon: Icons.cloud_sync_outlined,
                           title: 'Backup & restore',
@@ -290,7 +306,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           selectedPageValue: 'privacy policy',
                           onTap: () async {
                             Uri url = Uri.parse(
-                                'https://magpie-journal.web.app/app/privacy');
+                                'https://chirp.magpiethebrand.com/app/privacy');
                             if (await canLaunchUrl(url)) {
                               await launchUrl(url);
                             } else {
@@ -307,7 +323,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           selectedPageValue: 'terms of service',
                           onTap: () async {
                             Uri url = Uri.parse(
-                                'https://magpie-journal.web.app/app/terms');
+                                'https://chirp.magpiethebrand.com/app/terms');
                             if (await canLaunchUrl(url)) {
                               await launchUrl(url);
                             } else {
@@ -346,7 +362,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                               );
                               await Future.delayed(const Duration(seconds: 2));
                               Uri url =
-                                  Uri.parse('https://magpie-journal.web.app/');
+                                  Uri.parse('https://chirp.magpiethebrand.com/');
                               if (await canLaunchUrl(url)) {
                                 await launchUrl(url);
                               } else {

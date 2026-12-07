@@ -2,6 +2,7 @@ import 'dart:isolate';
 
 import 'package:chirp_journal/config/local_auth.dart';
 import 'package:client_information/client_information.dart';
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
@@ -23,8 +24,9 @@ import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/screens/main_wrapper.dart';
 import 'package:chirp_journal/services/binding.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
-import 'package:chirp_journal/shared/color_schemes.g.dart';
+import 'package:chirp_journal/shared/theme_settings.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:quick_actions/quick_actions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -72,36 +74,9 @@ Future<void> main() async {
   clientInformation = await ClientInformation.fetch();
 
   // * Initialize Quick Actions
-  QuickActions quickActions = const QuickActions();
-  setQuickActions(quickActions);
-  quickActions.initialize((String shortcutType) {
-    // * Handle Quick Action based on the shortcutType
-    if (shortcutType == 'new_entry') {
-      // * Handle "New Entry" action
-      if (kDebugMode) {
-        print('Handling new_entry');
-      }
-      // * Navigate to the screen for creating a new entry
-    } else if (shortcutType == 'new_photo_entry') {
-      // * Handle "New Photo Entry" action
-      if (kDebugMode) {
-        print('Handling new_photo_entry');
-      }
-      // * Navigate to the screen for creating a new photo entry
-    } else if (shortcutType == 'new_video_entry') {
-      // * Handle "New Video Entry" action
-      if (kDebugMode) {
-        print('Handling new_video_entry');
-      }
-      // * Navigate to the screen for creating a new video entry
-    } else if (shortcutType == 'new_voice_entry') {
-      // * Handle "New Voice Entry" action
-      if (kDebugMode) {
-        print('Handling new_voice_entry');
-      }
-      // * Navigate to the screen for creating a new voice entry
-    }
-  });
+  // * Home-screen shortcuts. A shortcut that launched the app waits in
+  // * AppActions until the journal is open.
+  setQuickActions(const QuickActions());
 
   // final firebaseMessagingService = FirebaseMessagingService();
   // await firebaseMessagingService.initialize();
@@ -112,6 +87,11 @@ Future<void> main() async {
   Hive.registerAdapter(JournalModelAdapter());
 
   sharedPreferences = await SharedPreferences.getInstance();
+  // * Apply the saved theme on the first frame instead of after a flash.
+  themeSettings.value = ThemeSettings.fromAppData(
+    appDataBox.get('user_data') ?? AppData(),
+  );
+  await NotificationService.instance.init();
   final bool? appSecurity = sharedPreferences.getBool('appSecurity');
 
   // ignore: unrelated_type_equality_checks
@@ -146,21 +126,32 @@ Future<Box<AppData>> openAppDataBox() async {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
+  static final AuthBinding _binding = AuthBinding();
+
   // * This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return GetMaterialApp(
-      localizationsDelegates: FlutterQuillLocalizations.localizationsDelegates,
-      theme: AppFunctions().updateLightThemeData(lightColorScheme()),
-      darkTheme: AppFunctions().updateDarkThemeData(darkColorScheme()),
-      // themeMode: Get.isDarkMode ? ThemeMode.dark : ThemeMode.light,
-      themeMode: ThemeMode.system,
-      initialBinding: AuthBinding(),
-      navigatorKey: Get.key,
-      debugShowCheckedModeBanner: true,
-      showPerformanceOverlay: false,
-      getPages: RouteClass.routes,
-      home: const MainWrapper(),
+    // * The phone's palette (Android 12+), or null where there is none.
+    return DynamicColorBuilder(
+      builder: (ColorScheme? systemLight, ColorScheme? _) {
+        return Obx(() {
+          final settings = themeSettings.value;
+          final (light, dark) = resolveColorSchemes(settings, systemLight);
+          return GetMaterialApp(
+            localizationsDelegates:
+                FlutterQuillLocalizations.localizationsDelegates,
+            theme: AppFunctions().updateLightThemeData(light),
+            darkTheme: AppFunctions().updateDarkThemeData(dark),
+            themeMode: settings.mode,
+            initialBinding: _binding,
+            navigatorKey: Get.key,
+            debugShowCheckedModeBanner: true,
+            showPerformanceOverlay: false,
+            getPages: RouteClass.routes,
+            home: const MainWrapper(),
+          );
+        });
+      },
     );
   }
 }

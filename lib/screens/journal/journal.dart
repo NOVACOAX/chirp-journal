@@ -15,6 +15,7 @@ import 'package:chirp_journal/screens/other/feedback.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/home_rows.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:path/path.dart' as path;
@@ -96,6 +97,9 @@ class _JournalState extends State<Journal> {
     super.initState();
     _controller = QuillController.basic(
       config: QuillControllerConfig(
+        // * Image paste is only available through Quill's experimental
+        // * clipboard API. Recheck this when upgrading flutter_quill.
+        // ignore: experimental_member_use
         clipboardConfig: QuillClipboardConfig(onImagePaste: _handleImagePaste),
       ),
     );
@@ -116,7 +120,8 @@ class _JournalState extends State<Journal> {
     controller.addListener(() {
       final journalString = controller.document.toDelta().toString();
       if ((journalString.endsWith(' ⏎ ⟩') || journalString.endsWith('.⏎ ⟩')) &&
-          !journalString.endsWith('insert⟨ ⏎ ⟩')) {
+          !journalString.endsWith('insert⟨ ⏎ ⟩') &&
+          !(entry.value?.isDeleted ?? true)) {
         final jsonString = jsonEncode(controller.document.toDelta().toJson());
         entry.value!.json = jsonString;
         JournalEntriesController.instance.saveEntriesToLocalStorage(
@@ -128,6 +133,9 @@ class _JournalState extends State<Journal> {
 
   void saveJournal() {
     // * Save when Journal data when disposing.
+    // * After a delete, the entry is a tombstone: writing the editor's text
+    // * back into it would keep deleted content on disk and in backups.
+    if (entry.value == null || entry.value!.isDeleted) return;
     final jsonString = jsonEncode(_controller.document.toDelta().toJson());
     entry.value!.json = jsonString;
     JournalEntriesController.instance.saveEntriesToLocalStorage(entry.value);
@@ -409,6 +417,12 @@ class _JournalState extends State<Journal> {
             padding: const EdgeInsets.all(6),
             itemBuilder: (BuildContext context) {
               return [
+                PopupMenuItem(
+                  value: 'pin',
+                  child: Text(
+                    (entry.value?.pinned ?? false) ? 'Unpin' : 'Pin to top',
+                  ),
+                ),
                 const PopupMenuItem(value: 'share', child: Text('Share')),
                 const PopupMenuItem(value: 'date', child: Text('Change date')),
                 const PopupMenuItem(
@@ -425,7 +439,26 @@ class _JournalState extends State<Journal> {
               ];
             },
             onSelected: (value) async {
-              if (value == 'share') {
+              if (value == 'pin') {
+                final current = entry.value;
+                if (current == null) return;
+                if (!current.pinned && !canPinAnother(journalEntriesList)) {
+                  DialogHelper.infoSnackBar(
+                    body: 'You can pin up to $maxPinned entries. '
+                        'Unpin one first.',
+                  );
+                  return;
+                }
+                current.pinned = !current.pinned;
+                await JournalEntriesController.instance
+                    .saveEntriesToLocalStorage(current);
+                setState(() {});
+                DialogHelper.successSnackBar(
+                  body: current.pinned
+                      ? 'Pinned to Home'
+                      : 'Unpinned',
+                );
+              } else if (value == 'share') {
                 saveJournal();
                 String text = _controller.document.toPlainText();
                 Get.dialog(

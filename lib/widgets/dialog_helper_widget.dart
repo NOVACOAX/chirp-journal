@@ -163,4 +163,50 @@ class DialogHelper {
       Navigator.of(Get.overlayContext!).pop();
     }
   }
+
+  /// Lists files that failed to back up or restore, each with its reason.
+  static void showFileFailures({
+    required String title,
+    required String message,
+    required List<({String name, String reason})> failures,
+  }) {
+    Get.dialog(
+      AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(message),
+              const SizedBox(height: 12),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: failures.length,
+                  itemBuilder: (context, index) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.error_outline),
+                    title: Text(
+                      failures[index].name,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(failures[index].reason),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
 }

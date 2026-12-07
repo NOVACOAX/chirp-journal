@@ -183,6 +183,8 @@ class _FeedbackState extends State<Feedback> {
                     rating: rating.value,
                   );
                   DialogHelper.hideLoading();
+                  // * The sheet may have been closed while sending.
+                  if (!context.mounted) return;
                   if (res) {
                     Navigator.of(context).pop();
                     DialogHelper.successSnackBar(

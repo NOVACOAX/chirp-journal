@@ -3,7 +3,6 @@ import 'package:hive/hive.dart';
 
 part 'journal_model.g.dart';
 
-
 /// The `JournalModel` class represents a model for journal entries with various fields such as `id`,
 /// `json`, `images`, `videos`, `audio`, `labels`, `location coordinates`, `address`, `timestamps`, `backup status`, and
 /// `favorite flag`.
@@ -36,6 +35,46 @@ class JournalModel extends HiveObject {
   @HiveField(12)
   bool? localChanges;
 
+  // * Fields 13-19 were added together in Phase 1. Records written before
+  // * then have none of them, so each one needs a default.
+
+  /// Last time the entry was changed on this device. Sync resolves conflicts
+  /// with it (last writer wins). Records from before field 13 fall back to
+  /// [timestamp], or the epoch when that is missing too.
+  @HiveField(13)
+  DateTime updatedAt = _epoch;
+
+  /// Set when the entry is deleted. The record stays as a tombstone so a
+  /// restore or sync can't bring the entry back. See [markDeleted].
+  @HiveField(14)
+  DateTime? deletedAt;
+
+  @HiveField(15)
+  int? mood;
+
+  @HiveField(16, defaultValue: false)
+  bool pinned = false;
+
+  @HiveField(17)
+  String? backgroundId;
+
+  @HiveField(18)
+  String? promptId;
+
+  /// 0 = visible (vault level 1). Higher levels are hidden by the vault.
+  @HiveField(19, defaultValue: 0)
+  int privacyLevel = 0;
+
+  static final DateTime _epoch = DateTime.fromMillisecondsSinceEpoch(
+    0,
+    isUtc: true,
+  );
+
+  /// How long a tombstone is kept before it is purged.
+  static const Duration tombstoneLifetime = Duration(days: 60);
+
+  bool get isDeleted => deletedAt != null;
+
   JournalModel({
     this.id,
     this.json,
@@ -50,7 +89,37 @@ class JournalModel extends HiveObject {
     this.lastBackup,
     this.favorite = false,
     this.localChanges,
-  });
+    DateTime? updatedAt,
+    this.deletedAt,
+    this.mood,
+    this.pinned = false,
+    this.backgroundId,
+    this.promptId,
+    this.privacyLevel = 0,
+  }) {
+    this.updatedAt = updatedAt ?? timestamp ?? _epoch;
+  }
+
+  /// Turns this entry into a tombstone: keeps the id and dates, drops the
+  /// content so nothing the user deleted stays on disk or in backups.
+  /// The caller deletes the media files.
+  void markDeleted(DateTime now) {
+    deletedAt = now;
+    updatedAt = now;
+    json = null;
+    images = [];
+    videos = [];
+    audio = [];
+    labels = [];
+    latitude = null;
+    longitude = null;
+    address = null;
+    favorite = false;
+    pinned = false;
+    mood = null;
+    backgroundId = null;
+    promptId = null;
+  }
 
   /// The `toMap` function in Dart returns a map containing various properties of an object.
   /// 
@@ -73,6 +142,13 @@ class JournalModel extends HiveObject {
       'lastBackup': lastBackup,
       'favorite': favorite,
       'localChanges': localChanges,
+      'updatedAt': updatedAt,
+      'deletedAt': deletedAt,
+      'mood': mood,
+      'pinned': pinned,
+      'backgroundId': backgroundId,
+      'promptId': promptId,
+      'privacyLevel': privacyLevel,
     };
   }
 
@@ -99,6 +175,13 @@ class JournalModel extends HiveObject {
       'lastBackup': lastBackup?.toIso8601String(),
       'favorite': favorite,
       'localChanges': localChanges,
+      'updatedAt': updatedAt.toIso8601String(),
+      'deletedAt': deletedAt?.toIso8601String(),
+      'mood': mood,
+      'pinned': pinned,
+      'backgroundId': backgroundId,
+      'promptId': promptId,
+      'privacyLevel': privacyLevel,
     };
   }
 
@@ -132,6 +215,17 @@ class JournalModel extends HiveObject {
           : null,
       favorite: json['favorite'] ?? false,
       localChanges: json['localChanges'],
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.parse(json['updatedAt'])
+          : null,
+      deletedAt: json['deletedAt'] != null
+          ? DateTime.parse(json['deletedAt'])
+          : null,
+      mood: json['mood'],
+      pinned: json['pinned'] ?? false,
+      backgroundId: json['backgroundId'],
+      promptId: json['promptId'],
+      privacyLevel: json['privacyLevel'] ?? 0,
     );
   }
 
@@ -151,6 +245,13 @@ class JournalModel extends HiveObject {
     lastBackup = map['lastBackup'];
     favorite = map['favorite'] ?? false;
     localChanges = map['localChanges'];
+    updatedAt = map['updatedAt'] ?? timestamp ?? _epoch;
+    deletedAt = map['deletedAt'];
+    mood = map['mood'];
+    pinned = map['pinned'] ?? false;
+    backgroundId = map['backgroundId'];
+    promptId = map['promptId'];
+    privacyLevel = map['privacyLevel'] ?? 0;
   }
 
   /// The `JournalModel.fromDocumentSnapshot` method is a constructor in Dart that takes a Firestore
@@ -184,5 +285,22 @@ class JournalModel extends HiveObject {
     localChanges = doc.data().toString().contains('localChanges')
         ? doc.get('localChanges')
         : false;
+    updatedAt = timestamp ?? _epoch;
   }
+}
+
+/// Entries that haven't been deleted.
+List<JournalModel> liveEntries(Iterable<JournalModel> entries) =>
+    entries.where((entry) => !entry.isDeleted).toList();
+
+/// Ids of tombstones older than [JournalModel.tombstoneLifetime] at [now].
+List<String> expiredTombstoneIds(Iterable<JournalModel> entries, DateTime now) {
+  final cutoff = now.subtract(JournalModel.tombstoneLifetime);
+  return [
+    for (final entry in entries)
+      if (entry.id != null &&
+          entry.deletedAt != null &&
+          entry.deletedAt!.isBefore(cutoff))
+        entry.id!,
+  ];
 }

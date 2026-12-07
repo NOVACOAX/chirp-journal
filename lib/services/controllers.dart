@@ -3,14 +3,17 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart' as firestore;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
+import 'package:chirp_journal/services/app_actions.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
+import 'package:chirp_journal/services/search_index.dart';
+import 'package:chirp_journal/shared/theme_settings.dart';
 import 'package:chirp_journal/shared/variables.dart';
 
 /// Sorts entries newest first. Entries without a timestamp (e.g. from a bad
@@ -29,7 +32,7 @@ class UserController extends GetxController {
   static UserController get instance => Get.find();
 
   StreamSubscription<firestore.DocumentSnapshot<Map<String, dynamic>>>?
-      userListener;
+  userListener;
 
   Rxn<User?> user = Rxn<User>();
   FirebaseAuth auth = FirebaseAuth.instance;
@@ -81,18 +84,18 @@ class UserController extends GetxController {
         .doc(id)
         .snapshots()
         .listen((docSnapshot) {
-      if (docSnapshot.exists) {
-        if (kDebugMode) {
-          print('Firestore user doc: ${docSnapshot.data()}');
-        }
-        final userModel = UserModel.fromDocumentSnapshot(doc: docSnapshot);
-        userData.value = userModel;
-        userData.refresh();
-      } else {
-        userData.value = UserModel();
-        userData.refresh();
-      }
-    });
+          if (docSnapshot.exists) {
+            if (kDebugMode) {
+              print('Firestore user doc: ${docSnapshot.data()}');
+            }
+            final userModel = UserModel.fromDocumentSnapshot(doc: docSnapshot);
+            userData.value = userModel;
+            userData.refresh();
+          } else {
+            userData.value = UserModel();
+            userData.refresh();
+          }
+        });
   }
 
   /// The `clear` function resets user data and closes the journal box in a Dart application.
@@ -122,6 +125,8 @@ class JournalEntriesController extends GetxController {
   static JournalEntriesController get instance => Get.find();
 
   StreamSubscription<BoxEvent>? _boxSubscription;
+  Timer? _searchIndexDebounce;
+  int _searchIndexGeneration = 0;
 
   @override
   void onInit() async {
@@ -132,6 +137,11 @@ class JournalEntriesController extends GetxController {
       //* Update journalEntriesList whenever journalBox changes
       updateJournalEntriesList();
     });
+    // * After the first list build: tombstones are hidden anyway, so this
+    // * must not delay startup.
+    purgeExpiredTombstones();
+    // * A notification tap or quick action may be waiting for the journal.
+    AppActions.journalReady();
   }
 
   /// The function `updateJournalEntriesList` retrieves journal entries from a box, sorts them by
@@ -140,13 +150,42 @@ class JournalEntriesController extends GetxController {
     if (kDebugMode) {
       print('Called updateJournalEntriesList !!!');
     }
-    final List<JournalModel> entries = journalBox.values.toList();
+    // * Tombstones stay in the box but never reach the UI, search or export.
+    final List<JournalModel> entries = liveEntries(journalBox.values);
     entries.sort(compareEntriesNewestFirst);
     journalEntriesList.value = entries;
     compiledJournalEntriesList.value = AppFunctions().compileJournalEntries();
     // * Covers new photos, zip imports and Drive restores: anything that
     // * lands in the box gets its thumbnail made off the scroll path.
     AppFunctions().warmThumbnails(entries);
+    _scheduleSearchIndexRebuild();
+    NotificationService.instance.scheduleReschedule();
+  }
+
+  /// Rebuilds the search index in the background. The editor saves while
+  /// the user types, so rebuilds are debounced; the first one runs at once.
+  void _scheduleSearchIndexRebuild() {
+    _searchIndexDebounce?.cancel();
+    _searchIndexDebounce = Timer(
+      searchIndex.isEmpty ? Duration.zero : const Duration(milliseconds: 500),
+      _rebuildSearchIndex,
+    );
+  }
+
+  Future<void> _rebuildSearchIndex() async {
+    final generation = ++_searchIndexGeneration;
+    final sources = journalEntriesList.map(SearchSource.fromEntry).toList();
+    try {
+      final documents = await buildSearchIndexInBackground(sources);
+      // * Drop the result if a newer rebuild started or we signed out.
+      if (generation == _searchIndexGeneration && !isClosed) {
+        searchIndex.value = documents;
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('Search index rebuild failed: $e');
+      }
+    }
   }
 
   /// The `deleteEntry` function deletes an entry from a journal, including associated media files, and
@@ -161,9 +200,8 @@ class JournalEntriesController extends GetxController {
   ///   The `deleteEntry` function returns a `Future<void>`.
   Future<void> deleteEntry({required String id}) async {
     // * Retrieve the entry to get the media lists
-    final entry =
-        journalEntriesList.firstWhereOrNull((element) => element.id == id);
-    if (entry == null) return;
+    final entry = journalBox.get(id);
+    if (entry == null || entry.isDeleted) return;
 
     // * Iterate through images and delete them
     for (var imageName in entry.images ?? []) {
@@ -180,12 +218,27 @@ class JournalEntriesController extends GetxController {
       await AppFunctions().deleteFile(name: audioName, type: Filetype.audio);
     }
 
-    // * Delete the entry from journalBox
-    await journalBox.delete(id);
+    // * Keep a tombstone instead of removing the record, so a restore or
+    // * sync can't bring the entry back.
+    entry.markDeleted(DateTime.now());
+    await journalBox.put(id, entry);
 
+    updateJournalEntriesList();
     AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
 
     return;
+  }
+
+  /// Ids of every record in the box, tombstones included. Restores and
+  /// imports skip these ids, so a deleted entry is never brought back.
+  Set<String?> get allEntryIds =>
+      journalBox.values.map((entry) => entry.id).toSet();
+
+  /// Drops tombstones older than [JournalModel.tombstoneLifetime].
+  // TODO(phase-2): only purge once every synced device has seen the tombstone.
+  Future<void> purgeExpiredTombstones() async {
+    final expired = expiredTombstoneIds(journalBox.values, DateTime.now());
+    if (expired.isNotEmpty) await journalBox.deleteAll(expired);
   }
 
   /// The `clear` function clears a journal box, updates the journal entries list, and retrieves the
@@ -212,8 +265,13 @@ class JournalEntriesController extends GetxController {
     int initialLength = journalEntriesList.length;
     bool bulkWrite = false;
     if (entries is JournalModel) {
+      // * A tombstone is only ever written by deleteEntry.
+      if (entries.isDeleted) return;
+      entries.updatedAt = DateTime.now();
       await journalBox.put(entries.id, entries);
     } else if (entries is List<JournalModel>) {
+      // * Bulk writes come from imports and restores. They keep the
+      // * `updatedAt` they arrived with so sync can compare them later.
       // * Upsert only. Clearing the box first meant that a crash or kill
       // * between clear() and putAll() lost every entry.
       final Map<String, JournalModel> entriesMap = {
@@ -249,9 +307,10 @@ class JournalEntriesController extends GetxController {
   ///
   /// Returns:
   ///   The `removeMediaFromEntry` function is returning a `Future<void>`.
-  Future<void> removeMediaFromEntry(
-      {required String entryId,
-      required List<Map<MediaType, String>> mediaList}) async {
+  Future<void> removeMediaFromEntry({
+    required String entryId,
+    required List<Map<MediaType, String>> mediaList,
+  }) async {
     // * Fetch the entry from Hive
     final entry = journalBox.get(entryId);
     if (entry != null) {
@@ -275,6 +334,7 @@ class JournalEntriesController extends GetxController {
         });
       }
       // * Save the updated entry back to Hive
+      entry.updatedAt = DateTime.now();
       await journalBox.put(entryId, entry);
     } else {
       if (kDebugMode) {
@@ -297,6 +357,9 @@ class JournalEntriesController extends GetxController {
   @override
   void onClose() {
     _boxSubscription?.cancel();
+    _searchIndexDebounce?.cancel();
+    searchIndex.clear();
+    NotificationService.instance.cancelPlanned();
     journalBox.close();
     super.onClose();
   }
@@ -364,7 +427,13 @@ class AppDataController extends GetxController {
     if (kDebugMode) {
       print('Called change theme!!!');
     }
-    Get.changeThemeMode(ThemeMode.system);
+    final settings = ThemeSettings.fromAppData(
+      appDataBox.get('user_data') ?? AppData(),
+    );
+    themeSettings.value = settings;
+    // * GetMaterialApp prefers Get's own theme mode over its themeMode
+    // * argument, so keep the two in step.
+    Get.changeThemeMode(settings.mode);
     return;
   }
 }

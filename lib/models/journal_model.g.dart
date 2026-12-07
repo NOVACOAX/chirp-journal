@@ -30,13 +30,20 @@ class JournalModelAdapter extends TypeAdapter<JournalModel> {
       lastBackup: fields[10] as DateTime?,
       favorite: fields[11] == null ? false : fields[11] as bool,
       localChanges: fields[12] as bool?,
+      updatedAt: fields[13] as DateTime?,
+      deletedAt: fields[14] as DateTime?,
+      mood: fields[15] as int?,
+      pinned: fields[16] == null ? false : fields[16] as bool,
+      backgroundId: fields[17] as String?,
+      promptId: fields[18] as String?,
+      privacyLevel: fields[19] == null ? 0 : fields[19] as int,
     );
   }
 
   @override
   void write(BinaryWriter writer, JournalModel obj) {
     writer
-      ..writeByte(13)
+      ..writeByte(20)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -62,7 +69,21 @@ class JournalModelAdapter extends TypeAdapter<JournalModel> {
       ..writeByte(11)
       ..write(obj.favorite)
       ..writeByte(12)
-      ..write(obj.localChanges);
+      ..write(obj.localChanges)
+      ..writeByte(13)
+      ..write(obj.updatedAt)
+      ..writeByte(14)
+      ..write(obj.deletedAt)
+      ..writeByte(15)
+      ..write(obj.mood)
+      ..writeByte(16)
+      ..write(obj.pinned)
+      ..writeByte(17)
+      ..write(obj.backgroundId)
+      ..writeByte(18)
+      ..write(obj.promptId)
+      ..writeByte(19)
+      ..write(obj.privacyLevel);
   }
 
   @override

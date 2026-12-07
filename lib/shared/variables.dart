@@ -7,7 +7,9 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/shared/color_schemes.g.dart';
+import 'package:chirp_journal/shared/theme_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 late Box<JournalModel> journalBox;
@@ -22,6 +24,14 @@ final RxList<JournalModel> journalEntriesList = <JournalModel>[].obs;
 // * List of Maps with String keys and dynamic values, wrapped in an Rx list
 final RxList<Map<String, dynamic>> compiledJournalEntriesList =
     <Map<String, dynamic>>[].obs;
+
+// * Full-text search index over journalEntriesList, rebuilt in an isolate
+// * shortly after the journal changes.
+final RxList<SearchDocument> searchIndex = <SearchDocument>[].obs;
+
+// * The theme choices from AppData. The app's theme rebuilds only when
+// * this changes, not on every AppData write.
+final Rx<ThemeSettings> themeSettings = const ThemeSettings().obs;
 
 // * Single instance of AppData, wrapped in an Rx variable
 final Rx<AppData> appData = AppData().obs;
@@ -111,7 +121,9 @@ enum NewEntryPageType {
 
 enum NewEntryButtonType {
   floatingActionButton,
-  calendarDateButton;
+  calendarDateButton,
+  notification,
+  quickAction;
 
   String get name => toString().split('.').last;
 }

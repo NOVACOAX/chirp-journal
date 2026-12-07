@@ -50,7 +50,7 @@ class _InfoScreenState extends State<InfoScreen> {
       'version': '1.0.0',
       'date': '2024-11-04',
       'content':
-          'Initial release of MAgPIE Journal with basic journaling features.\nBeta testing with enhanced security features. \nEnjoy rich text editing, media attachments, calendar view, and more.'
+          'Initial release of Chirp Journal (then called MAgPIE Journal) with basic journaling features.\nBeta testing with enhanced security features. \nEnjoy rich text editing, media attachments, calendar view, and more.'
     },
   ];
 
@@ -114,9 +114,9 @@ class _InfoScreenState extends State<InfoScreen> {
                 : 'https://play.google.com/store/apps/details?id=${_packageInfo.packageName}',
             Icons.star_rate),
         _buildLinkRow('Privacy Policy',
-            'https://magpie-journal.web.app/app/privacy', Icons.privacy_tip),
+            'https://chirp.magpiethebrand.com/app/privacy', Icons.privacy_tip),
         _buildLinkRow('Terms of Service',
-            'https://magpie-journal.web.app/app/terms', Icons.description),
+            'https://chirp.magpiethebrand.com/app/terms', Icons.description),
         ListTile(
           leading: const Icon(Icons.support_agent),
           title: const Text('Support'),

@@ -23,8 +23,9 @@ class FirebaseMessagingService {
       FlutterLocalNotificationsPlugin();
 
   final _androidChannel = const AndroidNotificationChannel(
+    // * The id must not change: Android keys the user's channel settings to it.
     'MAJChannel_id_3',
-    'MAJ notification',
+    'Chirp Journal',
     importance: Importance.high,
   );
 
