@@ -1,5 +1,6 @@
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/home/home.dart';
+import 'package:chirp_journal/screens/home/home_rows.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,7 +33,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('Pinned'), findsOneWidget);
-    expect(find.byIcon(Icons.push_pin), findsOneWidget);
+    // * One in the header, one on the card.
+    expect(find.byIcon(Icons.push_pin), findsNWidgets(2));
     final pinnedTop = tester.getTopLeft(find.text('Pinned')).dy;
     final monthTop = tester.getTopLeft(find.textContaining('2024')).dy;
     expect(pinnedTop, lessThan(monthTop));
@@ -50,7 +52,7 @@ void main() {
     expect(find.text('Pinned'), findsNothing);
   });
 
-  testWidgets('On This Day row sits above the Pinned row', (tester) async {
+  testWidgets('On This Day and pinned entries share one row', (tester) async {
     ignoreOverflow();
     final now = DateTime.now();
     journalEntriesList.assignAll([
@@ -65,11 +67,38 @@ void main() {
     await tester.pump();
 
     expect(find.text('On This Day'), findsOneWidget);
-    expect(find.text('1 year ago'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('On This Day')).dy,
-      lessThan(tester.getTopLeft(find.text('Pinned')).dy),
+    expect(find.text('Pinned'), findsNothing);
+    final otdCard = find.ancestor(
+      of: find.text('1 year ago'),
+      matching: find.byType(EntryCard),
     );
+    final pinCard = find.ancestor(
+      of: find.byIcon(Icons.push_pin),
+      matching: find.byType(EntryCard),
+    );
+    expect(tester.getTopLeft(otdCard).dy, tester.getTopLeft(pinCard).dy);
+    expect(
+      tester.getTopLeft(otdCard).dx,
+      lessThan(tester.getTopLeft(pinCard).dx),
+    );
+  });
+
+  testWidgets('a pinned On This Day entry shows once', (tester) async {
+    ignoreOverflow();
+    final now = DateTime.now();
+    journalEntriesList.assignAll([
+      JournalModel(
+        id: 'both',
+        timestamp: DateTime(now.year - 2, now.month, now.day, 9),
+        pinned: true,
+      ),
+    ]);
+
+    await tester.pumpWidget(const GetMaterialApp(home: Home()));
+    await tester.pump();
+
+    expect(find.byType(EntryCard), findsOneWidget);
+    expect(find.byIcon(Icons.push_pin), findsOneWidget);
   });
 
   testWidgets('no On This Day row without past entries on this date', (

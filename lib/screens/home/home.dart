@@ -72,11 +72,10 @@ class _HomeState extends State<Home> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Column(
-                    children: [
-                      OnThisDayRow(entries: onThisDay, today: now),
-                      PinnedRow(entries: pinned, today: now),
-                    ],
+                  child: HomeCardsRow(
+                    onThisDay: onThisDay,
+                    pinned: pinned,
+                    today: now,
                   ),
                 ),
               ),

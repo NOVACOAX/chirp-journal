@@ -9,82 +9,19 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 
-/// On This Day: entries from today's date in past years. Hidden when there
-/// are none.
-class OnThisDayRow extends StatelessWidget {
-  const OnThisDayRow({super.key, required this.entries, required this.today});
-
-  final List<JournalModel> entries;
-  final DateTime today;
-
-  @override
-  Widget build(BuildContext context) {
-    if (entries.isEmpty) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    return _Row(
-      header: Row(
-        children: [
-          Text('On This Day', style: theme.textTheme.titleMedium),
-          const SizedBox(width: 8),
-          Chip(
-            label: Text(DateFormat.MMMd().format(today)),
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-          ),
-          const Spacer(),
-          TextButton(
-            onPressed: () => Get.to(() => OnThisDayScreen(today: today)),
-            child: const Text('See more'),
-          ),
-        ],
-      ),
-      entries: entries,
-      today: today,
-    );
-  }
-}
-
-/// Pinned entries. Hidden when nothing is pinned.
-class PinnedRow extends StatelessWidget {
-  const PinnedRow({super.key, required this.entries, required this.today});
-
-  final List<JournalModel> entries;
-  final DateTime today;
-
-  @override
-  Widget build(BuildContext context) {
-    if (entries.isEmpty) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    return _Row(
-      header: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          children: [
-            Icon(
-              Icons.push_pin,
-              size: 18,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 6),
-            Text('Pinned', style: theme.textTheme.titleMedium),
-          ],
-        ),
-      ),
-      entries: entries,
-      today: today,
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.header,
-    required this.entries,
+/// The cards row at the top of Home: On This Day entries first, then pinned
+/// ones, in one row to save vertical space. Hidden when both are empty.
+/// An entry that is both shows once, in its On This Day spot.
+class HomeCardsRow extends StatelessWidget {
+  const HomeCardsRow({
+    super.key,
+    required this.onThisDay,
+    required this.pinned,
     required this.today,
   });
 
-  final Widget header;
-  final List<JournalModel> entries;
+  final List<JournalModel> onThisDay;
+  final List<JournalModel> pinned;
   final DateTime today;
 
   static const double _gap = 12;
@@ -92,6 +29,68 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final shownIds = {for (final entry in onThisDay) entry.id};
+    final pinnedOnly = [
+      for (final entry in pinned)
+        if (!shownIds.contains(entry.id)) entry,
+    ];
+    if (onThisDay.isEmpty && pinnedOnly.isEmpty) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final header = onThisDay.isNotEmpty
+        ? Row(
+            children: [
+              Text('On This Day', style: theme.textTheme.titleMedium),
+              const SizedBox(width: 8),
+              Chip(
+                label: Text(DateFormat.MMMd().format(today)),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: () => Get.to(() => OnThisDayScreen(today: today)),
+                child: const Text('See more'),
+              ),
+            ],
+          )
+        : Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.push_pin,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Text('Pinned', style: theme.textTheme.titleMedium),
+              ],
+            ),
+          );
+
+    // * Cards, with a divider between the On This Day and pinned groups.
+    final items = <Widget Function(double width, double height)>[
+      for (final entry in onThisDay)
+        (w, h) => SizedBox(
+          width: w,
+          child: EntryCard(entry: entry, today: today, showPin: entry.pinned),
+        ),
+      if (onThisDay.isNotEmpty && pinnedOnly.isNotEmpty)
+        (w, h) => Center(
+          child: Container(
+            width: 1,
+            height: h * 0.6,
+            color: theme.colorScheme.outlineVariant,
+          ),
+        ),
+      for (final entry in pinnedOnly)
+        (w, h) => SizedBox(
+          width: w,
+          child: EntryCard(entry: entry, today: today, showPin: true),
+        ),
+    ];
+
     return LayoutBuilder(
       builder: (context, constraints) {
         // * About 2.4 cards fit, so the next one always peeks in from the
@@ -111,12 +110,10 @@ class _Row extends StatelessWidget {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: _padding),
-                itemCount: entries.length,
+                itemCount: items.length,
                 separatorBuilder: (_, _) => const SizedBox(width: _gap),
-                itemBuilder: (context, index) => SizedBox(
-                  width: cardWidth,
-                  child: EntryCard(entry: entries[index], today: today),
-                ),
+                itemBuilder: (context, index) =>
+                    items[index](cardWidth, cardHeight),
               ),
             ),
             const SizedBox(height: 16),
@@ -130,10 +127,18 @@ class _Row extends StatelessWidget {
 /// A tall card for one entry: its first photo under a dark scrim (or a
 /// solid theme color), the start of its text, and when it was written.
 class EntryCard extends StatelessWidget {
-  const EntryCard({super.key, required this.entry, required this.today});
+  const EntryCard({
+    super.key,
+    required this.entry,
+    required this.today,
+    this.showPin = false,
+  });
 
   final JournalModel entry;
   final DateTime today;
+
+  /// Shows a pin in the top right corner.
+  final bool showPin;
 
   @override
   Widget build(BuildContext context) {
@@ -157,6 +162,7 @@ class EntryCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: [
+        if (showPin) 'Pinned',
         if (written != null) writtenAgoLabel(written, today),
         if (text.isNotEmpty) text,
       ].join('. '),
@@ -177,13 +183,27 @@ class EntryCard extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0xB3000000), Color(0x59000000)],
+                      colors: [
+                        Color(0xD9000000),
+                        Color(0x99000000),
+                        Color(0xB3000000),
+                      ],
                     ),
                   ),
                 ),
               ],
+              if (showPin)
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: Icon(
+                    Icons.push_pin,
+                    size: 16,
+                    color: white.withValues(alpha: 0.85),
+                  ),
+                ),
               Padding(
-                padding: const EdgeInsets.all(14),
+                padding: EdgeInsets.fromLTRB(14, 14, showPin ? 30 : 14, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

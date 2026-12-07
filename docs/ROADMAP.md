@@ -203,14 +203,17 @@ Day query, the pin limit, the "1 year ago" labels) are in
 haven't been looked at on a screen yet, because Home needs a signed-in
 account.
 
-Two horizontal rows at the top of Home, above the month timeline: On This Day
-first, then Pinned. Both use the same card. Today the pinned section in
+One horizontal row at the top of Home, above the month timeline, to save
+vertical space: On This Day cards first, then pinned cards, with a thin
+divider between the two groups. Pinned cards show a pin in the corner. An
+entry that is both shows once, in its On This Day spot. The header is the On
+This Day header, or "Pinned" when there's nothing on this date. Today the pinned section in
 `lib/screens/home/home.dart` is a vertical list.
 
 - **Card**: tall with rounded corners. If the entry has a photo, the first photo fills the card under a dark scrim. If not, the card uses a solid color from the theme (the mood color after Phase 3). The first few lines of text sit at the top in white, cut off with an ellipsis. A label at the bottom left shows when it was written ("1 year ago"). Tapping the card opens the entry.
 - **Row**: scrolls sideways. The next card peeks in from the right edge so it's clear there is more.
-- **On This Day**: a header with the title, a chip with today's date ("Jun 11") and a "See more" link. Cards show entries written on this date in past years, newest first. "See more" opens a list of every entry on this date. Hide the row when there are none. Uses the same query as the On This Day notification (1.4).
-- **Pinned**: at most 5 pinned entries. Pinning a sixth shows a message asking the user to unpin one first. A journal that already has more than 5 keeps them, but can't pin more until it's under 5. Hide the row when nothing is pinned. Pinned entries also stay in their month (1.6).
+- **On This Day**: a header with the title, a chip with today's date ("Jun 11") and a "See more" link. Cards show entries written on this date in past years, newest first. "See more" opens a list of every entry on this date. Leave these cards out when there are none. Uses the same query as the On This Day notification (1.4).
+- **Pinned**: at most 5 pinned entries. Pinning a sixth shows a message asking the user to unpin one first. A journal that already has more than 5 keeps them, but can't pin more until it's under 5. Leave these cards out when nothing is pinned; the row hides when both are empty. Pinned entries also stay in their month (1.6).
 
 **Done when:** the migration is shipped, the three notification types work with toggles, theme follows system colors, entries can be pinned (up to 5) and show in the pinned row, On This Day shows at the top of Home, search finds text, and the iOS simulator build runs. Then create the new GitHub repo.
 
