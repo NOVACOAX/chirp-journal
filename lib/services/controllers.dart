@@ -132,6 +132,9 @@ class JournalEntriesController extends GetxController {
       //* Update journalEntriesList whenever journalBox changes
       updateJournalEntriesList();
     });
+    // * After the first list build: tombstones are hidden anyway, so this
+    // * must not delay startup.
+    purgeExpiredTombstones();
   }
 
   /// The function `updateJournalEntriesList` retrieves journal entries from a box, sorts them by
@@ -140,7 +143,8 @@ class JournalEntriesController extends GetxController {
     if (kDebugMode) {
       print('Called updateJournalEntriesList !!!');
     }
-    final List<JournalModel> entries = journalBox.values.toList();
+    // * Tombstones stay in the box but never reach the UI, search or export.
+    final List<JournalModel> entries = liveEntries(journalBox.values);
     entries.sort(compareEntriesNewestFirst);
     journalEntriesList.value = entries;
     compiledJournalEntriesList.value = AppFunctions().compileJournalEntries();
@@ -161,9 +165,8 @@ class JournalEntriesController extends GetxController {
   ///   The `deleteEntry` function returns a `Future<void>`.
   Future<void> deleteEntry({required String id}) async {
     // * Retrieve the entry to get the media lists
-    final entry =
-        journalEntriesList.firstWhereOrNull((element) => element.id == id);
-    if (entry == null) return;
+    final entry = journalBox.get(id);
+    if (entry == null || entry.isDeleted) return;
 
     // * Iterate through images and delete them
     for (var imageName in entry.images ?? []) {
@@ -180,12 +183,27 @@ class JournalEntriesController extends GetxController {
       await AppFunctions().deleteFile(name: audioName, type: Filetype.audio);
     }
 
-    // * Delete the entry from journalBox
-    await journalBox.delete(id);
+    // * Keep a tombstone instead of removing the record, so a restore or
+    // * sync can't bring the entry back.
+    entry.markDeleted(DateTime.now());
+    await journalBox.put(id, entry);
 
+    updateJournalEntriesList();
     AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
 
     return;
+  }
+
+  /// Ids of every record in the box, tombstones included. Restores and
+  /// imports skip these ids, so a deleted entry is never brought back.
+  Set<String?> get allEntryIds =>
+      journalBox.values.map((entry) => entry.id).toSet();
+
+  /// Drops tombstones older than [JournalModel.tombstoneLifetime].
+  // TODO(phase-2): only purge once every synced device has seen the tombstone.
+  Future<void> purgeExpiredTombstones() async {
+    final expired = expiredTombstoneIds(journalBox.values, DateTime.now());
+    if (expired.isNotEmpty) await journalBox.deleteAll(expired);
   }
 
   /// The `clear` function clears a journal box, updates the journal entries list, and retrieves the
@@ -212,8 +230,13 @@ class JournalEntriesController extends GetxController {
     int initialLength = journalEntriesList.length;
     bool bulkWrite = false;
     if (entries is JournalModel) {
+      // * A tombstone is only ever written by deleteEntry.
+      if (entries.isDeleted) return;
+      entries.updatedAt = DateTime.now();
       await journalBox.put(entries.id, entries);
     } else if (entries is List<JournalModel>) {
+      // * Bulk writes come from imports and restores. They keep the
+      // * `updatedAt` they arrived with so sync can compare them later.
       // * Upsert only. Clearing the box first meant that a crash or kill
       // * between clear() and putAll() lost every entry.
       final Map<String, JournalModel> entriesMap = {
@@ -275,6 +298,7 @@ class JournalEntriesController extends GetxController {
         });
       }
       // * Save the updated entry back to Hive
+      entry.updatedAt = DateTime.now();
       await journalBox.put(entryId, entry);
     } else {
       if (kDebugMode) {

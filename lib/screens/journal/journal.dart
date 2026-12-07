@@ -116,7 +116,8 @@ class _JournalState extends State<Journal> {
     controller.addListener(() {
       final journalString = controller.document.toDelta().toString();
       if ((journalString.endsWith(' ⏎ ⟩') || journalString.endsWith('.⏎ ⟩')) &&
-          !journalString.endsWith('insert⟨ ⏎ ⟩')) {
+          !journalString.endsWith('insert⟨ ⏎ ⟩') &&
+          !(entry.value?.isDeleted ?? true)) {
         final jsonString = jsonEncode(controller.document.toDelta().toJson());
         entry.value!.json = jsonString;
         JournalEntriesController.instance.saveEntriesToLocalStorage(
@@ -128,6 +129,9 @@ class _JournalState extends State<Journal> {
 
   void saveJournal() {
     // * Save when Journal data when disposing.
+    // * After a delete, the entry is a tombstone: writing the editor's text
+    // * back into it would keep deleted content on disk and in backups.
+    if (entry.value == null || entry.value!.isDeleted) return;
     final jsonString = jsonEncode(_controller.document.toDelta().toJson());
     entry.value!.json = jsonString;
     JournalEntriesController.instance.saveEntriesToLocalStorage(entry.value);

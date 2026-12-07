@@ -562,8 +562,9 @@ Future<bool> clearAppDataFolder(String accessToken) async {
 Future<File?> createJson() async {
   try {
     File? jsonFile;
-    // * Convert the journal entries to a list of maps
-    List<Map<String, dynamic>> journalEntries = journalEntriesList
+    // * Read the box, not journalEntriesList: the backup keeps tombstones
+    // * (no content, just id and dates) so deletions survive a restore.
+    List<Map<String, dynamic>> journalEntries = journalBox.values
         .map((journalEntry) => journalEntry.toJson())
         .toList();
 
@@ -976,7 +977,7 @@ Future<bool> restoreAllBackups(String accessToken) async {
           await JournalEntriesController.instance.saveEntriesToLocalStorage(
             entriesToMerge(
               imported: entryList,
-              existingIds: journalEntriesList.map((e) => e.id).toSet(),
+              existingIds: JournalEntriesController.instance.allEntryIds,
             ),
           );
           DialogHelper.successSnackBar(body: 'Entries imported successfully');

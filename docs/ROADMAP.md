@@ -56,7 +56,15 @@ Still to check on a real phone: a launch on an install that used to crash, a Chi
 
 Goal: the data model and settings everything else needs, plus the quick wins.
 
-### 1.1 Data model migration (do this first)
+### 1.1 Data model migration (done, not yet tested on a phone)
+
+Fields 13–19 added. Records from before the migration get `updatedAt` from
+`timestamp` (or the epoch). A deleted entry becomes a tombstone that keeps only
+its id and dates; its text, media, labels and place are removed. Drive backups
+include tombstones, but ZIP export doesn't. Restore and import skip any id
+already in the box, tombstones included. Tombstones are purged after 60 days
+when the journal opens. The "once every device has synced" check comes with
+the sync engine in Phase 2.
 
 Add one batch of Hive fields to `JournalModel`, starting at field 13. Never reuse a number.
 
@@ -71,7 +79,7 @@ Add one batch of Hive fields to `JournalModel`, starting at field 13. Never reus
 | `privacyLevel` | `int` (default `0`) | the vault |
 
 - Give every new field a `defaultValue` and extend `test/hive_migration_test.dart` with a record written by the current version.
-- Set `updatedAt` on every save. Deleting an entry sets `deletedAt` instead of removing it; lists, calendar, media and export ignore tombstoned entries. Purge tombstones older than 90 days once every device has synced.
+- Set `updatedAt` on every save. Deleting an entry sets `deletedAt` instead of removing it; lists, calendar, media and export ignore tombstoned entries. Purge tombstones older than 60 days once every device has synced.
 
 ### 1.2 Drive reliability
 

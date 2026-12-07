@@ -2272,7 +2272,7 @@ class AppFunctions {
 
       final toWrite = entriesToMerge(
         imported: result.entries,
-        existingIds: journalEntriesList.map((e) => e.id).toSet(),
+        existingIds: JournalEntriesController.instance.allEntryIds,
       );
 
       DialogHelper.hideLoading();
