@@ -81,7 +81,12 @@ Add one batch of Hive fields to `JournalModel`, starting at field 13. Never reus
 - Give every new field a `defaultValue` and extend `test/hive_migration_test.dart` with a record written by the current version.
 - Set `updatedAt` on every save. Deleting an entry sets `deletedAt` instead of removing it; lists, calendar, media and export ignore tombstoned entries. Purge tombstones older than 60 days once every device has synced.
 
-### 1.2 Drive reliability
+### 1.2 Drive reliability (done, not yet tested on a phone)
+
+All Drive calls go through `lib/services/drive_client.dart`. Interrupted
+uploads resume from the byte Drive reports. A backup reports which media
+failed and keeps them queued for the next backup. Restored media is no longer
+queued for upload again.
 
 - **Retry Drive downloads** with exponential backoff and jitter (for example 1 s, 2 s, 4 s, 8 s, 5 attempts) on socket errors, timeouts, HTTP 429 and 5xx. Don't retry 4xx other than 429. Refresh the access token once on 401.
 - Download to a `.partial` file and rename on success, so a failed download never leaves a half-written file where the real one belongs.
