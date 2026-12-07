@@ -136,7 +136,9 @@ choices. The old `isDarkMode` field was never applied and is now unused.
 - Follow the phone's colors (Material You `dynamic_color` on Android 12+), with the existing presets as fallback.
 - A custom seed color picker. Light, dark or follow system.
 
-### 1.6 Pinned entries
+### 1.6 Pinned entries (done, not yet tested on a phone)
+
+Pinned entries also stay in their month, so the timeline has no gaps.
 
 - Pin or unpin from the entry menu. Pinned entries sit in a section at the top of Home.
 

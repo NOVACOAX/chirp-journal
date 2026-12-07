@@ -413,6 +413,12 @@ class _JournalState extends State<Journal> {
             padding: const EdgeInsets.all(6),
             itemBuilder: (BuildContext context) {
               return [
+                PopupMenuItem(
+                  value: 'pin',
+                  child: Text(
+                    (entry.value?.pinned ?? false) ? 'Unpin' : 'Pin to top',
+                  ),
+                ),
                 const PopupMenuItem(value: 'share', child: Text('Share')),
                 const PopupMenuItem(value: 'date', child: Text('Change date')),
                 const PopupMenuItem(
@@ -429,7 +435,19 @@ class _JournalState extends State<Journal> {
               ];
             },
             onSelected: (value) async {
-              if (value == 'share') {
+              if (value == 'pin') {
+                final current = entry.value;
+                if (current == null) return;
+                current.pinned = !current.pinned;
+                await JournalEntriesController.instance
+                    .saveEntriesToLocalStorage(current);
+                setState(() {});
+                DialogHelper.successSnackBar(
+                  body: current.pinned
+                      ? 'Pinned to the top of Home'
+                      : 'Unpinned',
+                );
+              } else if (value == 'share') {
                 saveJournal();
                 String text = _controller.document.toPlainText();
                 Get.dialog(
