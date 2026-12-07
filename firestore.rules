@@ -1,0 +1,73 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // * `role` here is the custom auth claim, not the `role` field on the
+    // * user doc. Users can't set claims; only the Admin SDK can.
+    function isAdmin() {
+      return signedIn() && request.auth.token.role == 'admin';
+    }
+
+    function isString(value, maxLength) {
+      return value is string && value.size() <= maxLength;
+    }
+
+    // * Admins can read and write everything.
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+
+    // * Each user can only see and change their own profile. There is no
+    // * `list`, so nobody can browse or search the collection (e.g. by email).
+    match /users/{userId} {
+      function isOwner() {
+        return signedIn() && request.auth.uid == userId;
+      }
+
+      allow get, delete: if isOwner();
+
+      // * A new profile always starts as a plain user.
+      allow create: if isOwner()
+        && request.resource.data.get('role', 'user') == 'user';
+
+      // * `role` is only changed by admins.
+      allow update: if isOwner()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']);
+    }
+
+    // * Feedback is write-only for users and must come from the signed-in
+    // * user it claims to be from. Admins read it.
+    match /feedback/{feedbackId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(
+             ['reportingUserID', 'rating', 'feedback', 'status', 'timestamp', 'images'])
+        && request.resource.data.reportingUserID == request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 0
+        && request.resource.data.rating <= 5
+        && isString(request.resource.data.feedback, 10000)
+        && request.resource.data.status == 'received'
+        && request.resource.data.timestamp is timestamp;
+    }
+
+    // * Written by an outside client (e.g. the website), possibly signed out,
+    // * so creates stay open. Nobody but admins can read them back.
+    match /subscribers/{subscriberId} {
+      allow create: if request.resource.data.keys().hasAll(['email'])
+        && request.resource.data.keys().size() <= 10
+        && isString(request.resource.data.email, 320);
+    }
+
+    match /messages/{messageId} {
+      allow create: if request.resource.data.keys().hasAll(['name', 'message', 'date'])
+        && request.resource.data.keys().size() <= 10
+        && isString(request.resource.data.name, 200)
+        && isString(request.resource.data.message, 10000);
+    }
+  }
+}

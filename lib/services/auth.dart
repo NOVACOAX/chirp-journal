@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'package:chirp_journal/config/firebase_options.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:chirp_journal/services/backup_restore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:email_validator/email_validator.dart';
@@ -7,7 +9,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/services/analytics.dart';
-import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:chirp_journal/widgets/new_google_user_widget.dart';
@@ -25,8 +26,6 @@ class Auth {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFunctions _functions =
       FirebaseFunctions.instanceFor(region: 'europe-west1');
-
-  final usersRef = FirebaseFirestore.instance.collection('users');
 
   /// The function `registerWithEmailAndPassword` registers a new user with email, password, username,
   /// and optional image file, handling authentication, user creation, and error messages.
@@ -125,15 +124,46 @@ class Auth {
     }
   }
 
-  /// The function `googleUser` in Dart handles Google user authentication, checks for too many login
-  /// attempts, and either signs in an existing user or prompts for registration.
+  /// Name of the secondary Firebase app used by [_googleProfileExists].
+  static const _profileProbeAppName = 'googleProfileProbe';
+
+  /// Whether the Google account behind [credential] already has a profile
+  /// doc, i.e. whether this is a sign-in or a new registration.
   ///
-  /// Returns:
-  ///   The function `Future googleUser()` is returning a `Future` object. The return type of the
-  /// function is not explicitly specified in the code snippet provided, but based on the context and
-  /// the `return` statements within the `try-catch` block, it seems that the function can return a
-  /// boolean value (`true` or `false`).
-  Future googleUser() async {
+  /// The credential is signed into a separate, short-lived Firebase app and
+  /// the user's own `users/{uid}` doc is read there. The main app's auth
+  /// state doesn't change, so the auth listener in `UserController` doesn't
+  /// navigate into the app before a new user has finished signing up, and
+  /// the security rules don't have to let anyone search `users` by email.
+  Future<bool> _googleProfileExists(AuthCredential credential) async {
+    FirebaseApp probe;
+    try {
+      probe = Firebase.app(_profileProbeAppName);
+    } on FirebaseException {
+      probe = await Firebase.initializeApp(
+        name: _profileProbeAppName,
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
+    final probeAuth = FirebaseAuth.instanceFor(app: probe);
+    try {
+      final result = await probeAuth.signInWithCredential(credential);
+      // * Server only: an empty offline cache must not look like "new user".
+      final doc = await FirebaseFirestore.instanceFor(app: probe)
+          .collection('users')
+          .doc(result.user!.uid)
+          .get(const GetOptions(source: Source.server));
+      return doc.exists;
+    } finally {
+      await probeAuth.signOut();
+    }
+  }
+
+  /// Starts Google sign-in, then either signs in an existing user or shows
+  /// the sheet that finishes registering a new one.
+  ///
+  /// Returns `true` only if an existing user was signed in.
+  Future<bool> googleUser() async {
     try {
       DialogHelper.showLoading('Loading ...');
       await GoogleSignIn().signOut();
@@ -143,32 +173,33 @@ class Auth {
         'https://www.googleapis.com/auth/drive.file',
         'https://www.googleapis.com/auth/drive.appdata',
       ]).signIn();
-      DialogHelper.hideLoading();
-      if (gUser != null) {
-        if (appData.value.userEmailFetch >= 5) {
-          //* Calculate the difference
-          Duration difference = DateTime.now()
-              .difference(appData.value.userEmailFetchTime ?? DateTime.now());
-          if (appData.value.userEmailFetchTime != null &&
-              (difference >= const Duration(hours: 3))) {
-            AppFunctions().resetEmailFetch();
-          } else {
-            DialogHelper.errorSnackBar(
-                body: 'Too many attempts! Try again later.');
-            return false;
-          }
-        }
-        QuerySnapshot query =
-            await usersRef.where('email', isEqualTo: gUser.email).get();
-        AppFunctions().incrementEmailFetch();
-        // * email found. User is registered
-        if (query.docs.isNotEmpty) {
-          signInWithGoogle(gUser: gUser);
-          AppFunctions().resetEmailFetch();
-        } else {
-          showNewGoogleUserWidget(gUser: gUser);
-        }
+      if (gUser == null) {
+        DialogHelper.hideLoading();
+        return false;
       }
+      final GoogleSignInAuthentication gAuth = await gUser.authentication;
+      final registered = await _googleProfileExists(
+        GoogleAuthProvider.credential(
+            accessToken: gAuth.accessToken, idToken: gAuth.idToken),
+      );
+      DialogHelper.hideLoading();
+      if (registered) {
+        return signInWithGoogle(gUser: gUser);
+      }
+      showNewGoogleUserWidget(gUser: gUser);
+      return false;
+    } on FirebaseException catch (e) {
+      if (kDebugMode) {
+        print('Error authenticating Google user: $e');
+      }
+      DialogHelper.hideLoading();
+      DialogHelper.errorSnackBar(
+          title: 'Login Failed',
+          body: e.code == 'unavailable'
+              ? "Couldn't reach the server. Check your connection and try again."
+              : e.message ?? 'Something went wrong while trying to Log you in.',
+          top: false);
+      return false;
     } catch (e) {
       if (kDebugMode) {
         print('Error authenticating Google user: ${e.toString()}');
@@ -263,7 +294,7 @@ class Auth {
       final GoogleSignInAuthentication gAuth = await gUser.authentication;
       final credential = GoogleAuthProvider.credential(
           accessToken: gAuth.accessToken, idToken: gAuth.idToken);
-      _auth.signInWithCredential(credential);
+      await _auth.signInWithCredential(credential);
       GoogleAuthTokens newTokens = GoogleAuthTokens(
         accessToken: gAuth.accessToken!,
         idToken: gAuth.idToken,

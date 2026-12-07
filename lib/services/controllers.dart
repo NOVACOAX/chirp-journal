@@ -78,24 +78,38 @@ class UserController extends GetxController {
   /// The `updateUserData` function listens to the user document from Firestore based on the current user's ID
   /// and updates the user interface accordingly.
   void updateUserData() {
-    late String? id = auth.currentUser?.uid;
+    // * One listener at a time, and none while signed out: `.doc(null)`
+    // * would point at a random doc id, which the rules (rightly) deny.
+    userListener?.cancel();
+    userListener = null;
+    final String? id = auth.currentUser?.uid;
+    if (id == null) return;
     userListener = firestore.FirebaseFirestore.instance
         .collection('users')
         .doc(id)
         .snapshots()
-        .listen((docSnapshot) {
-          if (docSnapshot.exists) {
-            if (kDebugMode) {
-              print('Firestore user doc: ${docSnapshot.data()}');
+        .listen(
+          (docSnapshot) {
+            if (docSnapshot.exists) {
+              if (kDebugMode) {
+                print('Firestore user doc: ${docSnapshot.data()}');
+              }
+              final userModel = UserModel.fromDocumentSnapshot(
+                doc: docSnapshot,
+              );
+              userData.value = userModel;
+              userData.refresh();
+            } else {
+              userData.value = UserModel();
+              userData.refresh();
             }
-            final userModel = UserModel.fromDocumentSnapshot(doc: docSnapshot);
-            userData.value = userModel;
-            userData.refresh();
-          } else {
-            userData.value = UserModel();
-            userData.refresh();
-          }
-        });
+          },
+          onError: (Object e) {
+            if (kDebugMode) {
+              print('User doc listener error: $e');
+            }
+          },
+        );
   }
 
   /// The `clear` function resets user data and closes the journal box in a Dart application.

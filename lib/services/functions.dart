@@ -1914,22 +1914,6 @@ class AppFunctions {
     return compiledList;
   }
 
-  void incrementEmailFetch() {
-    AppData initialData = appData.value;
-    initialData.userEmailFetch += 1;
-    initialData.userEmailFetchTime = DateTime.now();
-    AppDataController().updateData(initialData);
-    return;
-  }
-
-  void resetEmailFetch() {
-    AppData initialData = appData.value;
-    initialData.userEmailFetch = 0;
-    initialData.userEmailFetchTime = null;
-    AppDataController().updateData(initialData);
-    return;
-  }
-
   Future<void> updateSecurityState(bool state) async {
     if (state == true) {
       DialogHelper.showLoading('Enabling Security');
