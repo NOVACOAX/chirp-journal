@@ -54,3 +54,7 @@ android/app/src/release/google-services.json
 android/app/upload_certificate.pem
 ios/Runner/GoogleService-Info.plist
 macos/Runner/GoogleService-Info.plist
+
+# Local tool output (graphify, Claude Code hooks with local paths)
+graphify-out/
+.claude/settings.json

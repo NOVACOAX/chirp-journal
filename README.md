@@ -16,7 +16,11 @@ A feature-rich, cross-platform journaling app built with Flutter. Chirp Journal 
 - **Biometric lock** — Protect your journal with Face ID / fingerprint via `local_auth`
 - **Google Sign-In & Email/Password auth** — Secure Firebase authentication
 - **export/import** — Export/import entries from other apps.
-- **Dark & light themes** — Fully themed UI with `GetStorage`-persisted preference
+- **Themes** — System, light or dark, using your phone's wallpaper colors or a color you pick
+- **Search** — Full-text search with highlighted matches, filters for photos, videos, voice notes, tags and places
+- **On This Day & pinned entries** — Past entries from today's date and up to 5 pinned entries at the top of Home
+- **Reminders** — Daily reminder, On This Day and streak notifications, each with its own switch
+- **Home-screen shortcuts** — Start a new entry, photo, video or voice note from the app icon
 - **Adaptive layout** — Responsive two-pane design for tablets (≥600 px wide), single-pane for phones
 - **Offline-first** — All journal data stored locally in Hive; no internet required to read or write
 <!-- - **Push notifications** — Firebase Cloud Messaging for reminders and updates -->
@@ -87,8 +91,8 @@ lib/
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/MAgPIE-The-Brand/chirp_journal.git
-cd chirp_journal
+git clone https://github.com/novacoax/chirp-journal.git
+cd chirp-journal
 
 # 2. Install dependencies
 flutter pub get
@@ -155,10 +159,11 @@ Planned work and decisions are in [docs/ROADMAP.md](docs/ROADMAP.md).
 ## Contact
 
 - **Email**: https://github.com/NOVACOAX/chirp-journal/issues
-- **GitHub**: [MAgPIE The Brand](https://github.com/MAgPIE-The-Brand)
+- **Website**: [chirp.magpiethebrand.com](https://chirp.magpiethebrand.com)
+- **GitHub**: [novacoax/chirp-journal](https://github.com/novacoax/chirp-journal)
 
 ---
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+No license has been chosen yet, so all rights are reserved for now. The plan is a GPL-family license for the app (see [docs/ROADMAP.md](docs/ROADMAP.md), section 2.4). The Chirp Journal and MAgPIE names, logos, the Nib mascot and the illustrations are not covered by any code license.
