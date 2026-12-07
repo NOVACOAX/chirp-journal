@@ -30,6 +30,24 @@ dart run flutter_native_splash:create
 dart run flutter_launcher_icons
 ```
 
+## Releasing to prod
+
+Pushing the `prod` branch runs `.github/workflows/deploy-prod.yml`, which builds the AAB and uploads it to the Play internal track. **Every push to prod must bump the app version first:**
+
+1. Look at what's shipping: `git fetch origin && git log --oneline origin/prod..HEAD`. If nothing is new, don't bump or push.
+2. Bump the `x.y.z` part of `version:` in `pubspec.yaml` from those commits:
+   - **major**: any breaking change (`feat!:`, `fix!:`, or a `BREAKING CHANGE` footer), e.g. a data/backup format older versions can't read
+   - **minor**: any `feat:` commit
+   - **patch**: everything else (`fix:`, `perf:`, `chore:`, `ci:`, …)
+   Reset the lower parts (2.2.3 → 2.3.0). Leave the `+N` build number alone; CI overrides it with `100 + run_number`.
+3. Commit on `main` as `chore(release): vX.Y.Z`, tag it `vX.Y.Z`, then push: `git push origin main vX.Y.Z && git push origin main:prod`.
+
+Keep the version in the release commit only, not mixed into feature commits.
+
+## Firebase security rules
+
+`firestore.rules` and `storage.rules` are the source of truth for the live rules (`firebase.json` points at them). Deploy with `firebase deploy --only firestore:rules,storage --project magpie-journal`; ask before deploying. Users can only read/write their own `users/{uid}` doc, so the app must never query `users` across accounts. Google sign-in checks for an existing profile through a separate Firebase app instead (`Auth._googleProfileExists` in `lib/services/auth.dart`).
+
 ## Architecture
 
 **State management**: GetX (`get` package) throughout — reactive state, dependency injection, and navigation.
