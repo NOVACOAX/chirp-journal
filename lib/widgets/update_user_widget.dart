@@ -186,7 +186,6 @@ class _UpdateUserWidgetState extends State<UpdateUserWidget> {
                         userNameFormField(
                           controller: _uNameController,
                           label: 'Username*',
-                          initialValue: name,
                         ),
                         emailFormField(
                           controller: _uEmailController,

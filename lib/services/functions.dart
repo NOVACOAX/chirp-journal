@@ -1299,6 +1299,10 @@ class AppFunctions {
             : currentDisplayPicture,
         userName: userName,
         email: email,
+        // * updateUser writes these too; carry them over so editing the
+        // * profile doesn't switch Drive backup off.
+        driveBackup: userData.value.driveBackup,
+        backupMedia: userData.value.backupMedia,
       );
       bool res = await Database().updateUser(
         user: user,

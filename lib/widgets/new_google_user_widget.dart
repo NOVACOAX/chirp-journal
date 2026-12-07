@@ -148,7 +148,6 @@ class _NewGoogleUserWidgetState extends State<NewGoogleUserWidget> {
                         userNameFormField(
                           controller: _gNameController,
                           label: 'Username *',
-                          initialValue: name,
                         ),
                         const SizedBox(height: 16.0),
                       ],
