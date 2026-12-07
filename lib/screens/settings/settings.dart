@@ -306,7 +306,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           selectedPageValue: 'privacy policy',
                           onTap: () async {
                             Uri url = Uri.parse(
-                                'https://magpie-journal.web.app/app/privacy');
+                                'https://chirp.magpiethebrand.com/app/privacy');
                             if (await canLaunchUrl(url)) {
                               await launchUrl(url);
                             } else {
@@ -323,7 +323,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           selectedPageValue: 'terms of service',
                           onTap: () async {
                             Uri url = Uri.parse(
-                                'https://magpie-journal.web.app/app/terms');
+                                'https://chirp.magpiethebrand.com/app/terms');
                             if (await canLaunchUrl(url)) {
                               await launchUrl(url);
                             } else {
@@ -362,7 +362,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                               );
                               await Future.delayed(const Duration(seconds: 2));
                               Uri url =
-                                  Uri.parse('https://magpie-journal.web.app/');
+                                  Uri.parse('https://chirp.magpiethebrand.com/');
                               if (await canLaunchUrl(url)) {
                                 await launchUrl(url);
                               } else {

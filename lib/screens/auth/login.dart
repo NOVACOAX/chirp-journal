@@ -72,7 +72,7 @@ class _LoginState extends State<Login> {
               if (value == 'feedback') {
                 showFeedbackOverlay();
               } else if (value == 'about') {
-                Uri url = Uri.parse('https://magpie-journal.web.app/app/');
+                Uri url = Uri.parse('https://chirp.magpiethebrand.com/app/');
                 if (await canLaunchUrl(url)) {
                   await launchUrl(url);
                 } else {

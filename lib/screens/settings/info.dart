@@ -114,9 +114,9 @@ class _InfoScreenState extends State<InfoScreen> {
                 : 'https://play.google.com/store/apps/details?id=${_packageInfo.packageName}',
             Icons.star_rate),
         _buildLinkRow('Privacy Policy',
-            'https://magpie-journal.web.app/app/privacy', Icons.privacy_tip),
+            'https://chirp.magpiethebrand.com/app/privacy', Icons.privacy_tip),
         _buildLinkRow('Terms of Service',
-            'https://magpie-journal.web.app/app/terms', Icons.description),
+            'https://chirp.magpiethebrand.com/app/terms', Icons.description),
         ListTile(
           leading: const Icon(Icons.support_agent),
           title: const Text('Support'),
