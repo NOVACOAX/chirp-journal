@@ -45,10 +45,6 @@ jobs:
           storeFile=../app/upload-keystore.jks
           EOF
 
-      - name: Write google-services.json
-        run: |
-          echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > android/app/google-services.json
-
       - name: Install dependencies
         run: flutter pub get
 
