@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chirp_journal/screens/settings/backup_restore.dart';
 import 'package:chirp_journal/screens/settings/import_export.dart';
 import 'package:chirp_journal/screens/settings/info.dart';
+import 'package:chirp_journal/screens/settings/notifications.dart';
 import 'package:chirp_journal/screens/settings/security.dart';
 import 'package:chirp_journal/screens/settings/user.dart';
 import 'package:flutter/material.dart';
@@ -74,6 +75,8 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                             return const UserScreen();
                           case 'security':
                             return const SecurityScreen();
+                          case 'notifications':
+                            return const NotificationScreen();
                           case 'backup & restore':
                             return const BackupRestoreScreen();
                           case 'import/export':
@@ -252,16 +255,16 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           },
                           selectedPage: selectedPage,
                         ),
-                        // CustomListTile(
-                        //   leadingIcon: Icons.notifications_outlined,
-                        //   title: 'Notifications',
-                        //   selectedPageValue: 'notifications',
-                        //   onTap: () {
-                        //     selectedPage.value = 'notifications';
-                        //     setState(() {});
-                        //   },
-                        //   selectedPage: selectedPage,
-                        // ),
+                        CustomListTile(
+                          leadingIcon: Icons.notifications_outlined,
+                          title: 'Notifications',
+                          selectedPageValue: 'notifications',
+                          onTap: () {
+                            selectedPage.value = 'notifications';
+                            setState(() {});
+                          },
+                          selectedPage: selectedPage,
+                        ),
                         CustomListTile(
                           leadingIcon: Icons.cloud_sync_outlined,
                           title: 'Backup & restore',

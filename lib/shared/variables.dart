@@ -116,7 +116,9 @@ enum NewEntryPageType {
 
 enum NewEntryButtonType {
   floatingActionButton,
-  calendarDateButton;
+  calendarDateButton,
+  notification,
+  quickAction;
 
   String get name => toString().split('.').last;
 }

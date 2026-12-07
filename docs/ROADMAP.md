@@ -108,7 +108,16 @@ The current search only filters by favorite, label and place.
 - Highlight the match in the results.
 - AI search ("day at the beach") is in [Phase 6](#64-smart-search).
 
-### 1.4 Notifications
+### 1.4 Notifications (done, not yet tested on a phone)
+
+Planning is in `lib/services/notification_planner.dart` and scheduling is in
+`lib/services/notifications.dart`. Notifications are planned 14 days ahead,
+which stays under iOS's limit of 64 pending notifications, and re-planned
+whenever the app opens or resumes and two seconds after the journal changes.
+Re-planning also picks up time-zone changes. The plugin's boot receiver keeps
+them across reboots. Tapping a reminder opens a new entry; tapping On This Day
+opens the most recent entry written on that date. If the user doesn't open the
+app for 14 days, reminders stop until they do.
 
 One notification service on `flutter_local_notifications`, with a settings screen where each type has its own switch.
 

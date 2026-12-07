@@ -23,6 +23,7 @@ import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/screens/main_wrapper.dart';
 import 'package:chirp_journal/services/binding.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/color_schemes.g.dart';
 import 'package:chirp_journal/shared/variables.dart';
@@ -112,6 +113,7 @@ Future<void> main() async {
   Hive.registerAdapter(JournalModelAdapter());
 
   sharedPreferences = await SharedPreferences.getInstance();
+  await NotificationService.instance.init();
   final bool? appSecurity = sharedPreferences.getBool('appSecurity');
 
   // ignore: unrelated_type_equality_checks

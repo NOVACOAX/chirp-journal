@@ -9,7 +9,9 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
+import 'package:chirp_journal/services/app_actions.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/shared/variables.dart';
@@ -138,6 +140,8 @@ class JournalEntriesController extends GetxController {
     // * After the first list build: tombstones are hidden anyway, so this
     // * must not delay startup.
     purgeExpiredTombstones();
+    // * A notification tap or quick action may be waiting for the journal.
+    AppActions.journalReady();
   }
 
   /// The function `updateJournalEntriesList` retrieves journal entries from a box, sorts them by
@@ -155,6 +159,7 @@ class JournalEntriesController extends GetxController {
     // * lands in the box gets its thumbnail made off the scroll path.
     AppFunctions().warmThumbnails(entries);
     _scheduleSearchIndexRebuild();
+    NotificationService.instance.scheduleReschedule();
   }
 
   /// Rebuilds the search index in the background. The editor saves while
@@ -354,6 +359,7 @@ class JournalEntriesController extends GetxController {
     _boxSubscription?.cancel();
     _searchIndexDebounce?.cancel();
     searchIndex.clear();
+    NotificationService.instance.cancelPlanned();
     journalBox.close();
     super.onClose();
   }
