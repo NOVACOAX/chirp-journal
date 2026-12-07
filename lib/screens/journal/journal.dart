@@ -15,6 +15,7 @@ import 'package:chirp_journal/screens/other/feedback.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/home_rows.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:path/path.dart' as path;
@@ -441,13 +442,20 @@ class _JournalState extends State<Journal> {
               if (value == 'pin') {
                 final current = entry.value;
                 if (current == null) return;
+                if (!current.pinned && !canPinAnother(journalEntriesList)) {
+                  DialogHelper.infoSnackBar(
+                    body: 'You can pin up to $maxPinned entries. '
+                        'Unpin one first.',
+                  );
+                  return;
+                }
                 current.pinned = !current.pinned;
                 await JournalEntriesController.instance
                     .saveEntriesToLocalStorage(current);
                 setState(() {});
                 DialogHelper.successSnackBar(
                   body: current.pinned
-                      ? 'Pinned to the top of Home'
+                      ? 'Pinned to Home'
                       : 'Unpinned',
                 );
               } else if (value == 'share') {

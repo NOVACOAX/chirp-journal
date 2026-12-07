@@ -49,4 +49,40 @@ void main() {
 
     expect(find.text('Pinned'), findsNothing);
   });
+
+  testWidgets('On This Day row sits above the Pinned row', (tester) async {
+    ignoreOverflow();
+    final now = DateTime.now();
+    journalEntriesList.assignAll([
+      JournalModel(id: 'p', timestamp: DateTime(2024, 3, 1), pinned: true),
+      JournalModel(
+        id: 'otd',
+        timestamp: DateTime(now.year - 1, now.month, now.day, 9),
+      ),
+    ]);
+
+    await tester.pumpWidget(const GetMaterialApp(home: Home()));
+    await tester.pump();
+
+    expect(find.text('On This Day'), findsOneWidget);
+    expect(find.text('1 year ago'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('On This Day')).dy,
+      lessThan(tester.getTopLeft(find.text('Pinned')).dy),
+    );
+  });
+
+  testWidgets('no On This Day row without past entries on this date', (
+    tester,
+  ) async {
+    ignoreOverflow();
+    journalEntriesList.assignAll([
+      JournalModel(id: 'a', timestamp: DateTime.now()),
+    ]);
+
+    await tester.pumpWidget(const GetMaterialApp(home: Home()));
+    await tester.pump();
+
+    expect(find.text('On This Day'), findsNothing);
+  });
 }

@@ -3,6 +3,7 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/entry_media.dart';
+import 'package:chirp_journal/services/home_rows.dart';
 import 'package:chirp_journal/services/notification_planner.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/foundation.dart';
@@ -95,15 +96,7 @@ class AppActions {
 
   /// Opens the most recent entry written on today's date in a past year.
   static void openOnThisDay() {
-    final now = DateTime.now();
-    final match = journalEntriesList.firstWhereOrNull((entry) {
-      final t = entry.timestamp;
-      return t != null &&
-          t.month == now.month &&
-          t.day == now.day &&
-          t.year < now.year &&
-          entry.privacyLevel == 0;
-    });
-    if (match?.id != null) selectedEntryId.value = match!.id!;
+    final matches = onThisDayEntries(journalEntriesList, DateTime.now());
+    if (matches.isNotEmpty) selectedEntryId.value = matches.first.id!;
   }
 }

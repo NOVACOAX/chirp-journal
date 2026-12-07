@@ -2,6 +2,8 @@
 /// tested without the plugin; `notifications.dart` does the scheduling.
 library;
 
+import 'package:chirp_journal/services/home_rows.dart';
+
 /// The user's notification settings.
 class NotificationPrefs {
   const NotificationPrefs({
@@ -146,7 +148,9 @@ List<PlannedNotification> planNotifications({
     if (prefs.onThisDayEnabled) {
       final years =
           (yearsByMonthDay[day.month * 100 + day.day] ?? const [])
-              .where((year) => year < day.year)
+              .where(
+                (year) => isOnThisDay(DateTime(year, day.month, day.day), day),
+              )
               .toList()
             ..sort();
       final at = DateTime(day.year, day.month, day.day, onThisDayHour);

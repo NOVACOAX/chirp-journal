@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/screens/home/home_rows.dart';
 import 'package:chirp_journal/screens/other/entry_list.dart';
+import 'package:chirp_journal/services/home_rows.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:collection/collection.dart'; // For groupBy
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -24,8 +26,10 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
-        overlays: [SystemUiOverlay.bottom, SystemUiOverlay.top]);
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: [SystemUiOverlay.bottom, SystemUiOverlay.top],
+    );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -35,18 +39,26 @@ class _HomeState extends State<Home> {
         final selectedId = selectedEntryId.value;
 
         //* Group entries by "month year" string
-        Map<String, List<JournalModel>> groupedEntries =
-            groupBy(journalEntriesList, (JournalModel entry) {
-          final month = AppFunctions().formatFirebaseTimestamp(
-              Timestamp.fromDate(entry.timestamp!), TimeFormatType.month);
-          final year = AppFunctions().formatFirebaseTimestamp(
-              Timestamp.fromDate(entry.timestamp!), TimeFormatType.year);
-          return '$month $year';
-        });
+        Map<String, List<JournalModel>> groupedEntries = groupBy(
+          journalEntriesList,
+          (JournalModel entry) {
+            final month = AppFunctions().formatFirebaseTimestamp(
+              Timestamp.fromDate(entry.timestamp!),
+              TimeFormatType.month,
+            );
+            final year = AppFunctions().formatFirebaseTimestamp(
+              Timestamp.fromDate(entry.timestamp!),
+              TimeFormatType.year,
+            );
+            return '$month $year';
+          },
+        );
 
         // * Pinned entries also stay in their month, so the timeline has
         // * no gaps.
+        final now = DateTime.now();
         final pinned = journalEntriesList.where((e) => e.pinned).toList();
+        final onThisDay = onThisDayEntries(journalEntriesList, now);
 
         // * One sliver group per month: the header stays pinned until the
         // * next month pushes it off, and entries build lazily as they scroll
@@ -56,12 +68,17 @@ class _HomeState extends State<Home> {
           // * Use a key that doesn't force a rebuild every time
           key: const PageStorageKey('journalEntries'),
           slivers: [
-            if (pinned.isNotEmpty)
-              _section(
-                header: 'Pinned',
-                icon: Icons.push_pin,
-                entries: pinned,
-                selectedId: selectedId,
+            if (onThisDay.isNotEmpty || pinned.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Column(
+                    children: [
+                      OnThisDayRow(entries: onThisDay, today: now),
+                      PinnedRow(entries: pinned, today: now),
+                    ],
+                  ),
+                ),
               ),
             for (final group in groupedEntries.entries)
               _section(
@@ -79,7 +96,6 @@ class _HomeState extends State<Home> {
     required String header,
     required List<JournalModel> entries,
     required String selectedId,
-    IconData? icon,
   }) {
     return SliverMainAxisGroup(
       slivers: [
@@ -88,22 +104,11 @@ class _HomeState extends State<Home> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
             color: Get.theme.colorScheme.surfaceContainerHighest,
-            child: Row(
-              children: [
-                if (icon != null) ...[
-                  Icon(
-                    icon,
-                    size: 16,
-                    color: Get.theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Text(
-                  header,
-                  style: Get.theme.textTheme.titleSmall?.copyWith(
-                      color: Get.theme.colorScheme.onSurfaceVariant),
-                ),
-              ],
+            child: Text(
+              header,
+              style: Get.theme.textTheme.titleSmall?.copyWith(
+                color: Get.theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ),
@@ -132,7 +137,8 @@ class _HomeState extends State<Home> {
                     },
                     child: EntryListWidget(
                       entry: entry,
-                      selected: (widget.selectedEntries != null &&
+                      selected:
+                          (widget.selectedEntries != null &&
                               widget.selectedEntries!.contains(entry)) ||
                           selectedId == entry.id,
                     ),
