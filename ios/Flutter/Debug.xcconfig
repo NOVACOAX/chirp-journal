@@ -1,2 +1,7 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
 #include "Generated.xcconfig"
+
+// Xcode 27 lipo rejects `-verify_arch arm64 x86_64` (Flutter 3.41), so
+// simulator builds are arm64 only. Fine on Apple Silicon; remove once
+// Flutter fixes its architecture check.
+EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64
