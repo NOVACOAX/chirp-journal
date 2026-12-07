@@ -94,7 +94,11 @@ queued for upload again.
 - Apply the same retry policy to uploads.
 - Show which files failed after a restore instead of a single generic error.
 
-### 1.3 Search
+### 1.3 Search (done, not yet tested on a phone)
+
+Index and matching live in `lib/services/search_index.dart`. Results and
+filter chips are in `lib/widgets/search_results.dart`. The mood filter will be
+added in Phase 3.
 
 The current search only filters by favorite, label and place.
 

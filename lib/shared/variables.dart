@@ -7,6 +7,7 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/shared/color_schemes.g.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,6 +23,10 @@ final RxList<JournalModel> journalEntriesList = <JournalModel>[].obs;
 // * List of Maps with String keys and dynamic values, wrapped in an Rx list
 final RxList<Map<String, dynamic>> compiledJournalEntriesList =
     <Map<String, dynamic>>[].obs;
+
+// * Full-text search index over journalEntriesList, rebuilt in an isolate
+// * shortly after the journal changes.
+final RxList<SearchDocument> searchIndex = <SearchDocument>[].obs;
 
 // * Single instance of AppData, wrapped in an Rx variable
 final Rx<AppData> appData = AppData().obs;

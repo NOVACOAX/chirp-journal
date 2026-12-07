@@ -1,0 +1,242 @@
+import 'package:chirp_journal/services/search_index.dart';
+import 'package:chirp_journal/shared/variables.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:intl/intl.dart';
+
+/// Filter chips plus full-text results for [query]. Rebuilds when the
+/// filters or the search index change.
+class SearchResultsView extends StatelessWidget {
+  const SearchResultsView({
+    super.key,
+    required this.query,
+    required this.filters,
+    required this.onOpen,
+    this.maxResults = 200,
+  });
+
+  final String query;
+  final Rx<SearchFilters> filters;
+  final ValueChanged<String> onOpen;
+
+  /// The list isn't lazy (it sits inside the search view's own list), so
+  /// very broad searches are capped.
+  final int maxResults;
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final current = filters.value;
+      final hits = searchDocuments(searchIndex, query, current);
+      final showResults = query.trim().isNotEmpty || !current.isEmpty;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SearchFilterBar(filters: filters),
+          if (showResults && hits.isEmpty)
+            const ListTile(title: Text('No results found')),
+          for (final hit in hits.take(maxResults))
+            SearchHitTile(hit: hit, onTap: () => onOpen(hit.document.id)),
+          if (hits.length > maxResults)
+            ListTile(
+              title: Text(
+                'Showing $maxResults of ${hits.length}. '
+                'Add words or filters to narrow it down.',
+              ),
+            ),
+        ],
+      );
+    });
+  }
+}
+
+class SearchFilterBar extends StatelessWidget {
+  const SearchFilterBar({super.key, required this.filters});
+
+  final Rx<SearchFilters> filters;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = filters.value;
+    final dateFormat = DateFormat.MMMd();
+    final hasRange = f.from != null || f.to != null;
+
+    Widget toggle(
+      String label,
+      IconData icon,
+      bool selected,
+      SearchFilters Function(bool) update,
+    ) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: FilterChip(
+        avatar: Icon(icon, size: 18),
+        label: Text(label),
+        selected: selected,
+        showCheckmark: false,
+        onSelected: (value) => filters.value = update(value),
+      ),
+    );
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: InputChip(
+              avatar: const Icon(Icons.date_range, size: 18),
+              label: Text(
+                hasRange
+                    ? '${f.from != null ? dateFormat.format(f.from!) : '…'}'
+                          ' – ${f.to != null ? dateFormat.format(f.to!) : '…'}'
+                    : 'Dates',
+              ),
+              selected: hasRange,
+              showCheckmark: false,
+              onPressed: () => _pickRange(context),
+              onDeleted: hasRange
+                  ? () => filters.value = f.copyWith(
+                      from: () => null,
+                      to: () => null,
+                    )
+                  : null,
+            ),
+          ),
+          toggle(
+            'Photo',
+            Icons.photo,
+            f.hasPhoto,
+            (v) => f.copyWith(hasPhoto: v),
+          ),
+          toggle(
+            'Video',
+            Icons.videocam,
+            f.hasVideo,
+            (v) => f.copyWith(hasVideo: v),
+          ),
+          toggle(
+            'Audio',
+            Icons.mic,
+            f.hasAudio,
+            (v) => f.copyWith(hasAudio: v),
+          ),
+          toggle(
+            'Favorite',
+            Icons.favorite,
+            f.favorite,
+            (v) => f.copyWith(favorite: v),
+          ),
+          toggle(
+            'Pinned',
+            Icons.push_pin,
+            f.pinned,
+            (v) => f.copyWith(pinned: v),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickRange(BuildContext context) async {
+    final f = filters.value;
+    final now = DateTime.now();
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1970),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      initialDateRange: f.from != null && f.to != null
+          ? DateTimeRange(start: f.from!, end: f.to!)
+          : null,
+    );
+    if (range == null) return;
+    filters.value = f.copyWith(from: () => range.start, to: () => range.end);
+  }
+}
+
+class SearchHitTile extends StatelessWidget {
+  const SearchHitTile({super.key, required this.hit, required this.onTap});
+
+  final SearchHit hit;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final source = hit.document.source;
+    final details = [
+      if (source.timestamp != null)
+        DateFormat.yMMMEd().format(source.timestamp!),
+      if (hit.matchedAddress && source.address != null) source.address!,
+      for (final label in hit.matchedLabels) '#$label',
+    ].join(' · ');
+
+    return ListTile(
+      onTap: onTap,
+      leading: Icon(
+        source.hasVideo
+            ? Icons.videocam_outlined
+            : source.hasPhoto
+            ? Icons.photo_outlined
+            : source.hasAudio
+            ? Icons.mic_none
+            : Icons.notes,
+      ),
+      title: Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: hit.snippet.trim().isEmpty
+          ? null
+          : HighlightedText(
+              text: hit.snippet,
+              highlights: hit.highlights,
+              style: theme.textTheme.bodyMedium,
+              highlightStyle: TextStyle(
+                backgroundColor: theme.colorScheme.primaryContainer,
+                color: theme.colorScheme.onPrimaryContainer,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+    );
+  }
+}
+
+/// [text] with the [highlights] ranges drawn in [highlightStyle].
+class HighlightedText extends StatelessWidget {
+  const HighlightedText({
+    super.key,
+    required this.text,
+    required this.highlights,
+    this.style,
+    this.highlightStyle,
+    this.maxLines = 3,
+  });
+
+  final String text;
+  final List<(int, int)> highlights;
+  final TextStyle? style;
+  final TextStyle? highlightStyle;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final spans = <TextSpan>[];
+    var position = 0;
+    for (final (start, end) in highlights) {
+      if (start < position || end > text.length) continue;
+      if (start > position) {
+        spans.add(TextSpan(text: text.substring(position, start)));
+      }
+      spans.add(
+        TextSpan(text: text.substring(start, end), style: highlightStyle),
+      );
+      position = end;
+    }
+    if (position < text.length) {
+      spans.add(TextSpan(text: text.substring(position)));
+    }
+    return Text.rich(
+      TextSpan(style: style, children: spans),
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}

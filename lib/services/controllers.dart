@@ -11,6 +11,7 @@ import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/routes.dart';
+import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/shared/variables.dart';
 
 /// Sorts entries newest first. Entries without a timestamp (e.g. from a bad
@@ -29,7 +30,7 @@ class UserController extends GetxController {
   static UserController get instance => Get.find();
 
   StreamSubscription<firestore.DocumentSnapshot<Map<String, dynamic>>>?
-      userListener;
+  userListener;
 
   Rxn<User?> user = Rxn<User>();
   FirebaseAuth auth = FirebaseAuth.instance;
@@ -81,18 +82,18 @@ class UserController extends GetxController {
         .doc(id)
         .snapshots()
         .listen((docSnapshot) {
-      if (docSnapshot.exists) {
-        if (kDebugMode) {
-          print('Firestore user doc: ${docSnapshot.data()}');
-        }
-        final userModel = UserModel.fromDocumentSnapshot(doc: docSnapshot);
-        userData.value = userModel;
-        userData.refresh();
-      } else {
-        userData.value = UserModel();
-        userData.refresh();
-      }
-    });
+          if (docSnapshot.exists) {
+            if (kDebugMode) {
+              print('Firestore user doc: ${docSnapshot.data()}');
+            }
+            final userModel = UserModel.fromDocumentSnapshot(doc: docSnapshot);
+            userData.value = userModel;
+            userData.refresh();
+          } else {
+            userData.value = UserModel();
+            userData.refresh();
+          }
+        });
   }
 
   /// The `clear` function resets user data and closes the journal box in a Dart application.
@@ -122,6 +123,8 @@ class JournalEntriesController extends GetxController {
   static JournalEntriesController get instance => Get.find();
 
   StreamSubscription<BoxEvent>? _boxSubscription;
+  Timer? _searchIndexDebounce;
+  int _searchIndexGeneration = 0;
 
   @override
   void onInit() async {
@@ -151,6 +154,33 @@ class JournalEntriesController extends GetxController {
     // * Covers new photos, zip imports and Drive restores: anything that
     // * lands in the box gets its thumbnail made off the scroll path.
     AppFunctions().warmThumbnails(entries);
+    _scheduleSearchIndexRebuild();
+  }
+
+  /// Rebuilds the search index in the background. The editor saves while
+  /// the user types, so rebuilds are debounced; the first one runs at once.
+  void _scheduleSearchIndexRebuild() {
+    _searchIndexDebounce?.cancel();
+    _searchIndexDebounce = Timer(
+      searchIndex.isEmpty ? Duration.zero : const Duration(milliseconds: 500),
+      _rebuildSearchIndex,
+    );
+  }
+
+  Future<void> _rebuildSearchIndex() async {
+    final generation = ++_searchIndexGeneration;
+    final sources = journalEntriesList.map(SearchSource.fromEntry).toList();
+    try {
+      final documents = await buildSearchIndexInBackground(sources);
+      // * Drop the result if a newer rebuild started or we signed out.
+      if (generation == _searchIndexGeneration && !isClosed) {
+        searchIndex.value = documents;
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('Search index rebuild failed: $e');
+      }
+    }
   }
 
   /// The `deleteEntry` function deletes an entry from a journal, including associated media files, and
@@ -272,9 +302,10 @@ class JournalEntriesController extends GetxController {
   ///
   /// Returns:
   ///   The `removeMediaFromEntry` function is returning a `Future<void>`.
-  Future<void> removeMediaFromEntry(
-      {required String entryId,
-      required List<Map<MediaType, String>> mediaList}) async {
+  Future<void> removeMediaFromEntry({
+    required String entryId,
+    required List<Map<MediaType, String>> mediaList,
+  }) async {
     // * Fetch the entry from Hive
     final entry = journalBox.get(entryId);
     if (entry != null) {
@@ -321,6 +352,8 @@ class JournalEntriesController extends GetxController {
   @override
   void onClose() {
     _boxSubscription?.cancel();
+    _searchIndexDebounce?.cancel();
+    searchIndex.clear();
     journalBox.close();
     super.onClose();
   }
