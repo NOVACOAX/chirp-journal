@@ -138,7 +138,8 @@ choices. The old `isDarkMode` field was never applied and is now unused.
 
 ### 1.6 Pinned entries (done, not yet tested on a phone)
 
-Pinned entries also stay in their month, so the timeline has no gaps.
+Pinned entries also stay in their month, so the timeline has no gaps. The
+vertical Pinned list was replaced by the Pinned row in 1.10.
 
 - Pin or unpin from the entry menu. Pinned entries sit in a section at the top of Home.
 
@@ -148,23 +149,70 @@ Most of this was already done. The app name on Android and iOS, the splash
 image, export file names and in-app text all said Chirp Journal. What was left:
 the old Firebase notification channel's visible name, and one release note.
 Store listing text to paste into Play Console is in `docs/store-listing.md`.
-The `magpie-journal.web.app` links stay, because that's the live site.
+In-app links to the website now point to `chirp.magpiethebrand.com` (they used to point to `magpie-journal.web.app`), with the same paths.
 
 - App name on Android and iOS, splash, store listing text, notification channel names, export file names and in-app text.
 - Leave the Android package id `com.magpiethebrand.journal` unchanged, because changing it creates a new Play Store app.
 - The Firebase project id stays unchanged.
 
-### 1.8 iOS
+### 1.8 iOS (done)
+
+The debug build runs in the iPhone 17 simulator (iOS 26.4) and opens on the
+Welcome screen. What it took:
+
+- iOS 15.0 minimum for the app and every pod. Google Maps needs 14 or later,
+  and Xcode 27 refuses any target below 15.
+- Simulator builds are arm64 only (`ios/Flutter/*.xcconfig` and `ios/Podfile`).
+  Xcode 27's `lipo` rejects the two-architecture check that Flutter 3.41 runs.
+  Remove this once Flutter fixes the check.
+- `AppDelegate.swift` called `GMSServices` without `import GoogleMaps`.
+- The first `pod install` takes about 30 minutes, because it downloads all of
+  Firebase's source. Later runs reuse the cache.
+
+Not tested yet: signing in, writing an entry, and each plugin past the
+Welcome screen. Sign-in needs a Firebase account.
+
+Needs an Apple developer account ($99 a year):
+- Installing on a real iPhone for longer than 7 days (a free Apple ID allows
+  7-day installs)
+- Push notifications through APNs. Firebase Cloud Messaging is off in the
+  app anyway. Scheduled local notifications work without an account.
+- iCloud (planned as a sync option)
+- TestFlight and the App Store
+- Sign in with Apple, if it's added
 
 - Get the iOS build compiling and running in the simulator with every plugin.
 - Note what can't be done without a developer account: installing on a device, push notifications, iCloud and TestFlight.
 
-### 1.9 Clean-up
+### 1.9 Clean-up (done, not yet tested on a phone)
+
+`flutter analyze` reports no issues, and CI now fails on any warning or info.
+Long-pressing the app icon shows four shortcuts: New entry, Take a photo, Add
+a video and Record a voice note. The media shortcuts capture first, so
+cancelling creates no entry. The shortcuts have no icons yet; those come with
+the Phase 4 widgets.
 
 - Fix the analyzer warnings so CI can switch to fatal warnings.
 - Wire up the quick actions that `main.dart` already registers (their handlers do nothing yet). Full widgets come in Phase 4.
 
-**Done when:** the migration is shipped, the three notification types work with toggles, theme follows system colors, entries can be pinned, search finds text, and the iOS simulator build runs. Then create the new GitHub repo.
+### 1.10 Home: On This Day and pinned rows (done, not yet tested on a phone)
+
+The widgets are in `lib/screens/home/home_rows.dart`. The rules (the On This
+Day query, the pin limit, the "1 year ago" labels) are in
+`lib/services/home_rows.dart` and shared with the notification. The cards
+haven't been looked at on a screen yet, because Home needs a signed-in
+account.
+
+Two horizontal rows at the top of Home, above the month timeline: On This Day
+first, then Pinned. Both use the same card. Today the pinned section in
+`lib/screens/home/home.dart` is a vertical list.
+
+- **Card**: tall with rounded corners. If the entry has a photo, the first photo fills the card under a dark scrim. If not, the card uses a solid color from the theme (the mood color after Phase 3). The first few lines of text sit at the top in white, cut off with an ellipsis. A label at the bottom left shows when it was written ("1 year ago"). Tapping the card opens the entry.
+- **Row**: scrolls sideways. The next card peeks in from the right edge so it's clear there is more.
+- **On This Day**: a header with the title, a chip with today's date ("Jun 11") and a "See more" link. Cards show entries written on this date in past years, newest first. "See more" opens a list of every entry on this date. Hide the row when there are none. Uses the same query as the On This Day notification (1.4).
+- **Pinned**: at most 5 pinned entries. Pinning a sixth shows a message asking the user to unpin one first. A journal that already has more than 5 keeps them, but can't pin more until it's under 5. Hide the row when nothing is pinned. Pinned entries also stay in their month (1.6).
+
+**Done when:** the migration is shipped, the three notification types work with toggles, theme follows system colors, entries can be pinned (up to 5) and show in the pinned row, On This Day shows at the top of Home, search finds text, and the iOS simulator build runs. Then create the new GitHub repo.
 
 ---
 
@@ -208,7 +256,15 @@ The `magpie-journal.web.app` links stay, because that's the live site.
 - **Prompts**: a library of writing prompts. Start an entry from a prompt and record which prompt was used.
 - **Rant mode** ("spilling the tea"): ask the user to specify it before starting.
 - **PDF**: share one entry as a PDF and export a date range or the whole journal as one PDF, with photos. `lib/services/pdf_create.dart` is the starting point.
-- **Map**: geotagged entries on a map, clustered when they overlap. Tapping a pin or cluster opens a bottom sheet listing those entries. `lib/screens/map/map.dart` is a placeholder today.
+- **Map**: a full-screen map of every entry that has a location. `lib/screens/map/map.dart` is a placeholder today.
+  - Do this first: right now only imported entries have coordinates, because the editor never saves a location and the app has no location package. Add `geolocator` (plus `geocoding` to fill `address`). Save the current location when a new entry is created, behind a setting that is off until the user allows location access. Let the user change or remove an entry's place from the editor.
+  - Open it from a new "Map" item in the side nav (`lib/widgets/drawers_widget.dart`).
+  - Use `google_maps_flutter`, which is already a dependency. Show the user's location as the usual blue dot when location permission is granted. Open centered on the user, or fit all pins on screen if permission is denied.
+  - One pin per entry, placed at its `latitude` and `longitude`, in the theme's accent color.
+  - Pins that are close together merge into one stack as the user zooms out and split apart again as they zoom in. A stack of more than one entry shows the number of entries on the pin. A single entry shows no number.
+  - Tapping a single pin opens the entry. Tapping a stack opens a bottom sheet listing its entries, newest first.
+  - The plugin supports marker clustering from version 2.9 (`ClusterManager`), so upgrade from `^2.6.1`. If its cluster icons can't be styled to match, group the pins in Dart and draw the count onto the marker image.
+  - If no entries have a location, show an empty state explaining how to turn on saving locations.
 - **Streaks and badges**: badges for milestones. A full-screen streak dialog when a streak is about to end and when it is restored. Streak notifications are part of Phase 1.4.
 
 ---
