@@ -40,7 +40,6 @@ A feature-rich, cross-platform journaling app built with Flutter. Chirp Journal 
 | Cloud backup | Google Drive API (`googleapis`) |
 | Rich text | `flutter_quill` (QuillDelta) |
 | Notifications | Firebase Cloud Messaging + `flutter_local_notifications` |
-| Maps | `google_maps_flutter` |
 | PDF | `pdf` + `printing` |
 | Biometrics | `local_auth` |
 | Media | `image_picker`, `video_player`, `audioplayers`, `audio_waveforms` |
@@ -84,7 +83,6 @@ lib/
 - [Flutter SDK](https://docs.flutter.dev/get-started/install) (Dart SDK is bundled)
 - Android SDK / Xcode (for device targets)
 - A Firebase project with **Authentication**, **Firestore**, **Storage**, **Messaging**, **Crashlytics**, and **App Check** enabled
-- Google Maps API key configured for Android and iOS
 - Google Drive API enabled in your Google Cloud project (for backup/restore)
 
 ### Setup
@@ -158,7 +156,7 @@ Planned work and decisions are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contact
 
-- **Email**: https://github.com/NOVACOAX/chirp-journal/issues
+- **Questions and bug reports**: [GitHub Issues](https://github.com/NOVACOAX/chirp-journal/issues)
 - **Website**: [chirp.magpiethebrand.com](https://chirp.magpiethebrand.com)
 - **GitHub**: [novacoax/chirp-journal](https://github.com/novacoax/chirp-journal)
 
@@ -166,4 +164,4 @@ Planned work and decisions are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
-No license has been chosen yet, so all rights are reserved for now. The plan is a GPL-family license for the app (see [docs/ROADMAP.md](docs/ROADMAP.md), section 2.4). The Chirp Journal and MAgPIE names, logos, the Nib mascot and the illustrations are not covered by any code license.
+The source code is licensed under the [GNU General Public License v3.0 or later](LICENSE), with an extra permission to distribute through app stores. The Chirp Journal and MAgPIE names and logos, Nib the magpie and the background illustrations are not covered by the license. See [NOTICE.md](NOTICE.md) for the details.

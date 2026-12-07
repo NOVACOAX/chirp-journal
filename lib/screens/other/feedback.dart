@@ -132,12 +132,9 @@ class _FeedbackState extends State<Feedback> {
                   ),
                   Linkify(
                     onOpen: (LinkableElement link) async {
-                      final Uri params = Uri(
-                        scheme: 'mailto',
-                        path: 'https://github.com/NOVACOAX/chirp-journal/issues',
-                      );
-                      if (await canLaunchUrl(params)) {
-                        await launchUrl(params);
+                      final Uri url = Uri.parse(link.url);
+                      if (await canLaunchUrl(url)) {
+                        await launchUrl(url);
                       } else {
                         DialogHelper.errorSnackBar(
                           body: 'Something went wrong',
@@ -145,7 +142,7 @@ class _FeedbackState extends State<Feedback> {
                       }
                     },
                     text:
-                        'Thank you for helping us make our app better. Your feedback plays a crucial role in shaping future updates and enhancements. We appreciate your support and continued usage of our app. If you have any further questions or need assistance, please contact our support team at: \n \n\n'
+                        'Thank you for helping us make our app better. Your feedback plays a crucial role in shaping future updates and enhancements. We appreciate your support and continued usage of our app. If you have any further questions or need assistance, please open an issue at: \nhttps://github.com/NOVACOAX/chirp-journal/issues \n\n'
                         'By submitting your feedback, you agree to our Privacy Policy.',
                     style: Get.theme.textTheme.bodyMedium!.copyWith(
                       color: Get.theme.colorScheme.onSurface,

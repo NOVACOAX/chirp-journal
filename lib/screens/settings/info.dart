@@ -120,8 +120,8 @@ class _InfoScreenState extends State<InfoScreen> {
         ListTile(
           leading: const Icon(Icons.support_agent),
           title: const Text('Support'),
-          subtitle: const Text('https://github.com/NOVACOAX/chirp-journal/issues'),
-          onTap: () => _launchUrl('mailto:https://github.com/NOVACOAX/chirp-journal/issues'),
+          subtitle: const Text('Report a problem or ask a question'),
+          onTap: () => _launchUrl('https://github.com/NOVACOAX/chirp-journal/issues'),
         ),
       ],
     );

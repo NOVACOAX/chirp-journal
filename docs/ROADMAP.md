@@ -160,12 +160,13 @@ In-app links to the website now point to `chirp.magpiethebrand.com` (they used t
 The debug build runs in the iPhone 17 simulator (iOS 26.4) and opens on the
 Welcome screen. What it took:
 
-- iOS 15.0 minimum for the app and every pod. Google Maps needs 14 or later,
-  and Xcode 27 refuses any target below 15.
+- iOS 15.0 minimum for the app and every pod. Xcode 27 refuses any target
+  below 15.
 - Simulator builds are arm64 only (`ios/Flutter/*.xcconfig` and `ios/Podfile`).
   Xcode 27's `lipo` rejects the two-architecture check that Flutter 3.41 runs.
   Remove this once Flutter fixes the check.
-- `AppDelegate.swift` called `GMSServices` without `import GoogleMaps`.
+- Google Maps (and its API key) was removed on 2026-12-07; the map in Phase 3
+  will use an open-source map instead.
 - The first `pod install` takes about 30 minutes, because it downloads all of
   Firebase's source. Later runs reuse the cache.
 
@@ -245,7 +246,7 @@ This Day header, or "Pinned" when there's nothing on this date. Today the pinned
 
 ### 2.4 Open source
 
-- Licenses: AGPL-3.0 for the server, so hosted copies must share changes. For the app, either AGPL-3.0 or GPL-3.0 (see [Open questions](#open-questions)). Nib's art and the illustrations under CC BY-NC-SA 4.0 or kept proprietary.
+- Licenses: AGPL-3.0 for the server, so hosted copies must share changes. The app is GPL-3.0-or-later with an app-store permission (decided 2026-12-07, see `LICENSE` and `NOTICE.md`). Nib's art and the illustrations under CC BY-NC-SA 4.0 or kept proprietary.
 - Move Firebase config files out of the repo and supply them through CI secrets. Add example files with placeholders.
 - Scan the whole git history for secrets (`gitleaks`). Rotate anything found before the repo goes public.
 - Add `CONTRIBUTING.md`, a code of conduct, issue templates and a short architecture guide.
@@ -262,11 +263,11 @@ This Day header, or "Pinned" when there's nothing on this date. Today the pinned
 - **Map**: a full-screen map of every entry that has a location. `lib/screens/map/map.dart` is a placeholder today.
   - Do this first: right now only imported entries have coordinates, because the editor never saves a location and the app has no location package. Add `geolocator` (plus `geocoding` to fill `address`). Save the current location when a new entry is created, behind a setting that is off until the user allows location access. Let the user change or remove an entry's place from the editor.
   - Open it from a new "Map" item in the side nav (`lib/widgets/drawers_widget.dart`).
-  - Use `google_maps_flutter`, which is already a dependency. Show the user's location as the usual blue dot when location permission is granted. Open centered on the user, or fit all pins on screen if permission is denied.
+  - Use an open-source map, not Google Maps (the app has no Maps API key any more): for example `flutter_map` with OpenStreetMap-based tiles from a provider whose terms allow app use, or MapLibre. Decide before starting. Show the user's location as the usual blue dot when location permission is granted. Open centered on the user, or fit all pins on screen if permission is denied.
   - One pin per entry, placed at its `latitude` and `longitude`, in the theme's accent color.
   - Pins that are close together merge into one stack as the user zooms out and split apart again as they zoom in. A stack of more than one entry shows the number of entries on the pin. A single entry shows no number.
   - Tapping a single pin opens the entry. Tapping a stack opens a bottom sheet listing its entries, newest first.
-  - The plugin supports marker clustering from version 2.9 (`ClusterManager`), so upgrade from `^2.6.1`. If its cluster icons can't be styled to match, group the pins in Dart and draw the count onto the marker image.
+  - Use the map package's clustering plugin if it has one (for example `flutter_map_marker_cluster`). If its cluster icons can't be styled to match, group the pins in Dart and draw the count onto the marker.
   - If no entries have a location, show an empty state explaining how to turn on saving locations.
 - **Streaks and badges**: badges for milestones. A full-screen streak dialog when a streak is about to end and when it is restored. Streak notifications are part of Phase 1.4.
 
@@ -334,6 +335,5 @@ Rank the combined results and show why each one matched (text, photo or place). 
 
 ## Open questions
 
-1. **App license**: AGPL-3.0 (stronger: forks must share changes, including hosted ones) or GPL-3.0 (simpler for app-store forks)?
-2. **Rant mode**: what it should look and feel like (asked before Phase 3 work starts).
-3. **Nib and illustration art license**: open (CC BY-NC-SA) or kept proprietary?
+1. **Rant mode**: what it should look and feel like (asked before Phase 3 work starts).
+2. **Nib and illustration art license**: open (CC BY-NC-SA) or kept proprietary?
