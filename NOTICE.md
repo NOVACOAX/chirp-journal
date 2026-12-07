@@ -34,7 +34,7 @@ them:
   different name and icon.
 - **Artwork.** Nib the magpie and the background illustrations in
   `.assets/images/backgrounds/` are all rights reserved for now.
-- **Third-party assets.** `.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.jpg`
+- **Third-party assets.** `.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.webp`
   is a photo by Erik-Jan Leusink, used under the
   [Unsplash License](https://unsplash.com/license). The Google and Apple
   logos are trademarks of Google LLC and Apple Inc., used for their sign-in

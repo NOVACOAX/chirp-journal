@@ -49,18 +49,18 @@ class ImageShareScreenState extends State<ImageShareScreen> {
   ];
 
   List<String> images = [
-    '.assets/images/backgrounds/augustine-wong-li0iC0rjvvg-unsplash.jpg',
-    '.assets/images/backgrounds/praveen-kumar-mathivanan-j7qJLn4Chzs-unsplash.jpg',
-    '.assets/images/backgrounds/rodolfo-puchulu-jGfIzudYK_Q-unsplash.jpg',
-    '.assets/images/backgrounds/marjan-blan-qqz06qPB_F0-unsplash.jpg',
-    '.assets/images/backgrounds/augustine-wong-zB1JO_sWlOE-unsplash.jpg',
-    '.assets/images/backgrounds/luisa-denu-tq_dttGMPx0-unsplash.jpg',
-    '.assets/images/backgrounds/eberhard-grossgasteiger-J9NDmBVhN04-unsplash.jpg',
-    '.assets/images/backgrounds/glitch-lab-app-2d0Mk82TGI8-unsplash.jpg',
-    '.assets/images/backgrounds/bernard-hermant-OjwQ9WywGsw-unsplash.jpg',
-    '.assets/images/backgrounds/jake-nackos-C2PCa6DhlYE-unsplash.jpg',
-    '.assets/images/backgrounds/nahil-naseer-xljtGZ2-P3Y-unsplash.jpg',
-    '.assets/images/backgrounds/rikonavt-oEWdQsbRVZk-unsplash.jpg',
+    '.assets/images/backgrounds/augustine-wong-li0iC0rjvvg-unsplash.webp',
+    '.assets/images/backgrounds/praveen-kumar-mathivanan-j7qJLn4Chzs-unsplash.webp',
+    '.assets/images/backgrounds/rodolfo-puchulu-jGfIzudYK_Q-unsplash.webp',
+    '.assets/images/backgrounds/marjan-blan-qqz06qPB_F0-unsplash.webp',
+    '.assets/images/backgrounds/augustine-wong-zB1JO_sWlOE-unsplash.webp',
+    '.assets/images/backgrounds/luisa-denu-tq_dttGMPx0-unsplash.webp',
+    '.assets/images/backgrounds/eberhard-grossgasteiger-J9NDmBVhN04-unsplash.webp',
+    '.assets/images/backgrounds/glitch-lab-app-2d0Mk82TGI8-unsplash.webp',
+    '.assets/images/backgrounds/bernard-hermant-OjwQ9WywGsw-unsplash.webp',
+    '.assets/images/backgrounds/jake-nackos-C2PCa6DhlYE-unsplash.webp',
+    '.assets/images/backgrounds/nahil-naseer-xljtGZ2-P3Y-unsplash.webp',
+    '.assets/images/backgrounds/rikonavt-oEWdQsbRVZk-unsplash.webp',
   ];
 
   Future<void> _capturePng() async {
@@ -166,7 +166,7 @@ class ImageShareScreenState extends State<ImageShareScreen> {
                                       )
                                     : Image.asset(
                                         selectedBg.value ??
-                                            '.assets/images/BG1.jpg',
+                                            '.assets/images/BG1.webp',
                                         fit: BoxFit.cover,
                                       ),
                               ),
@@ -200,7 +200,7 @@ class ImageShareScreenState extends State<ImageShareScreen> {
                                                 'https://images.unsplash.com/photo-1591382386627-349b692688ff?q=80&w=1974&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D',
                                           )
                                         : Image.asset(
-                                            '.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.jpg',
+                                            '.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.webp',
                                           ),
                                   ),
                                   title: Text(

@@ -196,7 +196,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                                         'https://images.unsplash.com/photo-1591382386627-349b692688ff?q=80&w=1974&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D',
                                   ) as ImageProvider<Object>
                                 : const AssetImage(
-                                        '.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.jpg')
+                                        '.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.webp')
                                     as ImageProvider<Object>,
                           ),
                           trailing:

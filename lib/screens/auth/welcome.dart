@@ -15,10 +15,10 @@ class _WelcomeState extends State<Welcome> {
   @override
   Widget build(BuildContext context) {
     final List<String> imgList = [
-      '.assets/images/BG1.jpg',
-      '.assets/images/BG2.jpg',
-      '.assets/images/BG3.jpg',
-      '.assets/images/BG4.jpg'
+      '.assets/images/BG1.webp',
+      '.assets/images/BG2.webp',
+      '.assets/images/BG3.webp',
+      '.assets/images/BG4.webp'
     ];
 
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersive);

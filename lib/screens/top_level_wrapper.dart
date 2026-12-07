@@ -458,7 +458,7 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                                       )
                                       as ImageProvider<Object>
                                 : const AssetImage(
-                                        '.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.jpg',
+                                        '.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.webp',
                                       )
                                       as ImageProvider<Object>,
                           ),
