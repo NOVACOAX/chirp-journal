@@ -31,14 +31,18 @@ class FeelingCount {
   final int count;
 }
 
+enum MoodLinkKind { label, place }
+
 /// A label or place and the average score of the entries that carry it.
 class MoodLink {
   const MoodLink({
+    required this.kind,
     required this.name,
     required this.average,
     required this.count,
   });
 
+  final MoodLinkKind kind;
   final String name;
   final double average;
   final int count;
@@ -80,7 +84,7 @@ Map<DateTime, double> dailyAverages(
   final sums = <DateTime, int>{};
   final counts = <DateTime, int>{};
   for (final e in _inRange(entries, from, to).where(_scored)) {
-    final day = _day(e.timestamp!);
+    final day = _day(e.timestamp!.toLocal());
     sums[day] = (sums[day] ?? 0) + e.mood!;
     counts[day] = (counts[day] ?? 0) + 1;
   }
@@ -100,7 +104,7 @@ List<MoodPoint?> _trend(
   final sums = <DateTime, int>{};
   final counts = <DateTime, int>{};
   for (final e in _inRange(entries, from, to).where(_scored)) {
-    final key = bucketStart(e.timestamp!);
+    final key = bucketStart(e.timestamp!.toLocal());
     sums[key] = (sums[key] ?? 0) + e.mood!;
     counts[key] = (counts[key] ?? 0) + 1;
   }
@@ -187,26 +191,28 @@ List<FeelingCount> feelingCounts(
   if (scored.isEmpty) return (brighter: <MoodLink>[], harder: <MoodLink>[]);
   final overall = scored.fold<int>(0, (s, e) => s + e.mood!) / scored.length;
 
-  final sums = <String, int>{};
-  final counts = <String, int>{};
+  final sums = <(MoodLinkKind, String), int>{};
+  final counts = <(MoodLinkKind, String), int>{};
   for (final e in scored) {
-    final names = <String>{
+    final keys = <(MoodLinkKind, String)>{
       for (final l in e.labels ?? const <String>[])
-        if (l.trim().isNotEmpty) l.trim(),
-      if (e.address != null && e.address!.trim().isNotEmpty) e.address!.trim(),
+        if (l.trim().isNotEmpty) (MoodLinkKind.label, l.trim()),
+      if (e.address != null && e.address!.trim().isNotEmpty)
+        (MoodLinkKind.place, e.address!.trim()),
     };
-    for (final name in names) {
-      sums[name] = (sums[name] ?? 0) + e.mood!;
-      counts[name] = (counts[name] ?? 0) + 1;
+    for (final key in keys) {
+      sums[key] = (sums[key] ?? 0) + e.mood!;
+      counts[key] = (counts[key] ?? 0) + 1;
     }
   }
   final links = [
-    for (final name in counts.keys)
-      if (counts[name]! >= minCount)
+    for (final key in counts.keys)
+      if (counts[key]! >= minCount)
         MoodLink(
-          name: name,
-          average: sums[name]! / counts[name]!,
-          count: counts[name]!,
+          kind: key.$1,
+          name: key.$2,
+          average: sums[key]! / counts[key]!,
+          count: counts[key]!,
         ),
   ];
   int byName(MoodLink a, MoodLink b) => a.name.compareTo(b.name);

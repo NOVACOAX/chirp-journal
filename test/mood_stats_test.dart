@@ -203,6 +203,35 @@ void main() {
     expect(links.harder.single.average, 1.0);
   });
 
+  test('moodLinks keeps a label and a place with the same name apart', () {
+    final entries = <JournalModel>[
+      for (var d = 1; d <= 3; d++)
+        entry(DateTime(2026, 12, d, 9), mood: 5, labels: ['Office']),
+      for (var d = 4; d <= 6; d++)
+        entry(DateTime(2026, 12, d, 9), mood: 1, address: 'Office'),
+      for (var d = 7; d <= 9; d++) entry(DateTime(2026, 12, d, 9), mood: 3),
+    ];
+    final links = moodLinks(entries, from, to);
+    expect(links.brighter.single.name, 'Office');
+    expect(links.brighter.single.kind, MoodLinkKind.label);
+    expect(links.brighter.single.average, 5.0);
+    expect(links.harder.single.name, 'Office');
+    expect(links.harder.single.kind, MoodLinkKind.place);
+    expect(links.harder.single.average, 1.0);
+  });
+
+  test('dates are bucketed by local day, not the UTC day of a timestamp', () {
+    final utc = DateTime.utc(2026, 12, 3, 23, 30);
+    final local = utc.toLocal();
+    final day = DateTime(local.year, local.month, local.day);
+    final entries = [entry(utc, mood: 4)];
+    expect(dailyAverages(entries, from, to), {day: 4.0});
+    final daily = dailyTrend(entries, day, day);
+    expect(daily.single!.start, day);
+    final weekly = weeklyTrend(entries, day, day);
+    expect(weekly.single!.count, 1);
+  });
+
   test('moodLinks sorts the strongest first', () {
     final entries = <JournalModel>[
       for (var i = 0; i < 3; i++)
