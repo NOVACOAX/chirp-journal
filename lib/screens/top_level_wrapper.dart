@@ -1,11 +1,12 @@
+import 'package:chirp_journal/widgets/profile_image.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/widgets/search_results.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/calendar/calendar.dart';
 import 'package:chirp_journal/screens/home/home.dart';
@@ -430,9 +431,8 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
-                          // * Progress indicator (shown when performingBackup is true)
-                          if (appData.value.performingBackup ||
-                              appData.value.performingRestore)
+                          // * Progress ring while sync runs.
+                          if (SyncService.instance.syncing.value)
                             SizedBox(
                               width: 40,
                               height: 40,
@@ -445,32 +445,25 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                             ),
                           // * CircleAvatar with reduced radius
                           CircleAvatar(
-                            radius:
-                                appData.value.performingBackup ||
-                                    appData.value.performingRestore
+                            radius: SyncService.instance.syncing.value
                                 ? 19
                                 : 20,
                             foregroundImage:
                                 userData.value.displayPicture != null
-                                ? CachedNetworkImageProvider(
-                                        userData.value.displayPicture ??
-                                            'https://images.unsplash.com/photo-1591382386627-349b692688ff?q=80&w=1974&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D',
-                                      )
-                                      as ImageProvider<Object>
+                                ? profileImageProvider(
+                                    userData.value.displayPicture,
+                                  )!
                                 : const AssetImage(
                                         '.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.webp',
                                       )
                                       as ImageProvider<Object>,
                           ),
-                          if (appData.value.performingBackup ||
-                              appData.value.performingRestore)
+                          if (SyncService.instance.syncing.value)
                             Positioned(
                               bottom: -2,
                               right: 0,
                               child: Icon(
-                                appData.value.performingRestore
-                                    ? Icons.restore
-                                    : Icons.backup,
+                                Icons.sync,
                                 size: 18,
                                 color: Get.theme.colorScheme.primaryContainer,
                               ),

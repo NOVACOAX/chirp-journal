@@ -1,0 +1,312 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/services/drive_client.dart';
+import 'package:chirp_journal/services/sync/drive_sync_backend.dart';
+import 'package:chirp_journal/services/sync/sync_backend.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+/// Enough of Drive v3's `appDataFolder` API for [DriveSyncBackend].
+class FakeDrive {
+  final files = <String, ({String name, List<int> bytes, DateTime created})>{};
+  final changes = <String>[]; // * File ids, in change order.
+  int _next = 0;
+  final requests = <String>[];
+  String? pendingUploadName;
+
+  String add(String name, List<int> bytes) {
+    final id = 'id${_next++}';
+    files[id] = (name: name, bytes: bytes, created: DateTime.utc(2026, 1, 1));
+    changes.add(id);
+    return id;
+  }
+
+  Map<String, dynamic> meta(String id) {
+    final f = files[id]!;
+    return {
+      'id': id,
+      'name': f.name,
+      'size': '${f.bytes.length}',
+      'md5Checksum': md5.convert(f.bytes).toString(),
+      'createdTime': f.created.toIso8601String(),
+    };
+  }
+
+  /// Splits a `multipart/related` body into its metadata and content.
+  (Map<String, dynamic>, List<int>) _multipart(http.Request request) {
+    final body = request.bodyBytes;
+    final text = latin1.decode(body);
+    final metaStart = text.indexOf('\r\n\r\n') + 4;
+    final metaEnd = text.indexOf('\r\n--', metaStart);
+    final meta = jsonDecode(text.substring(metaStart, metaEnd));
+    final dataStart = text.indexOf('\r\n\r\n', metaEnd) + 4;
+    final dataEnd = text.lastIndexOf('\r\n--');
+    return (meta as Map<String, dynamic>, body.sublist(dataStart, dataEnd));
+  }
+
+  Future<http.Response> handle(http.Request request) async {
+    final path = request.url.path;
+    final q = request.url.queryParameters;
+    requests.add('${request.method} $path');
+    http.Response json(Object body) => http.Response(jsonEncode(body), 200);
+
+    if (path == '/drive/v3/changes/startPageToken') {
+      return json({'startPageToken': '${changes.length}'});
+    }
+    if (path == '/drive/v3/changes') {
+      final from = int.parse(q['pageToken']!);
+      return json({
+        'newStartPageToken': '${changes.length}',
+        'changes': [
+          for (final id in changes.skip(from))
+            files.containsKey(id)
+                ? {'fileId': id, 'removed': false, 'file': meta(id)}
+                : {'fileId': id, 'removed': true},
+        ],
+      });
+    }
+    if (path == '/drive/v3/files' && request.method == 'GET') {
+      final match = RegExp(r"name = '([^']*)'").firstMatch(q['q'] ?? '');
+      return json({
+        'files': [
+          for (final id in files.keys)
+            if (match == null || files[id]!.name == match.group(1)) meta(id),
+        ],
+      });
+    }
+    final fileMatch = RegExp(r'^/drive/v3/files/([^/]+)$').firstMatch(path);
+    if (fileMatch != null) {
+      final id = fileMatch.group(1)!;
+      if (!files.containsKey(id)) return http.Response('', 404);
+      switch (request.method) {
+        case 'GET':
+          return http.Response.bytes(files[id]!.bytes, 200);
+        case 'DELETE':
+          files.remove(id);
+          changes.add(id);
+          return http.Response('', 204);
+        case 'PATCH':
+          final f = files[id]!;
+          final name = (jsonDecode(request.body) as Map)['name'] as String;
+          files[id] = (name: name, bytes: f.bytes, created: f.created);
+          changes.add(id);
+          return json({'id': id});
+      }
+    }
+    if (path.startsWith('/upload/drive/v3/files')) {
+      if (q['uploadType'] == 'resumable') {
+        pendingUploadName = (jsonDecode(request.body) as Map)['name'];
+        return http.Response(
+          '',
+          200,
+          headers: {'location': 'https://upload.example/session'},
+        );
+      }
+      final (meta, data) = _multipart(request);
+      final existing = path.split('/').length > 5 ? path.split('/').last : null;
+      if (existing != null) {
+        if (!files.containsKey(existing)) return http.Response('', 404);
+        final f = files[existing]!;
+        files[existing] = (name: f.name, bytes: data, created: f.created);
+        changes.add(existing);
+        return json({'id': existing});
+      }
+      return json({'id': add(meta['name'] as String, data)});
+    }
+    if (path == '/session') {
+      return json({'id': add(pendingUploadName!, request.bodyBytes)});
+    }
+    return http.Response('unexpected $path', 500);
+  }
+
+  DriveSyncBackend backend() => DriveSyncBackend(
+    DriveClient(
+      client: MockClient(handle),
+      accessToken: 't',
+      refreshToken: () async => 't',
+      random: Random(1),
+      sleep: (_) async {},
+    ),
+  );
+
+  List<String> get names => [for (final f in files.values) f.name]..sort();
+}
+
+String md5Of(String s) => md5.convert(utf8.encode(s)).toString();
+
+JournalModel entry(String id, {String text = 'hi', List<String>? images}) =>
+    JournalModel(
+      id: id,
+      json: text,
+      images: images ?? [],
+      timestamp: DateTime(2026, 1, 1),
+      updatedAt: DateTime(2026, 5, 1),
+    );
+
+void main() {
+  late FakeDrive fake;
+  late DriveSyncBackend backend;
+  late Directory temp;
+
+  setUp(() async {
+    fake = FakeDrive();
+    backend = fake.backend();
+    temp = await Directory.systemTemp.createTemp('drive_sync_backend');
+  });
+
+  tearDown(() => temp.deleteSync(recursive: true));
+
+  test('push then full pull round-trips a record', () async {
+    await backend.push(SyncRecord(entry('e1', text: 'beach'), {'a.jpg': 'h'}));
+
+    final pull = await fake.backend().pull(null);
+
+    expect(fake.names, ['entry-e1.json']);
+    expect(pull.fullScan, isTrue);
+    expect(pull.records.single.entry.json, 'beach');
+    expect(pull.records.single.media, {'a.jpg': 'h'});
+  });
+
+  test('a second push updates the same file', () async {
+    await backend.push(SyncRecord(entry('e1', text: 'one')));
+    await fake.backend().push(SyncRecord(entry('e1', text: 'two')));
+
+    expect(fake.names, ['entry-e1.json']);
+    final pull = await backend.pull(null);
+    expect(pull.records.single.entry.json, 'two');
+  });
+
+  test('pull with a cursor returns only later changes', () async {
+    await backend.push(SyncRecord(entry('e1')));
+    final first = await backend.pull(null);
+
+    await fake.backend().push(SyncRecord(entry('e2')));
+    final second = await backend.pull(first.cursor);
+
+    expect(second.fullScan, isFalse);
+    expect([for (final r in second.records) r.entry.id], ['e2']);
+  });
+
+  test('an expired cursor falls back to a full scan', () async {
+    await backend.push(SyncRecord(entry('e1')));
+    final drive = DriveSyncBackend(
+      DriveClient(
+        client: MockClient((request) async {
+          if (request.url.path == '/drive/v3/changes') {
+            return http.Response('', 410);
+          }
+          return fake.handle(request);
+        }),
+        accessToken: 't',
+        refreshToken: () async => 't',
+        sleep: (_) async {},
+      ),
+    );
+
+    final pull = await drive.pull('99');
+
+    expect(pull.fullScan, isTrue);
+    expect(pull.records.single.entry.id, 'e1');
+  });
+
+  test('a full scan removes an older duplicate entry file', () async {
+    final older = entry('e1', text: 'old')..updatedAt = DateTime(2026, 1, 1);
+    fake.add(
+      'entry-e1.json',
+      utf8.encode(jsonEncode(SyncRecord(older).toJson())),
+    );
+    fake.add(
+      'entry-e1.json',
+      utf8.encode(jsonEncode(SyncRecord(entry('e1', text: 'new')).toJson())),
+    );
+
+    await backend.pull(null);
+
+    expect(fake.names, ['entry-e1.json']);
+    expect(fake.files.values.single.bytes, contains(utf8.encode('new').first));
+  });
+
+  test('media is stored by hash and downloads verified', () async {
+    final source = File('${temp.path}/p.jpg')..writeAsStringSync('photo');
+    final hash = md5Of('photo');
+
+    expect(await backend.hasMedia(hash), isFalse);
+    await backend.uploadMedia(hash, source, fileName: 'p.jpg');
+    expect(await fake.backend().hasMedia(hash), isTrue);
+    expect(fake.names, ['media-$hash']);
+
+    final target = File('${temp.path}/out/p.jpg');
+    await fake.backend().downloadMedia(hash, target);
+    expect(target.readAsStringSync(), 'photo');
+  });
+
+  test('downloading missing media is a permanent file failure', () async {
+    await expectLater(
+      backend.downloadMedia('nope', File('${temp.path}/x')),
+      throwsA(
+        isA<SyncFileException>().having((e) => e.permanent, 'permanent', true),
+      ),
+    );
+  });
+
+  test('devices are written once each and listed', () async {
+    final now = DateTime.utc(2026, 6, 1);
+    await backend.putDevice(
+      SyncDevice(id: 'a', name: 'Pixel', lastSyncAt: now),
+    );
+    await backend.putDevice(
+      SyncDevice(id: 'a', name: 'Pixel', lastSyncAt: now),
+    );
+    await fake.backend().putDevice(
+      SyncDevice(id: 'b', name: 'iPhone', lastSyncAt: now),
+    );
+
+    final devices = await backend.listDevices();
+
+    expect(fake.names, ['device-a.json', 'device-b.json']);
+    expect(
+      {for (final d in devices) d.id: d.name},
+      {'a': 'Pixel', 'b': 'iPhone'},
+    );
+  });
+
+  group('legacy backup', () {
+    setUp(() {
+      fake.add(
+        DriveSyncBackend.legacyJsonName,
+        utf8.encode(
+          jsonEncode([
+            entry('e1', images: ['p.jpg', 'gone.jpg']).toJson(),
+            entry('e2', images: ['copy.jpg']).toJson(),
+          ]),
+        ),
+      );
+      fake.add('p.jpg', utf8.encode('photo'));
+      fake.add('copy.jpg', utf8.encode('photo')); // * Same content.
+      fake.add('orphan.jpg', utf8.encode('unused'));
+    });
+
+    test('renames media to hash names without re-uploading', () async {
+      final records = await backend.readLegacy();
+
+      expect(records.map((r) => r.entry.id), ['e1', 'e2']);
+      expect(records.first.media, {'p.jpg': md5Of('photo')});
+      expect(records.last.media, {'copy.jpg': md5Of('photo')});
+      expect(fake.requests.where((r) => r.startsWith('PUT')), isEmpty);
+      expect(fake.names, contains('media-${md5Of('photo')}'));
+    });
+
+    test('finishLegacy removes the old JSON and leftover files', () async {
+      await backend.readLegacy();
+      await backend.finishLegacy();
+
+      expect(fake.names, ['media-${md5Of('photo')}']);
+      expect(await backend.readLegacy(), isEmpty);
+    });
+  });
+}

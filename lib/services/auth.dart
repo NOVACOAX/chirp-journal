@@ -1,13 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:chirp_journal/config/firebase_options.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:chirp_journal/services/backup_restore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:email_validator/email_validator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:chirp_journal/models/user_model.dart';
+import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
@@ -24,8 +25,9 @@ import 'package:chirp_journal/services/storage.dart';
 /// updating user information using Firebase services.
 class Auth {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFunctions _functions =
-      FirebaseFunctions.instanceFor(region: 'europe-west1');
+  final FirebaseFunctions _functions = FirebaseFunctions.instanceFor(
+    region: 'europe-west1',
+  );
 
   /// The function `registerWithEmailAndPassword` registers a new user with email, password, username,
   /// and optional image file, handling authentication, user creation, and error messages.
@@ -52,15 +54,18 @@ class Auth {
   ///   The `registerWithEmailAndPassword` function returns a `Future` that resolves to a boolean value.
   /// It returns `true` if the user registration process is successful, and `false` if there is an error
   /// during the registration process.
-  Future registerWithEmailAndPassword(
-      {required String email,
-      required String password,
-      required String userName,
-      File? imageFile}) async {
+  Future registerWithEmailAndPassword({
+    required String email,
+    required String password,
+    required String userName,
+    File? imageFile,
+  }) async {
     try {
       DialogHelper.showLoading('Loading ...');
       UserCredential result = await _auth.createUserWithEmailAndPassword(
-          email: email.trim(), password: password.trim());
+        email: email.trim(),
+        password: password.trim(),
+      );
       User? user = result.user;
       if (user?.uid != null) {
         // * Create new doc from user
@@ -71,8 +76,9 @@ class Auth {
         // * Upload display picture
         if (imageFile != null) {
           String? imageURL = await Storage().uploadDP(
-              name: '${user?.uid}${path.extension(imageFile.path.toString())}',
-              image: imageFile);
+            name: '${user?.uid}${path.extension(imageFile.path.toString())}',
+            image: imageFile,
+          );
           newUserModel.displayPicture = imageURL;
         }
 
@@ -84,9 +90,10 @@ class Auth {
     } on FirebaseAuthException catch (e) {
       DialogHelper.hideLoading();
       DialogHelper.errorSnackBar(
-          title: 'Account creation failed',
-          body: e.message.toString(),
-          top: false);
+        title: 'Account creation failed',
+        body: e.message.toString(),
+        top: false,
+      );
       return false;
     }
   }
@@ -107,19 +114,38 @@ class Auth {
   ///   The `loginWithEmailAndPassword` function returns a `Future<bool>`. It returns `true` if the user
   /// is successfully logged in with the provided email and password, and `false` if there is an error
   /// during the login process.
-  Future<bool> loginWithEmailAndPassword(
-      {required String email, required String password}) async {
+  Future<bool> loginWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) async {
     try {
       DialogHelper.showLoading('Loading ...');
-      await _auth.signInWithEmailAndPassword(
-          email: email.trim(), password: password.trim());
+      final result = await _auth.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password.trim(),
+      );
       DialogHelper.hideLoading();
+      // * Firebase has the final say on the password: if it changed (or was
+      // * reset by email), bring the linked server along.
+      final uid = result.user?.uid;
+      if (uid != null) {
+        unawaited(
+          AccountService.instance.chirpSignedInWithPassword(
+            uid,
+            email,
+            password.trim(),
+          ),
+        );
+      }
       Analytics.userLogin(loginMethod: LoginMethod.emailAndPassword);
       return true;
     } on FirebaseAuthException catch (e) {
       DialogHelper.hideLoading();
       DialogHelper.errorSnackBar(
-          title: 'Registration Failed', body: e.message.toString(), top: false);
+        title: 'Registration Failed',
+        body: e.message.toString(),
+        top: false,
+      );
       return false;
     }
   }
@@ -167,12 +193,14 @@ class Auth {
     try {
       DialogHelper.showLoading('Loading ...');
       await GoogleSignIn().signOut();
-      final GoogleSignInAccount? gUser = await GoogleSignIn.standard(scopes: [
-        'profile',
-        'email',
-        'https://www.googleapis.com/auth/drive.file',
-        'https://www.googleapis.com/auth/drive.appdata',
-      ]).signIn();
+      final GoogleSignInAccount? gUser = await GoogleSignIn.standard(
+        scopes: [
+          'profile',
+          'email',
+          'https://www.googleapis.com/auth/drive.file',
+          'https://www.googleapis.com/auth/drive.appdata',
+        ],
+      ).signIn();
       if (gUser == null) {
         DialogHelper.hideLoading();
         return false;
@@ -180,7 +208,9 @@ class Auth {
       final GoogleSignInAuthentication gAuth = await gUser.authentication;
       final registered = await _googleProfileExists(
         GoogleAuthProvider.credential(
-            accessToken: gAuth.accessToken, idToken: gAuth.idToken),
+          accessToken: gAuth.accessToken,
+          idToken: gAuth.idToken,
+        ),
       );
       DialogHelper.hideLoading();
       if (registered) {
@@ -194,11 +224,12 @@ class Auth {
       }
       DialogHelper.hideLoading();
       DialogHelper.errorSnackBar(
-          title: 'Login Failed',
-          body: e.code == 'unavailable'
-              ? "Couldn't reach the server. Check your connection and try again."
-              : e.message ?? 'Something went wrong while trying to Log you in.',
-          top: false);
+        title: 'Login Failed',
+        body: e.code == 'unavailable'
+            ? "Couldn't reach the server. Check your connection and try again."
+            : e.message ?? 'Something went wrong while trying to Log you in.',
+        top: false,
+      );
       return false;
     } catch (e) {
       if (kDebugMode) {
@@ -206,9 +237,10 @@ class Auth {
       }
       DialogHelper.hideLoading();
       DialogHelper.errorSnackBar(
-          title: 'Login Failed',
-          body: 'Something went wrong while trying to Log you in.',
-          top: false);
+        title: 'Login Failed',
+        body: 'Something went wrong while trying to Log you in.',
+        top: false,
+      );
       return false;
     }
   }
@@ -230,15 +262,18 @@ class Auth {
   ///
   /// Returns:
   ///   The function `registerWithGoogle` is returning a `Future<bool>`.
-  Future registerWithGoogle(
-      {required GoogleSignInAccount gUser,
-      File? imageFile,
-      required String userName}) async {
+  Future registerWithGoogle({
+    required GoogleSignInAccount gUser,
+    File? imageFile,
+    required String userName,
+  }) async {
     try {
       DialogHelper.showLoading('Loading ...');
       final GoogleSignInAuthentication gAuth = await gUser.authentication;
       final credential = GoogleAuthProvider.credential(
-          accessToken: gAuth.accessToken, idToken: gAuth.idToken);
+        accessToken: gAuth.accessToken,
+        idToken: gAuth.idToken,
+      );
       UserCredential result = await _auth.signInWithCredential(credential);
       _auth.currentUser?.updateDisplayName(userName.trim());
       if (result.user?.uid != null) {
@@ -250,9 +285,10 @@ class Auth {
         // * Upload display picture
         if (imageFile != null) {
           String? imageURL = await Storage().uploadDP(
-              name:
-                  '${result.user?.uid}${path.extension(imageFile.path.toString())}',
-              image: imageFile);
+            name:
+                '${result.user?.uid}${path.extension(imageFile.path.toString())}',
+            image: imageFile,
+          );
           newUserModel.displayPicture = imageURL;
         } else {
           newUserModel.displayPicture = result.user?.photoURL;
@@ -265,14 +301,18 @@ class Auth {
     } on FirebaseAuthException catch (e) {
       DialogHelper.hideLoading();
       DialogHelper.errorSnackBar(
-          title: 'Login Failed', body: e.message.toString(), top: false);
+        title: 'Login Failed',
+        body: e.message.toString(),
+        top: false,
+      );
       return false;
     } catch (e) {
       DialogHelper.hideLoading();
       DialogHelper.errorSnackBar(
-          title: 'Registration Failed',
-          body: 'Something went wrong while trying to create your account.',
-          top: false);
+        title: 'Registration Failed',
+        body: 'Something went wrong while trying to create your account.',
+        top: false,
+      );
       return false;
     }
   }
@@ -293,17 +333,12 @@ class Auth {
       DialogHelper.showLoading('Loading ...');
       final GoogleSignInAuthentication gAuth = await gUser.authentication;
       final credential = GoogleAuthProvider.credential(
-          accessToken: gAuth.accessToken, idToken: gAuth.idToken);
-      await _auth.signInWithCredential(credential);
-      GoogleAuthTokens newTokens = GoogleAuthTokens(
-        accessToken: gAuth.accessToken!,
+        accessToken: gAuth.accessToken,
         idToken: gAuth.idToken,
-        backupEmail: gUser.email,
       );
+      await _auth.signInWithCredential(credential);
       AppData initialData = appData.value;
-      initialData.gAccessToken = newTokens.accessToken;
-      initialData.gIdToken = newTokens.idToken;
-      initialData.backupEmail = newTokens.backupEmail;
+      initialData.backupEmail = gUser.email;
       AppDataController().updateData(initialData);
 
       DialogHelper.hideLoading();
@@ -315,7 +350,10 @@ class Auth {
       }
       DialogHelper.hideLoading();
       DialogHelper.errorSnackBar(
-          title: 'Login Failed', body: e.message.toString(), top: false);
+        title: 'Login Failed',
+        body: e.message.toString(),
+        top: false,
+      );
       return false;
     } on PlatformException catch (e) {
       if (kDebugMode) {
@@ -323,7 +361,10 @@ class Auth {
       }
       DialogHelper.hideLoading();
       DialogHelper.errorSnackBar(
-          title: 'Login Failed', body: e.message.toString(), top: false);
+        title: 'Login Failed',
+        body: e.message.toString(),
+        top: false,
+      );
       return false;
     } catch (e) {
       if (kDebugMode) {
@@ -331,9 +372,10 @@ class Auth {
       }
       DialogHelper.hideLoading();
       DialogHelper.errorSnackBar(
-          title: 'Login Failed',
-          body: 'Something went wrong while trying to Log you in.',
-          top: false);
+        title: 'Login Failed',
+        body: 'Something went wrong while trying to Log you in.',
+        top: false,
+      );
       return false;
     }
   }
@@ -349,12 +391,16 @@ class Auth {
     try {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email.trim());
       DialogHelper.successSnackBar(
-          top: true,
-          title: 'Success',
-          body: 'Password reset link sent to ${email.trim()}');
+        top: true,
+        title: 'Success',
+        body: 'Password reset link sent to ${email.trim()}',
+      );
     } on FirebaseAuthException catch (e) {
       DialogHelper.errorSnackBar(
-          top: true, title: 'Error', body: e.message.toString());
+        top: true,
+        title: 'Error',
+        body: e.message.toString(),
+      );
     }
   }
 
@@ -414,7 +460,9 @@ class Auth {
               passwordProvider) {
             DialogHelper.hideLoading();
             DialogHelper.errorSnackBar(
-                top: true, body: 'Password needed to perform some actions.');
+              top: true,
+              body: 'Password needed to perform some actions.',
+            );
             return false;
           } else if (currentPassword != null &&
               currentPassword != '' &&
@@ -425,20 +473,25 @@ class Auth {
             );
             await _auth.currentUser?.reauthenticateWithCredential(credential);
             if (userData.value.email != email) {
-              await _auth.currentUser
-                  ?.verifyBeforeUpdateEmail(email)
-                  .then((value) {
+              await _auth.currentUser?.verifyBeforeUpdateEmail(email).then((
+                value,
+              ) {
                 DialogHelper.successSnackBar(
-                    title: 'Email sent to $email',
-                    body: 'Please verify new email before updating.');
+                  title: 'Email sent to $email',
+                  body: 'Please verify new email before updating.',
+                );
               });
             }
             if (newPassword != null && newPassword != '') {
               await _auth.currentUser?.updatePassword(newPassword);
+              await AccountService.instance.keepServerPassword(
+                _auth.currentUser!.uid,
+                newPassword,
+              );
             }
           } else if (googleProvider) {
-            final GoogleSignInAccount? gUser =
-                await GoogleSignIn().signInSilently();
+            final GoogleSignInAccount? gUser = await GoogleSignIn()
+                .signInSilently();
             if (gUser != null) {
               final gAuth = await gUser.authentication;
               credential = GoogleAuthProvider.credential(
@@ -473,13 +526,21 @@ class Auth {
   /// The `logOut` function signs out the user, clears user data, and handles any FirebaseAuth
   /// exceptions that may occur.
   void logOut() async {
+    if (AccountService.instance.isServer) {
+      await AccountService.instance.signOutOfServer();
+      await UserController.instance.clear();
+      return;
+    }
     try {
       await _auth.signOut();
       await GoogleSignIn().signOut();
       await UserController.instance.clear();
     } on FirebaseAuthException catch (e) {
       DialogHelper.errorSnackBar(
-          title: 'Logout Failed', body: e.message.toString(), top: false);
+        title: 'Logout Failed',
+        body: e.message.toString(),
+        top: false,
+      );
     }
   }
 
@@ -492,17 +553,16 @@ class Auth {
     if (_auth.currentUser == null) return false;
     try {
       DialogHelper.showLoading('Loading ...');
-      final result = await _functions.httpsCallable('deleteAccount').call(
-        {
-          "uid": _auth.currentUser?.uid,
-        },
-      );
+      final result = await _functions.httpsCallable('deleteAccount').call({
+        "uid": _auth.currentUser?.uid,
+      });
       DialogHelper.hideLoading();
       if (result.data == null) {
         DialogHelper.errorSnackBar(
-            title: 'Account deletion failed',
-            body: 'Something went wrong',
-            top: false);
+          title: 'Account deletion failed',
+          body: 'Something went wrong',
+          top: false,
+        );
         return false;
       }
       if (result.data['success']) {
@@ -513,17 +573,19 @@ class Auth {
         return true;
       } else {
         DialogHelper.errorSnackBar(
-            title: 'Account deletion failed',
-            body: result.data['error'].toString(),
-            top: false);
+          title: 'Account deletion failed',
+          body: result.data['error'].toString(),
+          top: false,
+        );
         return false;
       }
     } on FirebaseFunctionsException catch (e) {
       DialogHelper.hideLoading();
       DialogHelper.errorSnackBar(
-          title: 'Account deletion failed',
-          body: e.message.toString(),
-          top: false);
+        title: 'Account deletion failed',
+        body: e.message.toString(),
+        top: false,
+      );
       return false;
     }
   }

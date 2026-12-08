@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/image_sampling.dart';
 import 'package:chirp_journal/services/quill_json.dart';
@@ -979,17 +980,6 @@ class AppFunctions {
             await saveFile.create();
           }
           await file.copy(saveFile.path);
-          AppData initialData = appData.value;
-          // initialData.addedMedia.add(file.path);
-          if (initialData.deletedMedia.contains(saveFile.path)) {
-            // * media was just deleted in this session, drop it from deleted list
-            initialData.deletedMedia.remove(saveFile.path);
-          } else {
-            // * otherwise mark it as added
-            initialData.addedMedia.add(saveFile.path);
-          }
-          AppDataController().updateData(initialData);
-
           return saveFile.path;
         } else {
           return null;
@@ -1070,15 +1060,6 @@ class AppFunctions {
         }
       }
 
-      AppData initialData = appData.value;
-      if (initialData.addedMedia.contains(file.path)) {
-        // * media was just added in this session, drop it from added list
-        initialData.addedMedia.remove(file.path);
-      } else {
-        // * otherwise mark it as deleted
-        initialData.deletedMedia.add(file.path);
-      }
-      AppDataController().updateData(initialData);
       file.delete();
       if (kDebugMode) {
         print('File deleted: $file');
@@ -1282,6 +1263,32 @@ class AppFunctions {
   }) async {
     String userId = userData.value.id!;
     String? currentDisplayPicture = userData.value.displayPicture;
+    if (AccountService.instance.isServer) {
+      // * The photo lives inside the server profile, not Firebase Storage.
+      if (displayPictureChanged) {
+        try {
+          await AccountService.instance.updateServerProfile(
+            photo: displayPicture,
+            removePhoto: displayPicture == null,
+          );
+        } on AccountException catch (e) {
+          DialogHelper.errorSnackBar(top: true, body: e.message);
+          return false;
+        }
+      }
+      return Database().updateUser(
+        user: UserModel(
+          id: userId,
+          displayPicture: currentDisplayPicture,
+          userName: userName,
+          email: email,
+          driveBackup: userData.value.driveBackup,
+          backupMedia: userData.value.backupMedia,
+        ),
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+    }
     if (userId.isNotEmpty) {
       String? displayPictureUrl;
       if (displayPictureChanged && displayPicture != null) {
@@ -2229,7 +2236,8 @@ class AppFunctions {
     if (file == null) return;
 
     final String zipPath = file.path;
-    final JournalZipFormat format = importType == JournalImportType.dayOneJournal
+    final JournalZipFormat format =
+        importType == JournalImportType.dayOneJournal
         ? JournalZipFormat.dayOne
         : JournalZipFormat.chirp;
 
@@ -2242,21 +2250,11 @@ class AppFunctions {
           zipPath: zipPath,
           appDirectory: appDirectory,
           format: format,
-          convertDayOneText: (text) =>
-              AppFunctions().markdownToQuillDelta(
-                AppFunctions().jsonToMarkdown(text),
-              ),
+          convertDayOneText: (text) => AppFunctions().markdownToQuillDelta(
+            AppFunctions().jsonToMarkdown(text),
+          ),
         ),
       );
-
-      if (result.mediaPaths.isNotEmpty) {
-        AppData initialData = appData.value;
-        initialData.addedMedia = {
-          ...initialData.addedMedia,
-          ...result.mediaPaths,
-        }.toList();
-        AppDataController().updateData(initialData);
-      }
 
       final toWrite = entriesToMerge(
         imported: result.entries,
@@ -2265,9 +2263,7 @@ class AppFunctions {
 
       DialogHelper.hideLoading();
       if (result.entries.isEmpty) {
-        DialogHelper.errorSnackBar(
-          body: 'No valid entries found in the file.',
-        );
+        DialogHelper.errorSnackBar(body: 'No valid entries found in the file.');
         return;
       }
 
@@ -2392,7 +2388,9 @@ class AppFunctions {
   ///   A JSON-encoded Quill Delta object representing the converted markdown content.
   String markdownToQuillDelta(String markdown) {
     if (markdown.isEmpty) {
-      return jsonEncode(emptyQuillOps); // * Empty Quill delta (must be a non-empty list)
+      return jsonEncode(
+        emptyQuillOps,
+      ); // * Empty Quill delta (must be a non-empty list)
     }
     // * Configure the markdown parser
     final mdDocument = md.Document(encodeHtml: false);

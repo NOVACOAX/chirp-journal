@@ -1,3 +1,4 @@
+import 'package:chirp_journal/screens/settings/sync_settings.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -214,6 +215,16 @@ class _LoginState extends State<Login> {
                         SizedBox(height: Get.height * 0.01),
                       ],
                     ),
+                  TextButton.icon(
+                    onPressed: () => Get.to(
+                      () => const ServerConnectScreen(
+                        forAccount: true,
+                        startCreating: false,
+                      ),
+                    ),
+                    icon: const Icon(Icons.dns_outlined),
+                    label: const Text('Use your own server instead'),
+                  ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

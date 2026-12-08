@@ -1,0 +1,520 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/services/sync/sync_backend.dart';
+import 'package:chirp_journal/services/sync/sync_engine.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// A backend kept in memory. Records go through JSON, like a real one.
+class FakeBackend implements SyncBackend {
+  final records = <String, String>{};
+  final mediaFiles = <String, List<int>>{};
+  final mediaCreated = <String, DateTime>{};
+  final devices = <String, SyncDevice>{};
+  List<SyncRecord> legacy = [];
+  bool legacyFinished = false;
+  int version = 0;
+  final changedAt = <String, int>{};
+  final failUploads = <String>{};
+  int pushCount = 0;
+
+  void putRecord(SyncRecord record) {
+    records[record.entry.id!] = jsonEncode(record.toJson());
+    changedAt[record.entry.id!] = ++version;
+  }
+
+  SyncRecord? record(String id) => records[id] == null
+      ? null
+      : SyncRecord.fromJson(jsonDecode(records[id]!));
+
+  @override
+  Future<List<SyncRecord>> readLegacy() async => legacyFinished ? [] : legacy;
+
+  @override
+  Future<void> finishLegacy() async => legacyFinished = true;
+
+  @override
+  Future<SyncPull> pull(String? cursor) async {
+    final since = cursor == null ? null : int.parse(cursor);
+    return SyncPull(
+      records: [
+        for (final id in records.keys)
+          if (since == null || changedAt[id]! > since) record(id)!,
+      ],
+      cursor: '$version',
+      fullScan: since == null,
+    );
+  }
+
+  @override
+  Future<void> push(SyncRecord record) async {
+    pushCount++;
+    putRecord(record);
+  }
+
+  @override
+  Future<void> deleteRecord(String id) async => records.remove(id);
+
+  @override
+  Future<bool> hasMedia(String hash) async => mediaFiles.containsKey(hash);
+
+  @override
+  Future<void> uploadMedia(
+    String hash,
+    File file, {
+    required String fileName,
+  }) async {
+    if (failUploads.contains(fileName)) throw SyncFileException('offline');
+    mediaFiles[hash] = await file.readAsBytes();
+    mediaCreated[hash] = DateTime(2026, 1, 1);
+  }
+
+  /// Missing media counts as gone for good, like Drive's 404.
+  bool missingIsPermanent = false;
+
+  @override
+  Future<void> downloadMedia(String hash, File target) async {
+    final bytes = mediaFiles[hash];
+    if (bytes == null) {
+      throw SyncFileException('missing', permanent: missingIsPermanent);
+    }
+    await target.parent.create(recursive: true);
+    await target.writeAsBytes(bytes);
+  }
+
+  @override
+  Future<List<RemoteMedia>> listMedia() async => [
+    for (final hash in mediaFiles.keys) RemoteMedia(hash, mediaCreated[hash]),
+  ];
+
+  @override
+  Future<void> deleteMedia(String hash) async => mediaFiles.remove(hash);
+
+  @override
+  Future<void> putDevice(SyncDevice device) async =>
+      devices[device.id] = device;
+
+  @override
+  Future<List<SyncDevice>> listDevices() async => devices.values.toList();
+
+  @override
+  Future<void> close() async {}
+}
+
+class MemoryEntries implements SyncEntryStore {
+  final map = <String, JournalModel>{};
+  int mediaChanges = 0;
+
+  @override
+  JournalModel? get(String id) => map[id];
+
+  @override
+  List<JournalModel> get all => map.values.toList();
+
+  @override
+  Future<void> putAll(List<JournalModel> entries) async {
+    for (final e in entries) {
+      map[e.id!] = e;
+    }
+  }
+
+  @override
+  Future<void> deleteAll(List<String> ids) async => ids.forEach(map.remove);
+
+  @override
+  void mediaChanged() => mediaChanges++;
+}
+
+class DirMedia implements SyncMediaStore {
+  DirMedia(this.root);
+  final Directory root;
+
+  @override
+  File file(String name, SyncMediaKind kind) =>
+      File('${root.path}/${kind.name}/$name');
+}
+
+class MemoryState implements SyncStateStore {
+  final map = <String, Object?>{};
+
+  @override
+  Object? read(String key) => map[key];
+
+  @override
+  Future<void> write(String key, Object? value) async =>
+      value == null ? map.remove(key) : map[key] = value;
+
+  @override
+  Iterable<String> get keys => map.keys.toList();
+}
+
+/// One phone: its journal, media folder and sync bookkeeping.
+class Phone {
+  Phone(this.name, Directory root)
+    : media = DirMedia(Directory('${root.path}/$name'));
+
+  final String name;
+  final entries = MemoryEntries();
+  final DirMedia media;
+  final store = MemoryState();
+  DateTime now = DateTime(2026, 6, 1, 12);
+
+  SyncEngine engine(SyncBackend backend, {String prefix = 'drive/'}) =>
+      SyncEngine(
+        backend: backend,
+        entries: entries,
+        media: media,
+        state: PrefixedSyncStateStore(store, prefix),
+        hashes: PrefixedSyncStateStore(store, 'hash/'),
+        deviceId: name,
+        deviceName: name,
+        clock: () => now,
+      );
+
+  Future<SyncReport> sync(SyncBackend backend, {String prefix = 'drive/'}) =>
+      engine(backend, prefix: prefix).run();
+
+  Future<void> write(JournalModel entry) async =>
+      entries.map[entry.id!] = entry;
+
+  Future<File> addMedia(String name, String content) async {
+    final file = media.file(name, SyncMediaKind.image);
+    await file.parent.create(recursive: true);
+    await file.writeAsString(content);
+    return file;
+  }
+}
+
+JournalModel entry(
+  String id,
+  DateTime updatedAt, {
+  String text = 'hello',
+  List<String> images = const [],
+}) => JournalModel(
+  id: id,
+  json: text,
+  images: [...images],
+  timestamp: DateTime(2026, 1, 1),
+  updatedAt: updatedAt,
+);
+
+String hashOf(String content) => md5.convert(utf8.encode(content)).toString();
+
+void main() {
+  late Directory root;
+  late FakeBackend drive;
+  late Phone a, b;
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('sync_engine_test');
+    drive = FakeBackend();
+    a = Phone('a', root);
+    b = Phone('b', root);
+  });
+
+  tearDown(() => root.deleteSync(recursive: true));
+
+  test('an entry written on one phone reaches the other', () async {
+    await a.write(entry('e1', DateTime(2026, 5, 1), text: 'beach day'));
+
+    await a.sync(drive);
+    await b.sync(drive);
+
+    expect(b.entries.get('e1')!.json, 'beach day');
+  });
+
+  test('the newer edit wins on both phones', () async {
+    await a.write(entry('e1', DateTime(2026, 5, 1), text: 'old'));
+    await a.sync(drive);
+    await b.sync(drive);
+
+    // * Both edit offline; b's edit is later.
+    await a.write(entry('e1', DateTime(2026, 5, 2), text: 'from a'));
+    await b.write(entry('e1', DateTime(2026, 5, 3), text: 'from b'));
+    await a.sync(drive);
+    await b.sync(drive);
+    await a.sync(drive);
+
+    expect(a.entries.get('e1')!.json, 'from b');
+    expect(b.entries.get('e1')!.json, 'from b');
+    expect(drive.record('e1')!.entry.json, 'from b');
+  });
+
+  test('an older remote copy never overwrites a newer local edit', () async {
+    drive.putRecord(SyncRecord(entry('e1', DateTime(2026, 5, 1), text: 'old')));
+    await a.write(entry('e1', DateTime(2026, 5, 9), text: 'new'));
+
+    await a.sync(drive);
+
+    expect(a.entries.get('e1')!.json, 'new');
+    expect(drive.record('e1')!.entry.json, 'new');
+  });
+
+  test('a deletion syncs as a tombstone and is not undone', () async {
+    await a.write(entry('e1', DateTime(2026, 5, 1)));
+    await a.sync(drive);
+    await b.sync(drive);
+
+    final tomb = a.entries.get('e1')!..markDeleted(DateTime(2026, 5, 2));
+    await a.write(tomb);
+    await a.sync(drive);
+    await b.sync(drive);
+
+    expect(b.entries.get('e1')!.isDeleted, isTrue);
+    expect(drive.record('e1')!.entry.isDeleted, isTrue);
+  });
+
+  test('unchanged entries are not pushed again', () async {
+    await a.write(entry('e1', DateTime(2026, 5, 1)));
+    await a.sync(drive);
+    final pushes = drive.pushCount;
+
+    await a.sync(drive);
+    await b.sync(drive);
+    await b.sync(drive);
+
+    expect(drive.pushCount, pushes);
+  });
+
+  test('resent entries are pushed once more, unchanged', () async {
+    await a.write(entry('e1', DateTime(2026, 5, 1)));
+    await a.write(entry('e2', DateTime(2026, 5, 1)));
+    await a.sync(drive);
+    final pushes = drive.pushCount;
+
+    // * Even right after the push, while its echo is still to be pulled.
+    await a.engine(drive).run(resend: ['e2']);
+    expect(drive.pushCount, pushes + 1);
+
+    await a.sync(drive);
+    expect(drive.pushCount, pushes + 1);
+  });
+
+  test('a lost remote copy is pushed again after a full scan', () async {
+    await a.write(entry('e1', DateTime(2026, 5, 1)));
+    await a.sync(drive);
+
+    drive.records.clear();
+    a.store.map.remove('drive/cursor');
+    await a.sync(drive);
+
+    expect(drive.record('e1'), isNotNull);
+  });
+
+  group('media', () {
+    test('uploads once per content and downloads by hash', () async {
+      await a.addMedia('one.jpg', 'same photo');
+      await a.addMedia('two.jpg', 'same photo');
+      await a.write(entry('e1', DateTime(2026, 5, 1), images: ['one.jpg']));
+      await a.write(entry('e2', DateTime(2026, 5, 1), images: ['two.jpg']));
+
+      final report = await a.sync(drive);
+      expect(report.uploaded, 1);
+      expect(drive.mediaFiles.keys, [hashOf('same photo')]);
+      expect(drive.record('e1')!.media, {'one.jpg': hashOf('same photo')});
+
+      final pulled = await b.sync(drive);
+      expect(pulled.downloaded, 2);
+      expect(
+        await b.media.file('two.jpg', SyncMediaKind.image).readAsString(),
+        'same photo',
+      );
+      expect(b.entries.mediaChanges, 1);
+    });
+
+    test('an entry is not pushed until its media uploads', () async {
+      await a.addMedia('p.jpg', 'photo');
+      await a.write(entry('e1', DateTime(2026, 5, 1), images: ['p.jpg']));
+      drive.failUploads.add('p.jpg');
+
+      final first = await a.sync(drive);
+      expect(first.failures.single.name, 'p.jpg');
+      expect(drive.record('e1'), isNull);
+
+      drive.failUploads.clear();
+      await a.sync(drive);
+      expect(drive.record('e1')!.media.keys, ['p.jpg']);
+    });
+
+    test('a failed download is retried on the next sync', () async {
+      await a.addMedia('p.jpg', 'photo');
+      await a.write(entry('e1', DateTime(2026, 5, 1), images: ['p.jpg']));
+      await a.sync(drive);
+      final bytes = drive.mediaFiles.remove(hashOf('photo'))!;
+
+      final first = await b.sync(drive);
+      expect(first.failures.single.name, 'p.jpg');
+      expect(b.entries.get('e1'), isNotNull);
+
+      drive.mediaFiles[hashOf('photo')] = bytes;
+      final second = await b.sync(drive);
+      expect(second.downloaded, 1);
+    });
+
+    test('a photo removed by the newer version is deleted here', () async {
+      await a.addMedia('p.jpg', 'photo');
+      await a.write(entry('e1', DateTime(2026, 5, 1), images: ['p.jpg']));
+      await a.sync(drive);
+      await b.sync(drive);
+      final onB = b.media.file('p.jpg', SyncMediaKind.image);
+      expect(await onB.exists(), isTrue);
+
+      await a.write(entry('e1', DateTime(2026, 5, 2)));
+      await a.sync(drive);
+      await b.sync(drive);
+
+      expect(await onB.exists(), isFalse);
+    });
+
+    test('unused media is removed from the backend after a week', () async {
+      await a.addMedia('p.jpg', 'photo');
+      await a.write(entry('e1', DateTime(2026, 5, 1), images: ['p.jpg']));
+      await a.sync(drive);
+      await a.write(entry('e1', DateTime(2026, 5, 2)));
+      a.now = a.now.add(SyncEngine.mediaCleanupInterval);
+
+      await a.sync(drive);
+
+      expect(drive.mediaFiles, isEmpty);
+    });
+  });
+
+  group('tombstones', () {
+    Future<void> deleteOnA() async {
+      await a.write(entry('e1', DateTime(2026, 1, 1)));
+      await a.sync(drive);
+      await b.sync(drive);
+      await a.write(a.entries.get('e1')!..markDeleted(DateTime(2026, 1, 2)));
+      await a.sync(drive);
+    }
+
+    test(
+      'are purged everywhere once expired and seen by every device',
+      () async {
+        await deleteOnA();
+        b.now = DateTime(2026, 3, 1);
+        await b.sync(drive);
+
+        a.now = DateTime(2026, 4, 1);
+        await a.sync(drive);
+
+        expect(a.entries.get('e1'), isNull);
+        expect(drive.record('e1'), isNull);
+      },
+    );
+
+    test('wait for a device that has not synced since the delete', () async {
+      await deleteOnA();
+      // * b last synced before the delete (at 2026-06-01, its default
+      // * clock, is later, so move it back).
+      drive.devices['b'] = SyncDevice(
+        id: 'b',
+        name: 'b',
+        lastSyncAt: DateTime(2026, 1, 1, 12),
+      );
+
+      a.now = DateTime(2026, 4, 1);
+      await a.sync(drive);
+
+      expect(drive.record('e1'), isNotNull);
+      expect(a.entries.get('e1'), isNotNull);
+    });
+
+    test('stop waiting for a device gone longer than the window', () async {
+      await deleteOnA();
+      drive.devices['b'] = SyncDevice(
+        id: 'b',
+        name: 'b',
+        lastSyncAt: DateTime(2026, 1, 1, 12),
+      );
+
+      a.now = DateTime(
+        2026,
+        1,
+        1,
+      ).add(SyncEngine.deviceActiveWindow + const Duration(days: 2));
+      await a.sync(drive);
+
+      expect(drive.record('e1'), isNull);
+    });
+  });
+
+  group('legacy backups', () {
+    test('are merged, pushed in the new layout, then finished', () async {
+      drive.legacy = [
+        SyncRecord(entry('old', DateTime(2025, 1, 1), text: 'from v1')),
+      ];
+
+      await a.sync(drive);
+
+      expect(a.entries.get('old')!.json, 'from v1');
+      expect(drive.record('old')!.entry.json, 'from v1');
+      expect(drive.legacyFinished, isTrue);
+    });
+
+    test('a newer local entry beats the legacy copy', () async {
+      await a.write(entry('e1', DateTime(2026, 5, 1), text: 'phone'));
+      drive.legacy = [SyncRecord(entry('e1', DateTime(2025, 1, 1)))];
+
+      await a.sync(drive);
+
+      expect(drive.record('e1')!.entry.json, 'phone');
+    });
+  });
+
+  test(
+    'an entry waits for its media before reaching a second backend',
+    () async {
+      final server = FakeBackend();
+      await a.addMedia('p.jpg', 'photo');
+      await a.write(entry('e1', DateTime(2026, 5, 1), images: ['p.jpg']));
+      await a.sync(drive);
+      final bytes = drive.mediaFiles.remove(hashOf('photo'))!;
+
+      // * b got the entry from Drive but not the photo yet.
+      await b.sync(drive);
+      await b.sync(server, prefix: 'server/');
+      expect(server.record('e1'), isNull);
+
+      drive.mediaFiles[hashOf('photo')] = bytes;
+      await b.sync(drive);
+      await b.sync(server, prefix: 'server/');
+      expect(server.record('e1')!.media.keys, ['p.jpg']);
+      expect(server.mediaFiles.keys, [hashOf('photo')]);
+    },
+  );
+
+  test('media gone for good no longer holds the entry back', () async {
+    final server = FakeBackend();
+    await a.addMedia('p.jpg', 'photo');
+    await a.write(entry('e1', DateTime(2026, 5, 1), images: ['p.jpg']));
+    await a.sync(drive);
+    drive.mediaFiles.clear();
+    drive.missingIsPermanent = true;
+
+    await b.sync(drive); // * Download fails for good.
+    await b.sync(server, prefix: 'server/');
+
+    expect(server.record('e1')!.media, isEmpty);
+  });
+
+  test('two backends stay in step through the phone', () async {
+    final server = FakeBackend();
+    await a.write(entry('e1', DateTime(2026, 5, 1), text: 'on drive'));
+    await a.sync(drive);
+    // * b only syncs with the server and the drive; a only with drive.
+    await b.sync(drive);
+    await b.sync(server, prefix: 'server/');
+
+    expect(server.record('e1')!.entry.json, 'on drive');
+
+    await b.write(entry('e2', DateTime(2026, 5, 2), text: 'via b'));
+    await b.sync(server, prefix: 'server/');
+    await b.sync(drive);
+    await a.sync(drive);
+
+    expect(a.entries.get('e2')!.json, 'via b');
+  });
+}

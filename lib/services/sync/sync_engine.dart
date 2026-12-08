@@ -1,0 +1,429 @@
+import 'dart:io';
+import 'dart:math';
+
+import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/services/journal_import.dart';
+import 'package:chirp_journal/services/sync/sync_backend.dart';
+import 'package:crypto/crypto.dart';
+
+/// The journal on this phone, tombstones included.
+abstract class SyncEntryStore {
+  JournalModel? get(String id);
+  List<JournalModel> get all;
+  Future<void> putAll(List<JournalModel> entries);
+  Future<void> deleteAll(List<String> ids);
+
+  /// Media files arrived for entries already in the store.
+  void mediaChanged();
+}
+
+/// Where this phone keeps each media file.
+abstract class SyncMediaStore {
+  File file(String name, SyncMediaKind kind);
+}
+
+/// Small persistent key-value store for sync bookkeeping on this phone.
+abstract class SyncStateStore {
+  Object? read(String key);
+
+  /// Writes [value], or removes [key] when [value] is null.
+  Future<void> write(String key, Object? value);
+  Iterable<String> get keys;
+}
+
+/// The part of [inner] whose keys start with [prefix], so each backend
+/// keeps its own cursor and sync marks in one store.
+class PrefixedSyncStateStore implements SyncStateStore {
+  PrefixedSyncStateStore(this.inner, this.prefix);
+
+  final SyncStateStore inner;
+  final String prefix;
+
+  @override
+  Object? read(String key) => inner.read('$prefix$key');
+
+  @override
+  Future<void> write(String key, Object? value) =>
+      inner.write('$prefix$key', value);
+
+  @override
+  Iterable<String> get keys => inner.keys
+      .where((k) => k.startsWith(prefix))
+      .map((k) => k.substring(prefix.length));
+}
+
+/// What one sync run did.
+class SyncReport {
+  int pulled = 0;
+  int pushed = 0;
+  int downloaded = 0;
+  int uploaded = 0;
+
+  /// Media that could not be transferred. Sync tries them again next time.
+  final failures = <({String name, String reason})>[];
+}
+
+/// A random id for this install, used to tell devices apart.
+String newDeviceId([Random? random]) {
+  final r = random ?? Random.secure();
+  return List.generate(
+    16,
+    (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+}
+
+/// Merges this phone's journal with a [SyncBackend]:
+///
+/// - Last writer wins per entry, by `updatedAt`.
+/// - Deletes travel as tombstones. A tombstone is removed everywhere only
+///   when it is past [JournalModel.tombstoneLifetime] and every device seen
+///   in [deviceActiveWindow] has synced since it was made.
+/// - Media is stored once per content hash (MD5) and downloaded by hash.
+///
+/// Run one engine per backend, one after another. Each has its own [state];
+/// [hashes] (media file name to content hash) can be shared, since a file's
+/// hash doesn't depend on the backend. A change pulled from one backend is
+/// pushed to the next, so several backends stay in step through the phone.
+class SyncEngine {
+  SyncEngine({
+    required this.backend,
+    required this.entries,
+    required this.media,
+    required this.state,
+    required this.hashes,
+    required this.deviceId,
+    required this.deviceName,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
+  final SyncBackend backend;
+  final SyncEntryStore entries;
+  final SyncMediaStore media;
+  final SyncStateStore state;
+  final SyncStateStore hashes;
+  final String deviceId;
+  final String deviceName;
+  final DateTime Function() _clock;
+
+  static const purgeInterval = Duration(days: 1);
+  static const mediaCleanupInterval = Duration(days: 7);
+
+  /// Unused media younger than this stays, in case another phone has just
+  /// uploaded it for an entry it hasn't pushed yet.
+  static const mediaGrace = Duration(days: 7);
+
+  /// Devices not seen for this long no longer hold up tombstone purges.
+  static const deviceActiveWindow = Duration(days: 90);
+
+  static const _cursorKey = 'cursor';
+  static const _lastPurgeKey = 'lastPurgeAt';
+  static const _lastMediaCleanupKey = 'lastMediaCleanupAt';
+  static const lastSyncKey = 'lastSyncAt';
+  static String _syncedKey(String id) => 'synced/$id';
+  static String _hashKey(String name) => name;
+  static String _pendingKey(String name) => 'pending/$name';
+
+  /// Syncs once. Entries in [resend] are pushed even if unchanged.
+  Future<SyncReport> run({Iterable<String> resend = const []}) async {
+    final report = SyncReport();
+    final startedAt = _clock();
+
+    final legacy = await backend.readLegacy();
+    if (legacy.isNotEmpty) await _apply(legacy, report, markSynced: false);
+
+    final pull = await backend.pull(state.read(_cursorKey) as String?);
+    if (pull.fullScan) await _forgetSyncedMarks();
+    await _apply(pull.records, report, markSynced: true);
+    await state.write(_cursorKey, pull.cursor);
+    // * After the pull, which marks entries matching the backend's copy as
+    // * synced.
+    for (final id in resend) {
+      await state.write(_syncedKey(id), null);
+    }
+
+    await _downloadPending(report);
+    final pushedEverything = await _push(report);
+    if (legacy.isNotEmpty && pushedEverything) await backend.finishLegacy();
+
+    await backend.putDevice(
+      SyncDevice(id: deviceId, name: deviceName, lastSyncAt: startedAt),
+    );
+    if (legacy.isEmpty) {
+      await _purgeTombstones(startedAt);
+      await _cleanUpMedia(startedAt);
+    }
+    await state.write(lastSyncKey, syncMillis(startedAt));
+    return report;
+  }
+
+  // ── Pull ─────────────────────────────────────────────────────────────────
+
+  /// After a full scan the backend's copy is known exactly, so every entry
+  /// is compared again: one the backend lacks gets pushed.
+  Future<void> _forgetSyncedMarks() async {
+    for (final key
+        in state.keys.where((k) => k.startsWith('synced/')).toList()) {
+      await state.write(key, null);
+    }
+  }
+
+  /// Merges [records] into the journal. With [markSynced], entries that end
+  /// up equal to the backend's copy are not pushed back.
+  Future<void> _apply(
+    List<SyncRecord> records,
+    SyncReport report, {
+    required bool markSynced,
+  }) async {
+    // * A backend can hold more than one copy of an entry; the newest wins.
+    final newest = <String, SyncRecord>{};
+    for (final record in records) {
+      final id = record.entry.id;
+      if (id == null) continue;
+      final seen = newest[id];
+      if (seen == null ||
+          syncMillis(record.entry.updatedAt) >
+              syncMillis(seen.entry.updatedAt)) {
+        newest[id] = record;
+      }
+    }
+
+    final toWrite = <JournalModel>[];
+    final dropped = <({String name, SyncMediaKind kind})>[];
+    for (final record in newest.values) {
+      final id = record.entry.id!;
+      final remoteMs = syncMillis(record.entry.updatedAt);
+      final local = entries.get(id);
+      final localMs = local == null ? null : syncMillis(local.updatedAt);
+      // * This phone's version is newer: it stays unsynced and is pushed.
+      if (localMs != null && localMs > remoteMs) continue;
+
+      for (final item in record.media.entries) {
+        await _rememberRemoteHash(item.key, item.value);
+      }
+      if (localMs == null || remoteMs > localMs) {
+        final keep = {for (final m in entryMedia(record.entry)) m.name};
+        if (local != null) {
+          dropped.addAll(
+            entryMedia(local).where((m) => !keep.contains(m.name)),
+          );
+        }
+        toWrite.add(record.entry);
+      }
+      if (markSynced) await state.write(_syncedKey(id), remoteMs);
+
+      for (final m in entryMedia(record.entry)) {
+        final hash = record.media[m.name];
+        if (hash != null && !await media.file(m.name, m.kind).exists()) {
+          await state.write(_pendingKey(m.name), {
+            'hash': hash,
+            'kind': m.kind.name,
+          });
+        }
+      }
+    }
+
+    if (toWrite.isEmpty) return;
+    await entries.putAll(toWrite);
+    report.pulled += toWrite.length;
+
+    // * Files the newer version no longer lists, unless another entry does.
+    final inUse = {
+      for (final entry in entries.all)
+        for (final m in entryMedia(entry)) m.name,
+    };
+    for (final m in dropped) {
+      if (inUse.contains(m.name)) continue;
+      final file = media.file(m.name, m.kind);
+      if (await file.exists()) await file.delete();
+      await hashes.write(_hashKey(m.name), null);
+      await state.write(_pendingKey(m.name), null);
+    }
+  }
+
+  Future<void> _downloadPending(SyncReport report) async {
+    final pending = state.keys.where((k) => k.startsWith('pending/')).toList();
+    var arrived = false;
+    for (final key in pending) {
+      final name = key.substring('pending/'.length);
+      final value = state.read(key);
+      if (value is! Map) {
+        await state.write(key, null);
+        continue;
+      }
+      final hash = value['hash'] as String;
+      final kind = SyncMediaKind.values.byName(value['kind'] as String);
+      final file = media.file(name, kind);
+      if (await file.exists()) {
+        await state.write(key, null);
+        continue;
+      }
+      try {
+        await backend.downloadMedia(hash, file);
+        await _rememberLocalHash(name, file, hash);
+        await state.write(key, null);
+        report.downloaded++;
+        arrived = true;
+      } on SyncFileException catch (e) {
+        report.failures.add((name: name, reason: e.reason));
+        if (e.permanent) {
+          // * Gone for good: other backends get the entry without it.
+          await state.write(key, null);
+          await hashes.write(_hashKey(name), null);
+        }
+      }
+    }
+    if (arrived) entries.mediaChanged();
+  }
+
+  // ── Push ─────────────────────────────────────────────────────────────────
+
+  /// Pushes every entry changed since it was last synced. Returns false when
+  /// some entry stays unsynced because its media failed to upload.
+  Future<bool> _push(SyncReport report) async {
+    var everything = true;
+    for (final entry in entries.all) {
+      final id = entry.id;
+      if (id == null) continue;
+      if (state.read(_syncedKey(id)) == syncMillis(entry.updatedAt)) continue;
+
+      // * A copy, so an edit made while this runs is pushed next time
+      // * instead of half now.
+      final snapshot = chirpEntryFromJson(entry.toJson());
+      if (snapshot == null) continue;
+      final hashes = <String, String>{};
+      var mediaFailed = false;
+      for (final m in entryMedia(snapshot)) {
+        final file = media.file(m.name, m.kind);
+        final hash = await _hashFor(m.name, file);
+        if (hash == null) continue; // * Not on this phone or the backend.
+        try {
+          if (!await backend.hasMedia(hash)) {
+            if (!await file.exists()) {
+              // * Known from another backend but not downloaded yet: wait
+              // * for it rather than point this backend at a missing file.
+              mediaFailed = true;
+              continue;
+            }
+            await backend.uploadMedia(hash, file, fileName: m.name);
+            report.uploaded++;
+          }
+          hashes[m.name] = hash;
+        } on SyncFileException catch (e) {
+          report.failures.add((name: m.name, reason: e.reason));
+          mediaFailed = true;
+        } on FileSystemException catch (e) {
+          report.failures.add((name: m.name, reason: e.message));
+          mediaFailed = true;
+        }
+      }
+      // * Other phones must never see an entry before its media.
+      if (mediaFailed) {
+        everything = false;
+        continue;
+      }
+      await backend.push(SyncRecord(snapshot, hashes));
+      await state.write(_syncedKey(id), syncMillis(snapshot.updatedAt));
+      report.pushed++;
+    }
+    return everything;
+  }
+
+  // ── Media hashes ─────────────────────────────────────────────────────────
+
+  /// The content hash for media [name]: from the file when it is on this
+  /// phone (cached by size and modification time), otherwise the hash the
+  /// backend gave for it.
+  Future<String?> _hashFor(String name, File file) async {
+    final cached = hashes.read(_hashKey(name));
+    final cachedMap = cached is Map ? cached : null;
+    if (!await file.exists()) return cachedMap?['hash'] as String?;
+
+    final stat = await file.stat();
+    final mtime = stat.modified.millisecondsSinceEpoch;
+    if (cachedMap != null &&
+        cachedMap['size'] == stat.size &&
+        cachedMap['mtime'] == mtime) {
+      return cachedMap['hash'] as String;
+    }
+    final hash = (await md5.bind(file.openRead()).first).toString();
+    await hashes.write(_hashKey(name), {
+      'hash': hash,
+      'size': stat.size,
+      'mtime': mtime,
+    });
+    return hash;
+  }
+
+  Future<void> _rememberRemoteHash(String name, String hash) async {
+    final cached = hashes.read(_hashKey(name));
+    if (cached is Map && cached['hash'] == hash) return;
+    // * No size or time: the local file, if any, gets hashed again.
+    await hashes.write(_hashKey(name), {'hash': hash});
+  }
+
+  Future<void> _rememberLocalHash(String name, File file, String hash) async {
+    final stat = await file.stat();
+    await hashes.write(_hashKey(name), {
+      'hash': hash,
+      'size': stat.size,
+      'mtime': stat.modified.millisecondsSinceEpoch,
+    });
+  }
+
+  // ── Clean-up ─────────────────────────────────────────────────────────────
+
+  bool _due(String key, Duration interval, DateTime now) {
+    final last = state.read(key);
+    if (last is! int) return true;
+    final since = now.difference(DateTime.fromMillisecondsSinceEpoch(last));
+    // * A negative gap means the clock was set back: don't wait for it.
+    return since.isNegative || since >= interval;
+  }
+
+  /// Removes tombstones, here and on the backend, once they have expired
+  /// and every active device has synced since they were made.
+  Future<void> _purgeTombstones(DateTime now) async {
+    if (!_due(_lastPurgeKey, purgeInterval, now)) return;
+    final devices = await backend.listDevices();
+    final activeSince = now.subtract(deviceActiveWindow);
+    final syncTimes = [
+      for (final device in devices)
+        if (device.lastSyncAt.isAfter(activeSince)) device.lastSyncAt,
+    ];
+    final everyoneSyncedBy = syncTimes.isEmpty
+        ? now
+        : syncTimes.reduce((a, b) => a.isBefore(b) ? a : b);
+
+    final expired = [
+      for (final id in expiredTombstoneIds(entries.all, now))
+        if (entries.get(id)!.deletedAt!.isBefore(everyoneSyncedBy)) id,
+    ];
+    for (final id in expired) {
+      await backend.deleteRecord(id);
+      await state.write(_syncedKey(id), null);
+    }
+    if (expired.isNotEmpty) await entries.deleteAll(expired);
+    await state.write(_lastPurgeKey, syncMillis(now));
+  }
+
+  /// Deletes backend media no entry uses any more. Skipped while any media
+  /// file's hash is unknown, since that file might be one of them.
+  Future<void> _cleanUpMedia(DateTime now) async {
+    if (!_due(_lastMediaCleanupKey, mediaCleanupInterval, now)) return;
+    final used = <String>{};
+    for (final entry in entries.all) {
+      for (final m in entryMedia(entry)) {
+        final cached = hashes.read(_hashKey(m.name));
+        if (cached is! Map) return;
+        used.add(cached['hash'] as String);
+      }
+    }
+    final cutoff = now.subtract(mediaGrace);
+    for (final remote in await backend.listMedia()) {
+      final created = remote.createdAt;
+      if (used.contains(remote.hash) || created == null) continue;
+      if (created.isBefore(cutoff)) await backend.deleteMedia(remote.hash);
+    }
+    await state.write(_lastMediaCleanupKey, syncMillis(now));
+  }
+}

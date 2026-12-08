@@ -56,7 +56,8 @@ Keep the version in the release commit only, not mixed into feature commits.
 - **Hive** — primary local persistence. `journalBox` (Box<JournalModel>) is opened per user UID on sign-in and closed on sign-out. `appDataBox` (Box<AppData>) is global, keyed as `'user_data'`.
 - **SharedPreferences** — lightweight flags (e.g. `appSecurity` biometric lock).
 - **GetStorage** — used for theme/misc settings.
-- **Cloud Firestore** — user profiles (`users/{uid}`) and feedback. Journal entries are NOT stored in Firestore directly; Google Drive backup is handled separately via `lib/services/backup_restore.dart`.
+- **Cloud Firestore** — user profiles (`users/{uid}`) and feedback. Journal entries are NOT stored in Firestore.
+- **Sync** — `lib/services/sync/`. `SyncEngine` merges the journal with any `SyncBackend` (last writer wins by `updatedAt`, tombstones, media by MD5). Backends: Google Drive `appDataFolder` (`drive_sync_backend.dart`, unencrypted) and the self-hosted server (`server_sync_backend.dart`, end-to-end encrypted by `journal_crypto.dart`; server lives in the sibling `chirp-journal-server` repo). Either or both can be on. `SyncService` triggers runs and holds status; bookkeeping is in the Hive box `sync_state_<uid>`, the server session in `flutter_secure_storage`. Anything that changes an entry outside `JournalEntriesController` must bump `updatedAt` or sync won't send it.
 
 **Firebase region**: Cloud Functions are configured for `europe-west1` (`lib/services/auth.dart`).
 
@@ -73,6 +74,7 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/services/routes.dart` | All named routes + `AuthMiddleware` that guards authenticated/unauthenticated routes |
 | `lib/screens/top_level_wrapper.dart` | Main shell after auth — `PageView` (Home/Media/Calendar) with `BottomNavigationBar` (mobile) or `NavigationRail` (≥600px wide). Uses `TwoPaneScaffold` for tablet two-pane layout. |
 | `lib/widgets/two_pane_scaffold.dart` | Adaptive scaffold that shows a detail pane alongside the list pane above a width threshold |
+| `lib/services/account.dart` | `AccountService`: Firebase or server account, server profile, linking a server to a Chirp account, moving off Firebase |
 | `lib/services/functions.dart` | `AppFunctions` utility class — file I/O, media handling, theme builders, date formatting, Hive box lifecycle |
 
 ### Navigation flow
@@ -84,7 +86,7 @@ MainWrapper
                           └─ detail pane → Journal (entry editor)
 ```
 
-`UserController.onReady()` binds to `FirebaseAuth.authStateChanges()`. On sign-in it opens the user's Hive journal box and puts `JournalEntriesController`. On sign-out it closes the box and navigates to `Welcome`.
+`AccountService` (`lib/services/account.dart`, started in `main()`) says who is signed in: a Chirp (Firebase) account or an account on the user's own server, as `AppAccount(kind, uid, email)`. Read `AccountService.instance.uid`, never `FirebaseAuth.currentUser`, so server accounts work. `UserController.onReady()` follows `account`: on sign-in it opens the Hive journal box for `uid` and puts `JournalEntriesController`; on sign-out it closes the box and navigates to `Welcome`. Firebase-only features (Firestore profile, feedback, Storage photos) must check `AccountService.instance.isServer`.
 
 ### Models and code generation
 

@@ -1,4 +1,4 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:chirp_journal/services/account.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 import 'package:chirp_journal/screens/auth/login.dart';
@@ -15,7 +15,7 @@ import 'package:chirp_journal/screens/other/image_generation.dart';
 import 'package:chirp_journal/screens/auth/welcome.dart';
 import 'package:chirp_journal/screens/settings/info.dart';
 import 'package:chirp_journal/screens/settings/appearance.dart';
-import 'package:chirp_journal/screens/settings/backup_restore.dart';
+import 'package:chirp_journal/screens/settings/sync_settings.dart';
 import 'package:chirp_journal/screens/settings/import_export.dart';
 import 'package:chirp_journal/screens/settings/notifications.dart';
 import 'package:chirp_journal/screens/settings/settings.dart';
@@ -70,10 +70,7 @@ class RouteClass {
   static String getInfoRoute() => info;
 
   static List<GetPage> routes = [
-    GetPage(
-      name: wrapper,
-      page: () => const MainWrapper(),
-    ),
+    GetPage(name: wrapper, page: () => const MainWrapper()),
     GetPage(
       name: topLevelWrapper,
       page: () => const TopLevelWrapper(),
@@ -108,9 +105,7 @@ class RouteClass {
     ),
     GetPage(
       name: settings,
-      page: () => SettingsWidget(
-        selectedPage: Get.arguments?['selectedPage'],
-      ),
+      page: () => SettingsWidget(selectedPage: Get.arguments?['selectedPage']),
       middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.leftToRight,
     ),
@@ -174,7 +169,7 @@ class RouteClass {
     ),
     GetPage(
       name: backup,
-      page: () => const BackupRestoreScreen(),
+      page: () => const SyncSettingsScreen(),
       middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.leftToRight,
     ),
@@ -207,13 +202,11 @@ class RouteClass {
 /// status before accessing a route handler function.
 class AuthMiddleware extends GetMiddleware {
   final bool requiresAuth;
-  AuthMiddleware({
-    this.requiresAuth = false,
-  });
+  AuthMiddleware({this.requiresAuth = false});
   // * The smaller the more important
   @override
   int? get priority => 1;
-  late String? id = FirebaseAuth.instance.currentUser?.uid;
+  String? get id => AccountService.instance.uid;
   // * Function to run before the route's handler function
   @override
   RouteSettings? redirect(String? route) {

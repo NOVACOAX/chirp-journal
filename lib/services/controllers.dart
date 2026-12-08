@@ -1,18 +1,19 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart' as firestore;
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
+import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/app_actions.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/services/search_index.dart';
+import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/shared/theme_settings.dart';
 import 'package:chirp_journal/shared/variables.dart';
 
@@ -34,15 +35,20 @@ class UserController extends GetxController {
   StreamSubscription<firestore.DocumentSnapshot<Map<String, dynamic>>>?
   userListener;
 
-  Rxn<User?> user = Rxn<User>();
-  FirebaseAuth auth = FirebaseAuth.instance;
+  AccountService get _accounts => AccountService.instance;
+
+  /// The journal box that's open, so a change of account kind for the
+  /// same journal (disconnecting Firebase) doesn't close and reopen it.
+  String? _openUid;
 
   @override
   void onReady() {
     super.onReady();
-    user = Rxn<User?>(auth.currentUser);
-    user.bindStream(auth.authStateChanges());
-    ever(user, _initialScreen);
+    ever<AppAccount?>(_accounts.account, _initialScreen);
+    ever<ServerProfile?>(_accounts.serverProfile, (_) {
+      if (_accounts.isServer) _loadServerUser();
+    });
+    _initialScreen(_accounts.account.value);
   }
 
   /// The `_initialScreen` function checks if a user is logged in and navigates to the appropriate
@@ -52,9 +58,11 @@ class UserController extends GetxController {
   ///   user (User): The `user` parameter in the `_initialScreen` function is of type `User?`, which
   /// means it can either be a `User` object or `null`. The function checks if the `user` is `null` and
   /// then navigates to different screens based on that condition.
-  void _initialScreen(User? user) async {
+  void _initialScreen(AppAccount? user) async {
     updateUserData();
+    if (user != null && user.uid == _openUid) return;
     if (user == null) {
+      _openUid = null;
       Get.offAllNamed(RouteClass.welcome);
       // if (Get.isRegistered<JournalEntriesController>()) {
       //   Get.delete<JournalEntriesController>(force: true);
@@ -64,6 +72,7 @@ class UserController extends GetxController {
     } else {
       // * Open the journal box and register the controller before showing
       // * the home screen; its widgets read both immediately.
+      _openUid = user.uid;
       await AppFunctions().initializeJournalBox(user.uid);
       if (!Get.isRegistered<JournalEntriesController>()) {
         Get.put<JournalEntriesController>(
@@ -82,7 +91,12 @@ class UserController extends GetxController {
     // * would point at a random doc id, which the rules (rightly) deny.
     userListener?.cancel();
     userListener = null;
-    final String? id = auth.currentUser?.uid;
+    if (_accounts.isServer) {
+      _loadServerUser();
+      _accounts.refreshServerProfile();
+      return;
+    }
+    final String? id = _accounts.isFirebase ? _accounts.uid : null;
     if (id == null) return;
     userListener = firestore.FirebaseFirestore.instance
         .collection('users')
@@ -96,6 +110,9 @@ class UserController extends GetxController {
               }
               final userModel = UserModel.fromDocumentSnapshot(
                 doc: docSnapshot,
+              );
+              _accounts.linkedServer.value = LinkedServer.fromJson(
+                docSnapshot.data()?['server'],
               );
               userData.value = userModel;
               userData.refresh();
@@ -112,17 +129,24 @@ class UserController extends GetxController {
         );
   }
 
+  Future<void> _loadServerUser() async {
+    final model = await _accounts.serverUserModel();
+    if (!_accounts.isServer || model.id != _accounts.uid) return;
+    userData.value = model;
+    userData.refresh();
+  }
+
   /// The `clear` function resets user data and closes the journal box in a Dart application.
   Future<void> clear() async {
     userListener?.cancel();
+    _accounts.linkedServer.value = null;
     userData.value = UserModel();
     userData.refresh();
 
     AppData initialData = appData.value;
-    initialData.gAccessToken = null;
-    initialData.gIdToken = null;
     initialData.backupEmail = null;
     AppDataController().updateData(initialData);
+    if (Get.isRegistered<SyncService>()) await SyncService.instance.signedOut();
 
     if (Get.isRegistered<JournalEntriesController>()) {
       Get.delete<JournalEntriesController>(force: true);
@@ -156,6 +180,7 @@ class JournalEntriesController extends GetxController {
     purgeExpiredTombstones();
     // * A notification tap or quick action may be waiting for the journal.
     AppActions.journalReady();
+    _sync?.journalOpened();
   }
 
   /// The function `updateJournalEntriesList` retrieves journal entries from a box, sorts them by
@@ -236,6 +261,7 @@ class JournalEntriesController extends GetxController {
     // * sync can't bring the entry back.
     entry.markDeleted(DateTime.now());
     await journalBox.put(id, entry);
+    _sync?.scheduleSoon();
 
     updateJournalEntriesList();
     AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
@@ -248,9 +274,13 @@ class JournalEntriesController extends GetxController {
   Set<String?> get allEntryIds =>
       journalBox.values.map((entry) => entry.id).toSet();
 
-  /// Drops tombstones older than [JournalModel.tombstoneLifetime].
-  // TODO(phase-2): only purge once every synced device has seen the tombstone.
+  SyncService? get _sync =>
+      Get.isRegistered<SyncService>() ? SyncService.instance : null;
+
+  /// Drops tombstones older than [JournalModel.tombstoneLifetime]. With sync
+  /// on, the sync engine does this instead, once every device has seen them.
   Future<void> purgeExpiredTombstones() async {
+    if (_sync?.enabled ?? false) return;
     final expired = expiredTombstoneIds(journalBox.values, DateTime.now());
     if (expired.isNotEmpty) await journalBox.deleteAll(expired);
   }
@@ -303,9 +333,7 @@ class JournalEntriesController extends GetxController {
       updateJournalEntriesList();
       AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
     }
-    AppData initialData = appData.value;
-    initialData.lastLocalUpdate = DateTime.now();
-    AppDataController().updateData(initialData);
+    _sync?.scheduleSoon();
     return;
   }
 
@@ -350,6 +378,7 @@ class JournalEntriesController extends GetxController {
       // * Save the updated entry back to Hive
       entry.updatedAt = DateTime.now();
       await journalBox.put(entryId, entry);
+      _sync?.scheduleSoon();
     } else {
       if (kDebugMode) {
         print('Entry with the provided ID does not exist in Hive.');

@@ -222,27 +222,98 @@ This Day header, or "Pinned" when there's nothing on this date. Today the pinned
 
 ## Phase 2: sync, self-hosted server, open source
 
-### 2.1 Sync engine
+### 2.1 Sync engine (done, not yet tested on a phone)
 
-- A `SyncBackend` interface (list changes since a cursor, push changes, upload and download media) so Drive, the self-hosted server and later iCloud share one engine.
-- Last-writer-wins per entry using `updatedAt`, tombstones for deletes, and media stored by content hash so the same photo is never uploaded twice.
-- Sync on app start, after each save (debounced) and periodically in the background.
-- Show sync status and the last sync time in settings.
+`lib/services/sync/sync_engine.dart` merges the journal with any
+`SyncBackend` (`sync_backend.dart`). Each entry travels as one record: the
+entry plus the MD5 of each media file it lists. Last writer wins by
+`updatedAt`; deletes travel as tombstones. A tombstone is removed everywhere
+once it is 60 days old and every device seen in the last 90 days has synced
+since the delete. Media is stored once per content hash; media no entry uses
+is deleted from the backend after a week. An entry is never pushed before
+its media, so other phones never see a photo that isn't there yet.
 
-### 2.2 Drive sync v2
+The journal can sync to Google Drive, the user's own server, or both. Each
+target keeps its own cursor and sync marks (in a Hive box per user,
+`sync_state_<uid>`); a change pulled from one is pushed to the other.
+`SyncService` (`sync_service.dart`) runs while the app is open: when the
+journal opens, on resume, 5 seconds after a change and every 15 minutes.
+Settings → Sync shows status, last sync time and files that didn't
+transfer. Background sync with the app closed is left for later: it needs
+Google sign-in to work silently in the background, which can only be tested
+on a phone.
 
-- Replace "one big JSON plus media" backups with one small file per entry plus media in `appDataFolder`, so two phones can sync without overwriting each other.
-- Migrate existing Drive backups the first time v2 runs.
+Decided 2026-12-08: Drive data is not encrypted (the app folder is private
+to the app; the vault in Phase 5 encrypts hidden entries).
 
-### 2.3 Self-hosted server (new repository)
+### 2.2 Drive sync v2 (done, not yet tested on a phone)
 
-- Dart (`shelf` or `dart_frog`), PostgreSQL or SQLite, Docker image and `docker-compose.yml`.
-- Single-user and multi-user modes.
-- Its own accounts and auth (no Firebase), so the app needs a "Use my own server" sign-in path that skips Firebase entirely.
-- End-to-end encryption: the app encrypts entries and media with a key the server never sees.
-- API keys with scopes, for example read entries, read moods, write entries. A key gets a wrapped copy of the data key so it can decrypt only what its scope allows. Level 2 vault entries need a separate scope.
-- OpenAPI spec plus written docs for third-party developers.
-- Optional: host the AI fallback model (Phase 6).
+`lib/services/sync/drive_sync_backend.dart`. In `appDataFolder`:
+`entry-<id>.json` per entry, `media-<md5>` per media file and
+`device-<id>.json` per phone. Each sync reads only Drive's change feed since
+the last one. The old single-file backup (2.2.x and older) is merged on the
+first sync: its JSON is read and its media renamed on Drive to `media-<md5>`
+(Drive already knows each file's MD5), so nothing is downloaded or uploaded
+again. Then the old files are removed. A phone still on 2.2.x that writes the
+old backup again gets merged again, but its own restores no longer find
+media. Replaces `backup_restore.dart` and `auto_backup.dart`; Google tokens
+are no longer stored in `AppData`.
+
+### 2.3 Self-hosted server (done, not yet tested on a phone)
+
+Separate public repository, [`NOVACOAX/chirp-journal-server`](https://github.com/NOVACOAX/chirp-journal-server):
+Dart, `shelf`, SQLite, a scratch Docker image (CI builds, smoke-tests and
+publishes it to GHCR on tags), `docker-compose.yml` with Caddy for HTTPS, a
+CasaOS app, `openapi.yaml`, AGPL-3.0. Single- or multi-user (`CHIRP_MODE`).
+Rate-limited sign-in.
+
+End-to-end encryption (`lib/services/sync/journal_crypto.dart`): the
+password goes through PBKDF2-SHA256 (310,000 iterations) and HKDF into an
+auth key (the only thing sent to the server) and an unlock key that wraps a
+random journal key. Entries and media are AES-256-GCM (media in 1 MiB
+chunks). Entry and media ids on the server are HMACs, so it doesn't learn
+creation times or content hashes.
+
+The server serves a web page at `/`: signed-in devices, password change,
+API keys, and for admins (the first account) users and the sign-up policy.
+API keys are `cjk_<id>.<auth>.<unlock>`, scoped, each with its own wrapped
+copy of the journal key.
+
+**Accounts** (`lib/services/account.dart`, `AccountService`). The app is
+signed in with either a Chirp (Firebase) account or a server account; the
+rest of the app only sees `uid`, which names the journal box.
+- Login and Register link to "Use your own server instead": email and
+  password only (Google sign-in is Firebase-only). The profile (name, photo,
+  Drive switch) lives on the server, sealed with the journal key.
+- Settings → Sync → Your server → "My Chirp account" copies the Chirp
+  sign-in: the password is checked with Firebase, then the server account
+  with the same email is signed in to or created. Firebase stays in charge:
+  after a Firebase sign-in or password change, the app compares the password
+  with the auth key it kept and re-keys the server if it changed (including
+  a reset by email). Google-only accounts are asked to set a password first.
+- The linked server's address and username are saved on the Firestore user
+  doc (`server`), and the server profile records the Chirp uid (`chirpUid`).
+  Signing in either way signs in to both: a Chirp email/password sign-in
+  also signs in to the saved server; a "Use your own server" sign-in to a
+  linked account also signs in to Chirp, which stays in charge. Google
+  sign-ins get a "Reconnect" row in Sync settings, filled in. After signing
+  out of a server account the phone remembers its address and email.
+- Settings → Account → "Use only my server" (password accounts with a
+  matching linked server): syncs, moves the profile to the server, deletes
+  the Firebase account, and carries on with the same journal box.
+- In server mode, feedback (Firestore) is unavailable and the email can't
+  change.
+
+Still to do:
+- Try the account flows by hand on a phone. (The sync tests pass on
+  Android; not yet run on the iPhone.)
+- PBKDF2 at 310,000 iterations takes about 5 s on a mid-range Android
+  phone (1 s on a Mac): check whether cryptography_flutter's native PBKDF2
+  is being used, and show progress during sign-in.
+- If a linked server's session is revoked after the Chirp password was
+  reset, signing in again needs the old password; offer re-keying there.
+- Vault entries need their own API-key scope (Phase 5).
+- Optional AI fallback model (Phase 6).
 
 ### 2.4 Open source
 

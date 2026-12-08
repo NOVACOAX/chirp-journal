@@ -55,11 +55,11 @@ lib/
 ├── models/                     # Hive data models (JournalModel, AppData, UserModel)
 ├── services/
 │   ├── auth.dart               # Firebase auth service (europe-west1 region)
-│   ├── backup_restore.dart     # Google Drive backup/restore logic
-│   ├── binding.dart            # GetX AuthBinding — AppDataController, UserController
+│   ├── binding.dart            # GetX AuthBinding — AppDataController, UserController, SyncService
 │   ├── controllers.dart        # UserController, JournalEntriesController, AppDataController
 │   ├── functions.dart          # AppFunctions utility — file I/O, media, theming, dates
-│   └── routes.dart             # Named routes + AuthMiddleware
+│   ├── routes.dart             # Named routes + AuthMiddleware
+│   └── sync/                   # Sync with Google Drive and/or your own server (end-to-end encrypted)
 ├── screens/
 │   ├── auth/                   # Login, register, welcome screens
 │   ├── home/                   # Home feed

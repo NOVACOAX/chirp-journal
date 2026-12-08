@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:chirp_journal/models/user_model.dart';
+import 'package:chirp_journal/services/account.dart';
+import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:chirp_journal/services/auth.dart';
 import 'package:chirp_journal/shared/variables.dart';
 // import 'package:path/path.dart' as path;
@@ -81,6 +83,9 @@ class Database {
     String? newPassword,
   }) async {
     if (user.id != userData.value.id) return false;
+    if (AccountService.instance.isServer) {
+      return _updateServerUser(user, currentPassword, newPassword);
+    }
     try {
       if ((newPassword != null && newPassword.isNotEmpty) ||
           userData.value.userName != user.userName ||
@@ -110,6 +115,37 @@ class Database {
       }
     }
     return false;
+  }
+
+  /// A server account keeps its profile on the server. Its email is its
+  /// username there, so it can't change.
+  Future<bool> _updateServerUser(
+    UserModel user,
+    String? currentPassword,
+    String? newPassword,
+  ) async {
+    final accounts = AccountService.instance;
+    try {
+      if (user.email != null &&
+          user.email!.trim().toLowerCase() !=
+              (userData.value.email ?? '').toLowerCase()) {
+        throw AccountException(
+          "An account on your own server can't change its email.",
+        );
+      }
+      if (newPassword != null && newPassword.isNotEmpty) {
+        await accounts.changeServerPassword(currentPassword ?? '', newPassword);
+      }
+      await accounts.updateServerProfile(
+        userName: user.userName,
+        driveBackup: user.driveBackup,
+        backupMedia: user.backupMedia,
+      );
+      return true;
+    } on AccountException catch (e) {
+      DialogHelper.errorSnackBar(top: true, body: e.message);
+      return false;
+    }
   }
 
   /// This Dart function retrieves a user document from a Firestore database based on the provided user
@@ -151,10 +187,7 @@ class Database {
   /// Returns:
   ///   The function `fcmToken` returns a `Future<bool>`. It returns `true` if setting the FCM token for
   /// the specified user is successful, and `false` if there is an error during the process.
-  Future<bool> fcmToken({
-    required String userId,
-    required String token,
-  }) async {
+  Future<bool> fcmToken({required String userId, required String token}) async {
     try {
       await firestore.collection('users').doc(userId).update({
         'FCMToken': token,
@@ -192,6 +225,9 @@ class Database {
     required int rating,
   }) async {
     String? userId = userData.value.id;
+    // * Feedback goes to Chirp's Firestore, which only takes it from
+    // * signed-in Chirp accounts.
+    if (AccountService.instance.isServer) return false;
     try {
       // List<String> links = [];
 

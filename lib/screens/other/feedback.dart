@@ -1,3 +1,4 @@
+import 'package:chirp_journal/services/account.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:get/get.dart';
@@ -192,7 +193,10 @@ class _FeedbackState extends State<Feedback> {
                   } else {
                     DialogHelper.errorSnackBar(
                       top: true,
-                      body: 'Something went wrong!',
+                      body: AccountService.instance.isServer
+                          ? 'Feedback needs a Chirp account. Email '
+                                'it or open an issue on GitHub instead.'
+                          : 'Something went wrong!',
                     );
                   }
                 },

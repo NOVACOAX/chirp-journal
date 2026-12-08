@@ -1,0 +1,336 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:chirp_journal/services/drive_client.dart';
+import 'package:chirp_journal/services/journal_import.dart';
+import 'package:chirp_journal/services/sync/sync_backend.dart';
+
+/// Sync through the app's hidden Google Drive folder (`appDataFolder`):
+///
+/// - `entry-<id>.json`: one [SyncRecord] per entry
+/// - `media-<md5>`: one file per media content
+/// - `device-<id>.json`: one [SyncDevice] per phone
+///
+/// Backups made before sync (version 2.2 and older) are one
+/// `journal_entries_backup.json` plus media files named as on the phone.
+/// [readLegacy] reads that JSON and renames the media to `media-<md5>` on
+/// Drive, with no download or upload. A phone still on 2.2 can write the old
+/// backup again; it is then merged again.
+class DriveSyncBackend implements SyncBackend {
+  DriveSyncBackend(this.drive, {this.readConcurrency = 8});
+
+  final DriveClient drive;
+  final int readConcurrency;
+
+  static const legacyJsonName = 'journal_entries_backup.json';
+  static const _entryPrefix = 'entry-';
+  static const _mediaPrefix = 'media-';
+  static const _devicePrefix = 'device-';
+
+  static String entryName(String id) => '$_entryPrefix$id.json';
+  static String mediaName(String hash) => '$_mediaPrefix$hash';
+  static String deviceName(String id) => '$_devicePrefix$id.json';
+
+  static bool isSyncFile(String name) =>
+      name.startsWith(_entryPrefix) ||
+      name.startsWith(_mediaPrefix) ||
+      name.startsWith(_devicePrefix);
+
+  /// Drive file id per entry id, learned while pulling, so pushes update in
+  /// place without a lookup.
+  final _entryFileIds = <String, String>{};
+  final _mediaKnown = <String, bool>{};
+  final _deviceFileIds = <String, String>{};
+
+  /// What [readLegacy] found, for [finishLegacy] to remove.
+  final _legacyFileIds = <String>[];
+
+  // ── Legacy backups ───────────────────────────────────────────────────────
+
+  @override
+  Future<List<SyncRecord>> readLegacy() async {
+    _legacyFileIds.clear();
+    final jsons = await drive.findAppDataFiles(legacyJsonName);
+    if (jsons.isEmpty) return const [];
+
+    final records = <SyncRecord>[];
+    for (final json in jsons) {
+      final decoded = jsonDecode(utf8.decode(await drive.readBytes(json.id)));
+      if (decoded is! List) continue;
+      for (final raw in decoded) {
+        final entry = chirpEntryFromJson(raw);
+        if (entry != null) records.add(SyncRecord(entry));
+      }
+    }
+
+    // * Old media sits under the name the phone uses. Give each the
+    // * content-hash name Drive already knows (its md5Checksum).
+    final wanted = {
+      for (final record in records)
+        for (final m in entryMedia(record.entry)) m.name,
+    };
+    final byName = <String, DriveFile>{};
+    final hashes = <String>{};
+    final legacyMedia = <DriveFile>[];
+    for (final file in await drive.listAppDataFiles()) {
+      if (file.name.startsWith(_mediaPrefix)) {
+        hashes.add(file.name.substring(_mediaPrefix.length));
+      } else if (!isSyncFile(file.name) && file.name != legacyJsonName) {
+        legacyMedia.add(file);
+      }
+    }
+    for (final file in legacyMedia) {
+      final hash = file.md5Checksum;
+      if (hash == null || !wanted.contains(file.name)) {
+        _legacyFileIds.add(file.id);
+        continue;
+      }
+      byName[file.name] = file;
+      if (hashes.add(hash)) {
+        await drive.renameFile(file.id, mediaName(hash));
+      } else {
+        _legacyFileIds.add(file.id); // * Same content already stored.
+      }
+      _mediaKnown[hash] = true;
+    }
+    for (final record in records) {
+      for (final m in entryMedia(record.entry)) {
+        final hash = byName[m.name]?.md5Checksum;
+        if (hash != null) record.media[m.name] = hash;
+      }
+    }
+
+    _legacyFileIds.addAll(jsons.map((json) => json.id));
+    return records;
+  }
+
+  @override
+  Future<void> finishLegacy() async {
+    for (final id in _legacyFileIds) {
+      await drive.deleteFile(id);
+    }
+    _legacyFileIds.clear();
+  }
+
+  // ── Entries ──────────────────────────────────────────────────────────────
+
+  @override
+  Future<SyncPull> pull(String? cursor) async {
+    if (cursor != null) {
+      try {
+        final feed = await drive.listChanges(cursor);
+        final files = [
+          for (final change in feed.changes)
+            if (!change.removed &&
+                change.file != null &&
+                change.file!.name.startsWith(_entryPrefix))
+              change.file!,
+        ];
+        return SyncPull(
+          records: await _readEntries(files),
+          cursor: feed.nextToken,
+          fullScan: false,
+        );
+      } on DriveHttpException catch (e) {
+        // * The token expired: read everything instead.
+        if (e.statusCode != 404 && e.statusCode != 410) rethrow;
+      }
+    }
+
+    // * Take the token first, so changes made while listing come next time.
+    final token = await drive.startPageToken();
+    final files = [
+      for (final file in await drive.listAppDataFiles())
+        if (file.name.startsWith(_entryPrefix)) file,
+    ];
+    final records = await _readEntries(files, removeDuplicates: true);
+    return SyncPull(records: records, cursor: token, fullScan: true);
+  }
+
+  Future<List<SyncRecord>> _readEntries(
+    List<DriveFile> files, {
+    bool removeDuplicates = false,
+  }) async {
+    final read = <({DriveFile file, SyncRecord record})>[];
+    for (var i = 0; i < files.length; i += readConcurrency) {
+      final batch = files.skip(i).take(readConcurrency);
+      final results = await Future.wait(batch.map(_readEntry));
+      read.addAll(results.whereType<({DriveFile file, SyncRecord record})>());
+    }
+
+    // * Two phones can create the same entry's file at once. Keep the
+    // * newest copy's file; a full scan removes the others.
+    final keep = <String, ({DriveFile file, SyncRecord record})>{};
+    final extra = <DriveFile>[];
+    for (final item in read) {
+      final id = item.record.entry.id!;
+      final seen = keep[id];
+      if (seen == null ||
+          syncMillis(item.record.entry.updatedAt) >
+              syncMillis(seen.record.entry.updatedAt)) {
+        if (seen != null) extra.add(seen.file);
+        keep[id] = item;
+      } else {
+        extra.add(item.file);
+      }
+    }
+    for (final item in keep.entries) {
+      _entryFileIds[item.key] = item.value.file.id;
+    }
+    if (removeDuplicates) {
+      for (final file in extra) {
+        await drive.deleteFile(file.id);
+      }
+    }
+    return [for (final item in read) item.record];
+  }
+
+  Future<({DriveFile file, SyncRecord record})?> _readEntry(
+    DriveFile file,
+  ) async {
+    try {
+      final bytes = await drive.readBytes(file.id);
+      final record = SyncRecord.fromJson(jsonDecode(utf8.decode(bytes)));
+      if (record == null) return null;
+      return (file: file, record: record);
+    } on DriveHttpException catch (e) {
+      if (e.statusCode == 404) return null; // * Deleted since listing.
+      rethrow;
+    } on FormatException {
+      return null; // * Not ours, or cut short: skip it.
+    }
+  }
+
+  @override
+  Future<void> push(SyncRecord record) async {
+    final id = record.entry.id!;
+    final name = entryName(id);
+    var existing = _entryFileIds[id];
+    if (existing == null) {
+      final ids = await drive.findAppDataFileIds(name);
+      existing = ids.isEmpty ? null : ids.first;
+    }
+    final bytes = utf8.encode(jsonEncode(record.toJson()));
+    try {
+      _entryFileIds[id] = await drive.writeBytes(
+        name: name,
+        bytes: bytes,
+        mimeType: 'application/json',
+        existingId: existing,
+      );
+    } on DriveHttpException catch (e) {
+      // * Deleted since we learned its id: create it again.
+      if (e.statusCode != 404 || existing == null) rethrow;
+      _entryFileIds[id] = await drive.writeBytes(
+        name: name,
+        bytes: bytes,
+        mimeType: 'application/json',
+      );
+    }
+  }
+
+  @override
+  Future<void> deleteRecord(String id) async {
+    for (final fileId in await drive.findAppDataFileIds(entryName(id))) {
+      await drive.deleteFile(fileId);
+    }
+    _entryFileIds.remove(id);
+  }
+
+  // ── Media ────────────────────────────────────────────────────────────────
+
+  @override
+  Future<bool> hasMedia(String hash) async => _mediaKnown[hash] ??=
+      (await drive.findAppDataFileIds(mediaName(hash))).isNotEmpty;
+
+  @override
+  Future<void> uploadMedia(
+    String hash,
+    File file, {
+    required String fileName,
+  }) async {
+    try {
+      await drive.uploadFile(
+        file: file,
+        name: mediaName(hash),
+        mimeType: 'application/octet-stream',
+        replaceExisting: false,
+      );
+      _mediaKnown[hash] = true;
+    } on DriveHttpException catch (e) {
+      // * 403 is usually a full Drive. Other files may still fit.
+      if (e.statusCode == 401) rethrow;
+      if (e.statusCode >= 400 && e.statusCode < 500) {
+        throw SyncFileException(describeDriveError(e));
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> downloadMedia(String hash, File target) async {
+    final files = await drive.findAppDataFiles(mediaName(hash));
+    if (files.isEmpty) {
+      throw SyncFileException('Not on Drive any more.', permanent: true);
+    }
+    await target.parent.create(recursive: true);
+    try {
+      await drive.downloadFile(files.first, target);
+    } on DriveIntegrityException catch (e) {
+      throw SyncFileException(describeDriveError(e));
+    }
+  }
+
+  @override
+  Future<List<RemoteMedia>> listMedia() async => [
+    for (final file in await drive.listAppDataFiles())
+      if (file.name.startsWith(_mediaPrefix))
+        RemoteMedia(file.name.substring(_mediaPrefix.length), file.createdTime),
+  ];
+
+  @override
+  Future<void> deleteMedia(String hash) async {
+    for (final id in await drive.findAppDataFileIds(mediaName(hash))) {
+      await drive.deleteFile(id);
+    }
+    _mediaKnown.remove(hash);
+  }
+
+  // ── Devices ──────────────────────────────────────────────────────────────
+
+  @override
+  Future<void> putDevice(SyncDevice device) async {
+    final name = deviceName(device.id);
+    var existing = _deviceFileIds[device.id];
+    if (existing == null) {
+      final ids = await drive.findAppDataFileIds(name);
+      existing = ids.isEmpty ? null : ids.first;
+    }
+    _deviceFileIds[device.id] = await drive.writeBytes(
+      name: name,
+      bytes: utf8.encode(jsonEncode(device.toJson())),
+      mimeType: 'application/json',
+      existingId: existing,
+    );
+  }
+
+  @override
+  Future<List<SyncDevice>> listDevices() async {
+    final devices = <SyncDevice>[];
+    for (final file in await drive.listAppDataFiles()) {
+      if (!file.name.startsWith(_devicePrefix)) continue;
+      try {
+        final device = SyncDevice.fromJson(
+          jsonDecode(utf8.decode(await drive.readBytes(file.id))),
+        );
+        if (device != null) devices.add(device);
+      } on FormatException {
+        continue;
+      }
+    }
+    return devices;
+  }
+
+  @override
+  Future<void> close() async => drive.close();
+}

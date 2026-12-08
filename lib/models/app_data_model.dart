@@ -30,6 +30,9 @@ class AppData extends HiveObject {
   @HiveField(8, defaultValue: false)
   bool security = false;
 
+  // * Fields 9, 10 and 12-17 belonged to the single-file Drive backup and
+  // * are unused since sync (Phase 2). They stay so old records still read;
+  // * never reuse their numbers.
   @HiveField(9)
   String? gAccessToken;
 
