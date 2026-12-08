@@ -116,7 +116,7 @@ void main() {
       ).colorScheme.surface;
       expect(
         _cell(tester, DateTime(2026, 12, 3)).color,
-        moodTint(const Color(0xFF9CC0F2), surface),
+        moodTint(const Color(0xFF4F7FDC), surface),
       );
     });
 

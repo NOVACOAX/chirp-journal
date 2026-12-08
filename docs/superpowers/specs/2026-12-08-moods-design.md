@@ -75,23 +75,23 @@ Device-local like the other settings.
 
 | Score | Word | Nib face | Light theme | Dark theme |
 |---|---|---|---|---|
-| 5 | great | `NibExpression.joyful` | `#d0500e` | `#f7b98a` |
-| 4 | good | `NibExpression.happy` | `#ee9a5c` | `#e8692a` |
+| 5 | great | `NibExpression.joyful` | `#d0500e` | `#e8692a` |
+| 4 | good | `NibExpression.happy` | `#ee9a5c` | `#f7b98a` |
 | 3 | okay | `NibExpression.curious` | `#e6e6e6` | `#383838` |
-| 2 | bad | `NibExpression.sleepy` | `#7fa9e8` | `#4f7fdc` |
-| 1 | awful | `NibExpression.sad` | `#3461c4` | `#9cc0f2` |
+| 2 | bad | `NibExpression.sleepy` | `#7fa9e8` | `#9cc0f2` |
+| 1 | awful | `NibExpression.sad` | `#3461c4` | `#4f7fdc` |
 
 A diverging scale: blue (low) → grey (okay) → orange (high). Each arm was
 checked with the dataviz validator for monotone lightness, visible steps and
 contrast against the light (`#ffffff`) and dark (`#191919`) surfaces. Dark mode
-uses its own steps, not an inverted copy. Text on a mood fill picks black or
+uses its own steps, not an inverted copy. (2026-12-08: the user swapped the dark steps so the strongest colours sit at the extremes: great `#e8692a`, awful `#4f7fdc`.) Text on a mood fill picks black or
 white by contrast (helper, not hard-coded per colour).
 
 **Backgrounds stay soft** (user, 2026-12-08: "it shouldn't be shouting").
 Anything that fills an area with a mood colour (Home cards, calendar cells,
 chips, face circles, the mood row and sheet) uses a tint: the mood colour at
-30% over the surface behind it, e.g. great = `#f1cbb7` light / `#5c493b` dark,
-awful = `#c2d0ed` light / `#404b5a` dark. Text on a tint uses the normal text
+30% over the surface behind it, e.g. great = `#f1cbb7` light / `#57311e` dark,
+awful = `#c2d0ed` light / `#293854` dark. Text on a tint uses the normal text
 colour (contrast 6.8:1 or better in both themes). Full-strength colour is kept
 for small marks only: the list-row dot, the trend line and its dots, feeling
 bars, and the outline of a selected face or chip.

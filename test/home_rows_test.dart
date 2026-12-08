@@ -145,7 +145,7 @@ void main() {
       );
       expect(
         cardMaterial(tester).color,
-        moodTint(const Color(0xFFF7B98A), scheme(tester).surface),
+        moodTint(const Color(0xFFE8692A), scheme(tester).surface),
       );
     });
 

@@ -42,13 +42,13 @@ void main() {
     expect(moodScore(3)!.light, const Color(0xFFE6E6E6));
     expect(moodScore(2)!.light, const Color(0xFF7FA9E8));
     expect(moodScore(1)!.light, const Color(0xFF3461C4));
-    expect(moodScore(5)!.dark, const Color(0xFFF7B98A));
-    expect(moodScore(4)!.dark, const Color(0xFFE8692A));
+    expect(moodScore(5)!.dark, const Color(0xFFE8692A));
+    expect(moodScore(4)!.dark, const Color(0xFFF7B98A));
     expect(moodScore(3)!.dark, const Color(0xFF383838));
-    expect(moodScore(2)!.dark, const Color(0xFF4F7FDC));
-    expect(moodScore(1)!.dark, const Color(0xFF9CC0F2));
+    expect(moodScore(2)!.dark, const Color(0xFF9CC0F2));
+    expect(moodScore(1)!.dark, const Color(0xFF4F7FDC));
     expect(moodScore(5)!.color(Brightness.light), const Color(0xFFD0500E));
-    expect(moodScore(5)!.color(Brightness.dark), const Color(0xFFF7B98A));
+    expect(moodScore(5)!.color(Brightness.dark), const Color(0xFFE8692A));
   });
 
   test('feelings list is the 17 spec ids in order with their scores', () {
