@@ -96,10 +96,12 @@ class _BasicOverlayWidgetState extends State<BasicOverlayWidget>
         child: Obx(() {
           Duration duration = widget.controller.value.duration;
           Duration currentTime = widget.controller.value.position;
-          String formattedDuration =
-              AppFunctions().formatDuration(duration: duration);
-          String formattedCurrentTime =
-              AppFunctions().formatDuration(duration: currentTime);
+          String formattedDuration = AppFunctions().formatDuration(
+            duration: duration,
+          );
+          String formattedCurrentTime = AppFunctions().formatDuration(
+            duration: currentTime,
+          );
 
           return Stack(
             children: <Widget>[
@@ -133,8 +135,9 @@ class _BasicOverlayWidgetState extends State<BasicOverlayWidget>
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Text(
                             formattedCurrentTime,
-                            style: Get.theme.textTheme.labelMedium
-                                ?.copyWith(color: Colors.white70),
+                            style: Get.theme.textTheme.labelMedium?.copyWith(
+                              color: Colors.white70,
+                            ),
                           ),
                         ),
                         Expanded(
@@ -159,8 +162,9 @@ class _BasicOverlayWidgetState extends State<BasicOverlayWidget>
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Text(
                             formattedDuration,
-                            style: Get.theme.textTheme.labelMedium
-                                ?.copyWith(color: Colors.white70),
+                            style: Get.theme.textTheme.labelMedium?.copyWith(
+                              color: Colors.white70,
+                            ),
                           ),
                         ),
                       ],
@@ -176,11 +180,7 @@ class _BasicOverlayWidgetState extends State<BasicOverlayWidget>
       return Container(
         alignment: Alignment.center,
         color: Colors.black26,
-        child: const Icon(
-          Icons.play_arrow,
-          color: Colors.white,
-          size: 60,
-        ),
+        child: const Icon(Icons.play_arrow, color: Colors.white, size: 60),
       );
     }
   }

@@ -47,9 +47,10 @@ class DefaultFirebaseOptions {
     messagingSenderId: '894340920056',
     projectId: 'magpie-journal',
     storageBucket: 'magpie-journal.appspot.com',
-    androidClientId: '894340920056-744o005fv4gantoime5rvtsh0o8bg5rn.apps.googleusercontent.com',
-    iosClientId: '894340920056-pqh8lfpp747d5j4m4bigtdr4m07p6vmn.apps.googleusercontent.com',
+    androidClientId:
+        '894340920056-744o005fv4gantoime5rvtsh0o8bg5rn.apps.googleusercontent.com',
+    iosClientId:
+        '894340920056-pqh8lfpp747d5j4m4bigtdr4m07p6vmn.apps.googleusercontent.com',
     iosBundleId: 'com.magpiethebrand.journal',
   );
-
 }

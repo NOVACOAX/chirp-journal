@@ -12,12 +12,8 @@ class Analytics {
   /// Args:
   ///   signUpMethod (SignupMethod): The `signUpMethod` parameter is used to specify the method through
   /// which a user signs up. It is of type `SignupMethod` and is required for the `userSignup` function.
-  static void userSignup({
-    required SignupMethod signUpMethod,
-  }) async {
-    return _analytics.logSignUp(
-      signUpMethod: signUpMethod.name,
-    );
+  static void userSignup({required SignupMethod signUpMethod}) async {
+    return _analytics.logSignUp(signUpMethod: signUpMethod.name);
   }
 
   /// The function `userLogin` logs a user login event with the specified login method using analytics.
@@ -25,12 +21,8 @@ class Analytics {
   /// Args:
   ///   loginMethod (LoginMethod): The `loginMethod` parameter is a required parameter of type
   /// `LoginMethod`.
-  static void userLogin({
-    required LoginMethod loginMethod,
-  }) async {
-    return _analytics.logLogin(
-      loginMethod: loginMethod.name,
-    );
+  static void userLogin({required LoginMethod loginMethod}) async {
+    return _analytics.logLogin(loginMethod: loginMethod.name);
   }
 
   /// The function `logSearch` logs a search term for analytics purposes.
@@ -38,9 +30,7 @@ class Analytics {
   /// Args:
   ///   searchTerm (String): The `searchTerm` parameter is a required `String` parameter that represents
   /// the term being searched for in the logSearch function.
-  static void logSearch({
-    required String searchTerm,
-  }) async {
+  static void logSearch({required String searchTerm}) async {
     return _analytics.logSearch(searchTerm: searchTerm);
   }
 
@@ -55,15 +45,10 @@ class Analytics {
   ///   resultCount (int): The `resultCount` parameter is an optional integer value that represents the
   /// number of results returned by a search operation. It is used in the `logFilter` function to log
   /// analytics events related to filtering search results based on a specific filter term.
-  static void logFilter({
-    required String filterTerm,
-    int? resultCount,
-  }) async {
+  static void logFilter({required String filterTerm, int? resultCount}) async {
     return _analytics.logEvent(
       name: '${filterTerm}_filter_search',
-      parameters: {
-        'result_count': resultCount ?? 0,
-      },
+      parameters: {'result_count': resultCount ?? 0},
     );
   }
 
@@ -88,10 +73,11 @@ class Analytics {
     String? raw,
   }) async {
     return _analytics.logShare(
-        contentType: contentType.name,
-        itemId: entryId,
-        method: 'share_plus',
-        parameters: raw != null ? {'raw': raw} : null);
+      contentType: contentType.name,
+      itemId: entryId,
+      method: 'share_plus',
+      parameters: raw != null ? {'raw': raw} : null,
+    );
   }
 
   /// The function `logImportJournal` logs an event for importing a journal with the specified type.
@@ -99,14 +85,10 @@ class Analytics {
   /// Args:
   ///   journalType (JournalImportType): The `journalType` parameter is a required parameter of type
   /// `JournalImportType`. It is used to specify the type of journal being imported.
-  static void logImportJournal({
-    required JournalImportType journalType,
-  }) async {
+  static void logImportJournal({required JournalImportType journalType}) async {
     return _analytics.logEvent(
       name: 'import_Journal',
-      parameters: {
-        'journal_type': journalType.name,
-      },
+      parameters: {'journal_type': journalType.name},
     );
   }
 
@@ -116,14 +98,10 @@ class Analytics {
   ///   journalMethod (JournalExportType): The `journalMethod` parameter is of type `JournalExportType`
   /// and is required for the `logExportJournal` function. It is used to specify the method of exporting
   /// journal entries.
-  static void logExportJournal({
-    required JournalExportType exportType,
-  }) async {
+  static void logExportJournal({required JournalExportType exportType}) async {
     return _analytics.logEvent(
       name: 'export_Journal',
-      parameters: {
-        'journal_type': exportType.name,
-      },
+      parameters: {'journal_type': exportType.name},
     );
   }
 
@@ -132,14 +110,10 @@ class Analytics {
   ///
   /// Args:
   ///   type (FileSelectType): The `type` parameter is used to specify the type of media being added.
-  static void logAddMedia({
-    required FileSelectType type,
-  }) async {
+  static void logAddMedia({required FileSelectType type}) async {
     return _analytics.logEvent(
       name: 'add_media',
-      parameters: {
-        'type': type.name,
-      },
+      parameters: {'type': type.name},
     );
   }
 
@@ -159,10 +133,7 @@ class Analytics {
   }) async {
     return _analytics.logEvent(
       name: 'entry_create',
-      parameters: {
-        'page': page.name,
-        'button_clicked': buttonClicked.name,
-      },
+      parameters: {'page': page.name, 'button_clicked': buttonClicked.name},
     );
   }
 
@@ -180,10 +151,7 @@ class Analytics {
   }) async {
     return _analytics.logEvent(
       name: 'app_error_occurred',
-      parameters: {
-        'message': errorMessage,
-        'code': errorCode ?? 'unknown',
-      },
+      parameters: {'message': errorMessage, 'code': errorCode ?? 'unknown'},
     );
   }
 

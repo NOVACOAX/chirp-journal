@@ -27,10 +27,9 @@ class ImageButton extends StatelessWidget {
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              splashColor: Theme.of(context)
-                  .colorScheme
-                  .primaryContainer
-                  .withValues(alpha: 0.2),
+              splashColor: Theme.of(
+                context,
+              ).colorScheme.primaryContainer.withValues(alpha: 0.2),
               onTap: onTap,
             ),
           ),

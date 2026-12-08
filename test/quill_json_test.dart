@@ -32,8 +32,11 @@ void main() {
 
     test('handles null, blank, empty list and malformed input', () {
       for (final input in [null, '', '   ', '[]', '{not json', '42']) {
-        expect(quillDocumentFromJsonString(input).toPlainText(), '\n',
-            reason: 'input: $input');
+        expect(
+          quillDocumentFromJsonString(input).toPlainText(),
+          '\n',
+          reason: 'input: $input',
+        );
       }
     });
   });

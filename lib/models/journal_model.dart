@@ -122,7 +122,7 @@ class JournalModel extends HiveObject {
   }
 
   /// The `toMap` function in Dart returns a map containing various properties of an object.
-  /// 
+  ///
   /// Returns:
   ///   A Map<String, dynamic> is being returned. The keys in the map are `id`, `json`, `images`,
   /// `videos`, `audio`, `labels`, `latitude`, `longitude`, `address`, `timestamp`, `lastBackup`,
@@ -154,7 +154,7 @@ class JournalModel extends HiveObject {
 
   // * Convert a JournalModel instance to JSON
   /// The function `toJson()` converts object properties to a map with string keys and dynamic values.
-  /// 
+  ///
   /// Returns:
   ///   A Map<String, dynamic> is being returned. It contains key-value pairs for various properties
   /// such as `id`, `json`, `images`, `videos`, `audio`, `labels`, `latitude`, `longitude`, `address`,
@@ -188,12 +188,12 @@ class JournalModel extends HiveObject {
   // * Create a JournalModel instance from JSON
   /// This factory method parses a JSON map into a JournalModel object in Dart, handling various data
   /// types and default values.
-  /// 
+  ///
   /// Args:
   ///   json (Map<String, dynamic>): The `fromJson` factory method you provided is used to create a
   /// `JournalModel` object from a JSON map. Here's a breakdown of the parameters being used in the
   /// method:
-  /// 
+  ///
   /// Returns:
   ///   A `JournalModel` object is being returned with the properties initialized using the values from
   /// the provided `json` map.
@@ -208,8 +208,9 @@ class JournalModel extends HiveObject {
       latitude: json['latitude'],
       longitude: json['longitude'],
       address: json['address'],
-      timestamp:
-          json['timestamp'] != null ? DateTime.parse(json['timestamp']) : null,
+      timestamp: json['timestamp'] != null
+          ? DateTime.parse(json['timestamp'])
+          : null,
       lastBackup: json['lastBackup'] != null
           ? DateTime.parse(json['lastBackup'])
           : null,
@@ -261,20 +262,26 @@ class JournalModel extends HiveObject {
     id = doc.id;
     json = doc.get('json');
     images = List<String>.from(
-        doc.data().toString().contains('images') ? doc.get('images') : []);
+      doc.data().toString().contains('images') ? doc.get('images') : [],
+    );
     videos = List<String>.from(
-        doc.data().toString().contains('videos') ? doc.get('videos') : []);
+      doc.data().toString().contains('videos') ? doc.get('videos') : [],
+    );
     audio = List<String>.from(
-        doc.data().toString().contains('audio') ? doc.get('audio') : []);
+      doc.data().toString().contains('audio') ? doc.get('audio') : [],
+    );
     labels = List<String>.from(
-        doc.data().toString().contains('labels') ? doc.get('labels') : []);
-    latitude =
-        doc.data().toString().contains('latitude') ? doc.get('latitude') : null;
+      doc.data().toString().contains('labels') ? doc.get('labels') : [],
+    );
+    latitude = doc.data().toString().contains('latitude')
+        ? doc.get('latitude')
+        : null;
     longitude = doc.data().toString().contains('longitude')
         ? doc.get('longitude')
         : null;
-    address =
-        doc.data().toString().contains('address') ? doc.get('address') : null;
+    address = doc.data().toString().contains('address')
+        ? doc.get('address')
+        : null;
     timestamp = doc.get('timestamp') as DateTime?;
     lastBackup = doc.data().toString().contains('lastBackup')
         ? doc.get('lastBackup') as DateTime?

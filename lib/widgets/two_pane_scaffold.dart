@@ -4,10 +4,13 @@ import 'package:get/get.dart';
 class TwoPaneScaffold extends StatefulWidget {
   final Widget mainPane; // * The page view or list of settings.
   final Widget Function(
-          BuildContext, VoidCallback clearDetail, BoxConstraints constraints)?
-      detailBuilder;
+    BuildContext,
+    VoidCallback clearDetail,
+    BoxConstraints constraints,
+  )?
+  detailBuilder;
   final Widget Function(BuildContext, VoidCallback clearDetail)?
-      defaultDetailBuilder;
+  defaultDetailBuilder;
   final double minWidth;
   final bool hideSecondaryPane;
   final bool showDetail;
@@ -90,13 +93,18 @@ class _TwoPaneScaffoldState extends State<TwoPaneScaffold> {
                           ),
                           child: widget.showDetail
                               ? (widget.detailBuilder != null
-                                  ? widget.detailBuilder!(
-                                      context, _clearDetail, constraints)
-                                  : const SizedBox())
+                                    ? widget.detailBuilder!(
+                                        context,
+                                        _clearDetail,
+                                        constraints,
+                                      )
+                                    : const SizedBox())
                               : (widget.defaultDetailBuilder != null
-                                  ? widget.defaultDetailBuilder!(
-                                      context, _clearDetail)
-                                  : const SizedBox()), // * empty when no detail is selected
+                                    ? widget.defaultDetailBuilder!(
+                                        context,
+                                        _clearDetail,
+                                      )
+                                    : const SizedBox()), // * empty when no detail is selected
                         ),
                       ),
                     ),

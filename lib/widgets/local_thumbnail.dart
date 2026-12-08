@@ -50,16 +50,19 @@ class _LocalThumbnailState extends State<LocalThumbnail> {
     _failed = false;
     _file = AppFunctions().readyThumbnail(path);
     if (_file != null) return;
-    AppFunctions().thumbnail(path).then(
-      (file) {
-        if (mounted && widget.imagePath == path) setState(() => _file = file);
-      },
-      onError: (Object _) {
-        if (mounted && widget.imagePath == path) {
-          setState(() => _failed = true);
-        }
-      },
-    );
+    AppFunctions()
+        .thumbnail(path)
+        .then(
+          (file) {
+            if (mounted && widget.imagePath == path)
+              setState(() => _file = file);
+          },
+          onError: (Object _) {
+            if (mounted && widget.imagePath == path) {
+              setState(() => _failed = true);
+            }
+          },
+        );
   }
 
   @override

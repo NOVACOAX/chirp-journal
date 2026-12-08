@@ -34,8 +34,9 @@ class _AudioDurationWidgetState extends State<AudioDurationWidget> {
     // }
 
     setAudio();
-    durationChangedSubscription =
-        audioPlayer.onDurationChanged.listen((newDuration) {
+    durationChangedSubscription = audioPlayer.onDurationChanged.listen((
+      newDuration,
+    ) {
       setState(() {
         duration = newDuration;
       });

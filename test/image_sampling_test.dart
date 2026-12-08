@@ -25,13 +25,16 @@ void main() {
   });
 
   group('TaskQueue', () {
-    test('completes with the job result (regression: self-await hang)', () async {
-      final queue = TaskQueue<int>(maxConcurrent: 1);
-      final result = await queue
-          .run('a', () async => 42)
-          .timeout(const Duration(seconds: 2));
-      expect(result, 42);
-    });
+    test(
+      'completes with the job result (regression: self-await hang)',
+      () async {
+        final queue = TaskQueue<int>(maxConcurrent: 1);
+        final result = await queue
+            .run('a', () async => 42)
+            .timeout(const Duration(seconds: 2));
+        expect(result, 42);
+      },
+    );
 
     test('shares the pending future for the same key', () async {
       final queue = TaskQueue<int>(maxConcurrent: 1);

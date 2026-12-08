@@ -73,10 +73,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
         ),
       );
     } else {
-      return Image.file(
-        _thumbnailFile!,
-        fit: BoxFit.cover,
-      );
+      return Image.file(_thumbnailFile!, fit: BoxFit.cover);
     }
   }
 }

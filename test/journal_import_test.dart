@@ -42,8 +42,9 @@ void main() {
 
     test('fills a missing timestamp instead of returning null', () {
       final fallback = DateTime(2020);
-      final entry =
-          chirpEntryFromJson({'id': 'a'}, fallbackTimestamp: fallback)!;
+      final entry = chirpEntryFromJson({
+        'id': 'a',
+      }, fallbackTimestamp: fallback)!;
       expect(entry.timestamp, fallback);
       expect(entry.images, isEmpty);
       expect(entry.favorite, isFalse);
@@ -76,11 +77,13 @@ void main() {
   group('processJournalZip (Chirp format)', () {
     test('imports entries and media, skips thumbnails and zip-slip paths', () {
       final zipPath = writeZip({
-        'journal_entries.json': utf8.encode(jsonEncode([
-          {'id': 'e1', 'timestamp': '2024-01-01T00:00:00.000', 'latitude': 3},
-          {'json': 'no id'},
-          {'id': 'e2'},
-        ])),
+        'journal_entries.json': utf8.encode(
+          jsonEncode([
+            {'id': 'e1', 'timestamp': '2024-01-01T00:00:00.000', 'latitude': 3},
+            {'json': 'no id'},
+            {'id': 'e2'},
+          ]),
+        ),
         'media/images/photo.png': [1, 2, 3],
         'media/images/photo.png_150_resized.png': [9],
         'media/../../escaped.txt': [6, 6, 6],
@@ -101,8 +104,9 @@ void main() {
       expect(photo.readAsBytesSync(), [1, 2, 3]);
       expect(result.mediaPaths, [photo.path]);
       expect(
-        File(p.join(appDir.path, 'media/images/photo.png_150_resized.png'))
-            .existsSync(),
+        File(
+          p.join(appDir.path, 'media/images/photo.png_150_resized.png'),
+        ).existsSync(),
         isFalse,
       );
       expect(File(p.join(tmp.path, 'escaped.txt')).existsSync(), isFalse);
@@ -126,21 +130,23 @@ void main() {
   group('processJournalZip (Day One format)', () {
     test('maps entries and media folders', () {
       final zipPath = writeZip({
-        'Journal.json': utf8.encode(jsonEncode({
-          'entries': [
-            {
-              'uuid': 'd1',
-              'text': 'Hello',
-              'creationDate': '2023-06-01T12:00:00Z',
-              'starred': true,
-              'location': {'latitude': 10, 'longitude': 20.5},
-              'photos': [
-                {'md5': 'abc', 'type': 'jpeg'},
-              ],
-            },
-            {'uuid': 'd2'},
-          ],
-        })),
+        'Journal.json': utf8.encode(
+          jsonEncode({
+            'entries': [
+              {
+                'uuid': 'd1',
+                'text': 'Hello',
+                'creationDate': '2023-06-01T12:00:00Z',
+                'starred': true,
+                'location': {'latitude': 10, 'longitude': 20.5},
+                'photos': [
+                  {'md5': 'abc', 'type': 'jpeg'},
+                ],
+              },
+              {'uuid': 'd2'},
+            ],
+          }),
+        ),
         'photos/abc.jpeg': [7],
       });
 

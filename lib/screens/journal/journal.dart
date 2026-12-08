@@ -444,7 +444,8 @@ class _JournalState extends State<Journal> {
                 if (current == null) return;
                 if (!current.pinned && !canPinAnother(journalEntriesList)) {
                   DialogHelper.infoSnackBar(
-                    body: 'You can pin up to $maxPinned entries. '
+                    body:
+                        'You can pin up to $maxPinned entries. '
                         'Unpin one first.',
                   );
                   return;
@@ -454,9 +455,7 @@ class _JournalState extends State<Journal> {
                     .saveEntriesToLocalStorage(current);
                 setState(() {});
                 DialogHelper.successSnackBar(
-                  body: current.pinned
-                      ? 'Pinned to Home'
-                      : 'Unpinned',
+                  body: current.pinned ? 'Pinned to Home' : 'Unpinned',
                 );
               } else if (value == 'share') {
                 saveJournal();

@@ -44,15 +44,17 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
       });
     });
 
-    durationChangedSubscription =
-        audioPlayer.onDurationChanged.listen((newDuration) {
+    durationChangedSubscription = audioPlayer.onDurationChanged.listen((
+      newDuration,
+    ) {
       setState(() {
         duration = newDuration;
       });
     });
 
-    positionChangedSubscription =
-        audioPlayer.onPositionChanged.listen((newPosition) {
+    positionChangedSubscription = audioPlayer.onPositionChanged.listen((
+      newPosition,
+    ) {
       setState(() {
         position = newPosition;
       });
@@ -108,8 +110,9 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
                           value: position.inSeconds.toDouble(),
                           inactiveColor: Get.theme.colorScheme.onSurfaceVariant,
                           onChanged: (value) async {
-                            final newPosition =
-                                Duration(seconds: value.toInt());
+                            final newPosition = Duration(
+                              seconds: value.toInt(),
+                            );
                             await audioPlayer.seek(newPosition);
                           },
                         ),
@@ -128,9 +131,9 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
                             style: Get.theme.textTheme.labelMedium?.copyWith(
                               color: Get.theme.colorScheme.onSurfaceVariant,
                             ),
-                          )
+                          ),
                         ],
-                      )
+                      ),
                     ],
                   ),
                 ),

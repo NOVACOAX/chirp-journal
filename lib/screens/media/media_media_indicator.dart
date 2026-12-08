@@ -37,8 +37,8 @@ class MediaIndicator extends StatelessWidget {
     double size = constraints.maxWidth <= 600
         ? 600
         : constraints.maxWidth <= 800
-            ? 800
-            : 900;
+        ? 800
+        : 900;
 
     if (mediaType == 'image') {
       mediaPath.value = AppFunctions().getFilePath(
@@ -119,9 +119,11 @@ class MediaIndicator extends StatelessWidget {
                   Positioned(
                     top: 4,
                     left: 4,
-                    child: Icon(Icons.multitrack_audio,
-                        size: 20,
-                        color: Get.theme.colorScheme.onTertiaryContainer),
+                    child: Icon(
+                      Icons.multitrack_audio,
+                      size: 20,
+                      color: Get.theme.colorScheme.onTertiaryContainer,
+                    ),
                   ),
                   Positioned(
                     top: 5,
@@ -141,10 +143,7 @@ class MediaIndicator extends StatelessWidget {
               child: Container(
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [
-                      Colors.transparent,
-                      Colors.black,
-                    ],
+                    colors: [Colors.transparent, Colors.black],
                     begin: Alignment(0.2, -0.3),
                     end: Alignment.bottomRight,
                   ),
@@ -156,8 +155,9 @@ class MediaIndicator extends StatelessWidget {
                     children: [
                       Text(
                         AppFunctions().formatFirebaseTimestamp(
-                            Timestamp.fromDate(entry.timestamp!),
-                            TimeFormatType.date),
+                          Timestamp.fromDate(entry.timestamp!),
+                          TimeFormatType.date,
+                        ),
                         style: Get.theme.textTheme.headlineLarge!.copyWith(
                           color: const Color.fromARGB(248, 255, 255, 255),
                           fontWeight: FontWeight.bold,

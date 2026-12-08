@@ -75,8 +75,7 @@ enum JournalImportType {
   chirpJournal,
   dayOneJournal,
   journeyJournal,
-  diaroJournal,
-  ;
+  diaroJournal;
 
   String get name => toString().split('.').last;
 }

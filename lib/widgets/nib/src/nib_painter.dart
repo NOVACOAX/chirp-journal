@@ -106,37 +106,43 @@ class NibFrame {
   /// Clips the bird (not fx/foreground) — used by the peek animation.
   final Rect? clip;
 
-  NibFrame copyWith({double? blink, double? squash, Offset? shift, bool? feet, bool? shadow, bool? tailVisible}) =>
-      NibFrame(
-        eyes: eyes,
-        rightEyes: rightEyes,
-        look: look,
-        rightLook: rightLook,
-        lid: lid,
-        blink: blink ?? this.blink,
-        eyeScale: eyeScale,
-        beakOpen: beakOpen,
-        beakO: beakO,
-        cheeks: cheeks,
-        wingL: wingL,
-        wingR: wingR,
-        wingScaleL: wingScaleL,
-        wingScaleR: wingScaleR,
-        tilt: tilt,
-        shift: shift ?? this.shift,
-        squash: squash ?? this.squash,
-        tuft: tuft,
-        tail: tail,
-        feet: feet ?? this.feet,
-        shadow: shadow ?? this.shadow,
-        tailVisible: tailVisible ?? this.tailVisible,
-        behind: behind,
-        over: over,
-        fx: fx,
-        foreground: foreground,
-        backdrop: backdrop,
-        clip: clip,
-      );
+  NibFrame copyWith({
+    double? blink,
+    double? squash,
+    Offset? shift,
+    bool? feet,
+    bool? shadow,
+    bool? tailVisible,
+  }) => NibFrame(
+    eyes: eyes,
+    rightEyes: rightEyes,
+    look: look,
+    rightLook: rightLook,
+    lid: lid,
+    blink: blink ?? this.blink,
+    eyeScale: eyeScale,
+    beakOpen: beakOpen,
+    beakO: beakO,
+    cheeks: cheeks,
+    wingL: wingL,
+    wingR: wingR,
+    wingScaleL: wingScaleL,
+    wingScaleR: wingScaleR,
+    tilt: tilt,
+    shift: shift ?? this.shift,
+    squash: squash ?? this.squash,
+    tuft: tuft,
+    tail: tail,
+    feet: feet ?? this.feet,
+    shadow: shadow ?? this.shadow,
+    tailVisible: tailVisible ?? this.tailVisible,
+    behind: behind,
+    over: over,
+    fx: fx,
+    foreground: foreground,
+    backdrop: backdrop,
+    clip: clip,
+  );
 }
 
 NibLayer _faded(NibLayer layer, double opacity) {
@@ -174,9 +180,13 @@ NibFrame _lerpFrame(NibFrame a, NibFrame b, double k) {
         ? null
         : Offset.lerp(a.rightLook ?? a.look, b.rightLook ?? b.look, k),
     lid: lid,
-    blink: eyesChange ? math.max(late ? b.blink : a.blink, swapBlink) : l(a.blink, b.blink),
+    blink: eyesChange
+        ? math.max(late ? b.blink : a.blink, swapBlink)
+        : l(a.blink, b.blink),
     eyeScale: l(a.eyeScale, b.eyeScale),
-    beakOpen: a.beakO != b.beakO ? (late ? b.beakOpen : a.beakOpen) * (1 - swapBlink) : l(a.beakOpen, b.beakOpen),
+    beakOpen: a.beakO != b.beakO
+        ? (late ? b.beakOpen : a.beakOpen) * (1 - swapBlink)
+        : l(a.beakOpen, b.beakOpen),
     beakO: late ? b.beakO : a.beakO,
     cheeks: late ? b.cheeks : a.cheeks,
     wingL: l(a.wingL, b.wingL),
@@ -205,7 +215,9 @@ const double _sw = 12;
 
 Paint _fill(Color c, [double opacity = 1]) => Paint()
   ..isAntiAlias = true
-  ..color = opacity >= 1 ? c : c.withValues(alpha: c.a * opacity.clamp(0.0, 1.0));
+  ..color = opacity >= 1
+      ? c
+      : c.withValues(alpha: c.a * opacity.clamp(0.0, 1.0));
 
 Paint _stroke(Color c, double width, [double opacity = 1]) => _fill(c, opacity)
   ..style = PaintingStyle.stroke
@@ -260,13 +272,49 @@ final Path _tailPath = Path()
 final Path _headSheen = Path()
   ..moveTo(176, 168)
   ..quadraticBezierTo(196, 128, 236, 118);
-final Path _beakClosed = _quadLoop(236, 236, [256, 226, 276, 236], [268, 256, 256, 266], [244, 256, 236, 236]);
-final Path _beakUpper = _quadLoop(234, 234, [256, 224, 278, 234], [270, 248, 256, 253], [242, 248, 234, 234]);
-final Path _beakLower = _quadLoop(243, 258, [256, 254, 269, 258], [264, 276, 256, 281], [248, 276, 243, 258]);
-final Path _beakOUpper = _quadLoop(236, 232, [256, 222, 276, 232], [268, 244, 256, 248], [244, 244, 236, 232]);
-final Path _beakOLower = _quadLoop(246, 268, [256, 265, 266, 268], [262, 280, 256, 283], [250, 280, 246, 268]);
+final Path _beakClosed = _quadLoop(
+  236,
+  236,
+  [256, 226, 276, 236],
+  [268, 256, 256, 266],
+  [244, 256, 236, 236],
+);
+final Path _beakUpper = _quadLoop(
+  234,
+  234,
+  [256, 224, 278, 234],
+  [270, 248, 256, 253],
+  [242, 248, 234, 234],
+);
+final Path _beakLower = _quadLoop(
+  243,
+  258,
+  [256, 254, 269, 258],
+  [264, 276, 256, 281],
+  [248, 276, 243, 258],
+);
+final Path _beakOUpper = _quadLoop(
+  236,
+  232,
+  [256, 222, 276, 232],
+  [268, 244, 256, 248],
+  [244, 244, 236, 232],
+);
+final Path _beakOLower = _quadLoop(
+  246,
+  268,
+  [256, 265, 266, 268],
+  [262, 280, 256, 283],
+  [250, 280, 246, 268],
+);
 
-Path _quadLoop(double x, double y, List<double> a, List<double> b, List<double> c) => Path()
+Path _quadLoop(
+  double x,
+  double y,
+  List<double> a,
+  List<double> b,
+  List<double> c,
+) => Path()
   ..moveTo(x, y)
   ..quadraticBezierTo(a[0], a[1], a[2], a[3])
   ..quadraticBezierTo(b[0], b[1], b[2], b[3])
@@ -322,7 +370,10 @@ class _NibPainter extends CustomPainter {
     final s = math.min(size.width / view.width, size.height / view.height);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    canvas.translate((size.width - view.width * s) / 2, (size.height - view.height * s) / 2);
+    canvas.translate(
+      (size.width - view.width * s) / 2,
+      (size.height - view.height * s) / 2,
+    );
     canvas.scale(s);
     canvas.translate(-view.left, -view.top);
     final o = outline;
@@ -349,7 +400,11 @@ class _NibPainter extends CustomPainter {
     if (f.shadow && !sticker) {
       final k = (1 + f.shift.dy / 220).clamp(0.55, 1.1);
       c.drawOval(
-        Rect.fromCenter(center: const Offset(256, 436), width: 236 * k, height: 26 * k),
+        Rect.fromCenter(
+          center: const Offset(256, 436),
+          width: 236 * k,
+          height: 26 * k,
+        ),
         _fill(NibColors.ink, .10 * k),
       );
     }
@@ -374,7 +429,13 @@ class _NibPainter extends CustomPainter {
     _body(c);
     _cheeks(c);
     _eye(c, const Offset(212, 206), false, f.eyes, f.look);
-    _eye(c, const Offset(300, 206), true, f.rightEyes ?? f.eyes, f.rightLook ?? f.look);
+    _eye(
+      c,
+      const Offset(300, 206),
+      true,
+      f.rightEyes ?? f.eyes,
+      f.rightLook ?? f.look,
+    );
     _beak(c);
     _wing(c, false, f.wingL, f.wingScaleL);
     _wing(c, true, f.wingR, f.wingScaleR);
@@ -394,7 +455,11 @@ class _NibPainter extends CustomPainter {
     c.save();
     _rotateAbout(c, frame.tail, 215, 376);
     c.drawPath(_tailPath, _fill(NibColors.plume));
-    c.drawLine(const Offset(186, 388), const Offset(100, 450), _stroke(NibColors.sheen, 12));
+    c.drawLine(
+      const Offset(186, 388),
+      const Offset(100, 450),
+      _stroke(NibColors.sheen, 12),
+    );
     c.drawPath(_tailPath, _stroke(NibColors.ink, _sw));
     c.restore();
   }
@@ -421,7 +486,11 @@ class _NibPainter extends CustomPainter {
     c.save();
     _rotateAbout(c, frame.tuft, 258, 110);
     _fillStroke(c, _tuftPath, NibColors.plume);
-    c.drawLine(const Offset(271, 70), const Offset(263, 96), _stroke(NibColors.cream, 5));
+    c.drawLine(
+      const Offset(271, 70),
+      const Offset(263, 96),
+      _stroke(NibColors.cream, 5),
+    );
     c.drawCircle(const Offset(262, 100), 3.5, _fill(NibColors.cream));
     c.restore();
   }
@@ -430,7 +499,10 @@ class _NibPainter extends CustomPainter {
     c.drawPath(_bodyPath, _fill(NibColors.plume));
     c.save();
     c.clipPath(_bodyPath);
-    c.drawOval(Rect.fromCenter(center: const Offset(256, 356), width: 208, height: 176), _fill(NibColors.paper));
+    c.drawOval(
+      Rect.fromCenter(center: const Offset(256, 356), width: 208, height: 176),
+      _fill(NibColors.paper),
+    );
     c.restore();
     c.drawPath(_headSheen, _stroke(NibColors.sheen, 9, .9));
     c.drawPath(_bodyPath, _stroke(NibColors.ink, _sw));
@@ -442,13 +514,23 @@ class _NibPainter extends CustomPainter {
         return;
       case NibCheeks.soft:
         for (final x in const [182.0, 330.0]) {
-          c.drawOval(Rect.fromCenter(center: Offset(x, 250), width: 34, height: 20), _fill(NibColors.cheek));
+          c.drawOval(
+            Rect.fromCenter(center: Offset(x, 250), width: 34, height: 20),
+            _fill(NibColors.cheek),
+          );
         }
       case NibCheeks.blush:
         for (final x in const [180.0, 332.0]) {
-          c.drawOval(Rect.fromCenter(center: Offset(x, 252), width: 44, height: 24), _fill(NibColors.cheek));
+          c.drawOval(
+            Rect.fromCenter(center: Offset(x, 252), width: 44, height: 24),
+            _fill(NibColors.cheek),
+          );
           for (final dx in const [-9.0, 0.0, 9.0]) {
-            c.drawLine(Offset(x + dx + 3, 245), Offset(x + dx - 3, 259), _stroke(NibColors.mouth, 3, .6));
+            c.drawLine(
+              Offset(x + dx + 3, 245),
+              Offset(x + dx - 3, 259),
+              _stroke(NibColors.mouth, 3, .6),
+            );
           }
         }
     }
@@ -474,23 +556,39 @@ class _NibPainter extends CustomPainter {
       case NibEyes.open:
       case NibEyes.wide:
         final open = kind == NibEyes.open;
-        final rx = open ? 27.0 : 31.0, ry = open ? 31.0 : 37.0, pr = open ? 19.0 : 11.0;
-        final px = cx + look.dx * (rx - pr - 3), py = cy + look.dy * (ry - pr - 3);
-        final oval = Rect.fromCenter(center: ctr, width: rx * 2, height: ry * 2);
+        final rx = open ? 27.0 : 31.0,
+            ry = open ? 31.0 : 37.0,
+            pr = open ? 19.0 : 11.0;
+        final px = cx + look.dx * (rx - pr - 3),
+            py = cy + look.dy * (ry - pr - 3);
+        final oval = Rect.fromCenter(
+          center: ctr,
+          width: rx * 2,
+          height: ry * 2,
+        );
         c.save();
         c.clipPath(Path()..addOval(oval));
         c.drawOval(oval, _fill(NibColors.paper));
         c.drawCircle(Offset(px, py), pr, _fill(NibColors.ink));
         final hs = open ? .32 : .45;
-        c.drawCircle(Offset(px - pr * hs - 1, py - pr * hs - 2), math.max(4.5, pr * .32), _fill(NibColors.paper));
-        c.drawCircle(Offset(px + pr * .4, py + pr * .4), 2.6, _fill(NibColors.paper));
+        c.drawCircle(
+          Offset(px - pr * hs - 1, py - pr * hs - 2),
+          math.max(4.5, pr * .32),
+          _fill(NibColors.paper),
+        );
+        c.drawCircle(
+          Offset(px + pr * .4, py + pr * .4),
+          2.6,
+          _fill(NibColors.paper),
+        );
         final lid = f.lid;
         var shut = 0.0; // how closed the lids are, for the closed-eye line
         if (lid != null || f.blink > 0) {
           var outerY = lid?.$1 ?? -ry - 6, innerY = lid?.$2 ?? -ry - 6;
           outerY += (ry + 2 - outerY) * f.blink;
           innerY += (ry + 2 - innerY) * f.blink;
-          final ox = right ? cx + rx + 4 : cx - rx - 4, ix = right ? cx - rx - 4 : cx + rx + 4;
+          final ox = right ? cx + rx + 4 : cx - rx - 4,
+              ix = right ? cx - rx - 4 : cx + rx + 4;
           c.drawPath(
             Path()
               ..moveTo(ox, cy - ry - 6)
@@ -500,7 +598,10 @@ class _NibPainter extends CustomPainter {
               ..close(),
             _fill(NibColors.plume),
           );
-          shut = ((math.min(outerY, innerY) - .55 * ry) / (.45 * ry)).clamp(0.0, 1.0);
+          shut = ((math.min(outerY, innerY) - .55 * ry) / (.45 * ry)).clamp(
+            0.0,
+            1.0,
+          );
         }
         c.restore();
         if (shut > 0) {
@@ -555,7 +656,11 @@ class _NibPainter extends CustomPainter {
     }
 
     if (f.beakO) {
-      final m = Rect.fromCenter(center: const Offset(256, 256), width: 34, height: 38);
+      final m = Rect.fromCenter(
+        center: const Offset(256, 256),
+        width: 34,
+        height: 38,
+      );
       c.drawOval(m, _fill(NibColors.mouth));
       c.drawOval(m, edge);
       part(_beakOUpper);
@@ -567,7 +672,11 @@ class _NibPainter extends CustomPainter {
       part(_beakClosed);
       return;
     }
-    final m = Rect.fromCenter(center: Offset(256, 246 + 8 * a), width: 30, height: 8 + 22 * a);
+    final m = Rect.fromCenter(
+      center: Offset(256, 246 + 8 * a),
+      width: 30,
+      height: 8 + 22 * a,
+    );
     c.drawOval(m, _fill(NibColors.mouth));
     c.drawOval(m, edge);
     c.save();
@@ -590,7 +699,10 @@ class _NibPainter extends CustomPainter {
     c.drawPath(_wingPath, _fill(NibColors.plume));
     c.save();
     c.clipPath(_wingPath);
-    c.drawOval(Rect.fromCenter(center: const Offset(142, 388), width: 96, height: 72), _fill(NibColors.sheen));
+    c.drawOval(
+      Rect.fromCenter(center: const Offset(142, 388), width: 96, height: 72),
+      _fill(NibColors.sheen),
+    );
     c.drawPath(_scapPath, _fill(NibColors.paper));
     c.restore();
     c.drawPath(_wingPath, _stroke(NibColors.ink, _sw));
@@ -598,11 +710,19 @@ class _NibPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_NibPainter old) => old.frame != frame || old.outline != outline || old.view != view;
+  bool shouldRepaint(_NibPainter old) =>
+      old.frame != frame || old.outline != outline || old.view != view;
 }
 
 // ── props & effects ─────────────────────────────────────────────────────────
-void _sparkle(Canvas c, double cx, double cy, double s, {Color color = NibColors.gold, double rot = 0}) {
+void _sparkle(
+  Canvas c,
+  double cx,
+  double cy,
+  double s, {
+  Color color = NibColors.gold,
+  double rot = 0,
+}) {
   if (s < .5) return;
   final q = .2 * s;
   final p = Path()
@@ -636,11 +756,30 @@ void _notebook(Canvas c, double cx, double cy, {double rot = 0, double s = 1}) {
     NibColors.rose,
     6,
   );
-  _fillStroke(c, Path()..addRRect(RRect.fromLTRBR(-66, -50, 66, 48, const Radius.circular(12))), NibColors.cream, 8);
-  _fillStroke(c, Path()..addRRect(RRect.fromLTRBR(-66, -50, 58, 48, const Radius.circular(12))), NibColors.olive, 8);
-  c.drawRRect(RRect.fromLTRBR(-30, -26, 30, 0, const Radius.circular(5)), _fill(NibColors.cream));
+  _fillStroke(
+    c,
+    Path()
+      ..addRRect(RRect.fromLTRBR(-66, -50, 66, 48, const Radius.circular(12))),
+    NibColors.cream,
+    8,
+  );
+  _fillStroke(
+    c,
+    Path()
+      ..addRRect(RRect.fromLTRBR(-66, -50, 58, 48, const Radius.circular(12))),
+    NibColors.olive,
+    8,
+  );
+  c.drawRRect(
+    RRect.fromLTRBR(-30, -26, 30, 0, const Radius.circular(5)),
+    _fill(NibColors.cream),
+  );
   c.drawPath(_heart(0, -13, .62), _fill(NibColors.rose));
-  c.drawLine(const Offset(-50, -50), const Offset(-50, 48), _stroke(NibColors.ink, 5, .45)..strokeCap = StrokeCap.butt);
+  c.drawLine(
+    const Offset(-50, -50),
+    const Offset(-50, 48),
+    _stroke(NibColors.ink, 5, .45)..strokeCap = StrokeCap.butt,
+  );
   c.restore();
 }
 
@@ -667,10 +806,23 @@ Path _makeScribble(double y) {
   return p;
 }
 
-void _openBook(Canvas c, double cx, double cy, {List<double> ink = const [1, 1, 1], double inkOpacity = 1}) {
+void _openBook(
+  Canvas c,
+  double cx,
+  double cy, {
+  List<double> ink = const [1, 1, 1],
+  double inkOpacity = 1,
+}) {
   c.save();
   c.translate(cx, cy);
-  _fillStroke(c, Path()..addRRect(RRect.fromLTRBR(-104, -36, 104, 50, const Radius.circular(12))), NibColors.olive, 7);
+  _fillStroke(
+    c,
+    Path()..addRRect(
+      RRect.fromLTRBR(-104, -36, 104, 50, const Radius.circular(12)),
+    ),
+    NibColors.olive,
+    7,
+  );
   for (final m in const [-1.0, 1.0]) {
     _fillStroke(
       c,
@@ -712,7 +864,11 @@ void _openBook(Canvas c, double cx, double cy, {List<double> ink = const [1, 1, 
     final metric = _scribbles[i].computeMetrics().first;
     c.drawPath(metric.extractPath(0, metric.length * p), inkPaint);
   }
-  c.drawLine(const Offset(0, -38), const Offset(0, 40), _stroke(NibColors.ink, 5));
+  c.drawLine(
+    const Offset(0, -38),
+    const Offset(0, 40),
+    _stroke(NibColors.ink, 5),
+  );
   c.restore();
 }
 
@@ -730,14 +886,25 @@ void _pen(Canvas c, Offset tip, {double rot = 118, double length = 104}) {
     NibColors.gold,
     6,
   );
-  c.drawLine(const Offset(-4, 0), const Offset(-24, 0), _stroke(NibColors.ink, 3));
+  c.drawLine(
+    const Offset(-4, 0),
+    const Offset(-24, 0),
+    _stroke(NibColors.ink, 3),
+  );
   _fillStroke(
     c,
-    Path()..addRRect(RRect.fromLTRBR(-30 - length, -12, -30, 12, const Radius.circular(10))),
+    Path()..addRRect(
+      RRect.fromLTRBR(-30 - length, -12, -30, 12, const Radius.circular(10)),
+    ),
     NibColors.olive,
     6,
   );
-  _fillStroke(c, Path()..addRect(Rect.fromLTWH(-30 - length * .42, -12, 9, 24)), NibColors.gold, 6);
+  _fillStroke(
+    c,
+    Path()..addRect(Rect.fromLTWH(-30 - length * .42, -12, 9, 24)),
+    NibColors.gold,
+    6,
+  );
   c.restore();
 }
 
@@ -746,12 +913,23 @@ void _grip(Canvas c, double x, double y, double ang, [double s = 1]) {
   if (s <= .01) return;
   c.save();
   _rotateAbout(c, ang, x, y);
-  final oval = Rect.fromCenter(center: Offset(x, y), width: 52 * s, height: 29 * s);
+  final oval = Rect.fromCenter(
+    center: Offset(x, y),
+    width: 52 * s,
+    height: 29 * s,
+  );
   final p = Path()..addOval(oval);
   c.drawPath(p, _fill(NibColors.plume));
   c.save();
   c.clipPath(p);
-  c.drawOval(Rect.fromCenter(center: Offset(x + 24 * s, y), width: 32 * s, height: 48 * s), _fill(NibColors.sheen));
+  c.drawOval(
+    Rect.fromCenter(
+      center: Offset(x + 24 * s, y),
+      width: 32 * s,
+      height: 48 * s,
+    ),
+    _fill(NibColors.sheen),
+  );
   c.restore();
   c.drawPath(p, _stroke(NibColors.ink, 10));
   c.restore();
@@ -802,8 +980,22 @@ void _drop(Canvas c, double cx, double cy, double s, double opacity) {
   final p = Path()
     ..moveTo(cx, cy - 16 * s)
     ..cubicTo(cx + 4 * s, cy - 6 * s, cx + 11 * s, cy, cx + 11 * s, cy + 7 * s)
-    ..cubicTo(cx + 11 * s, cy + 14 * s, cx + 5 * s, cy + 18 * s, cx, cy + 18 * s)
-    ..cubicTo(cx - 5 * s, cy + 18 * s, cx - 11 * s, cy + 14 * s, cx - 11 * s, cy + 7 * s)
+    ..cubicTo(
+      cx + 11 * s,
+      cy + 14 * s,
+      cx + 5 * s,
+      cy + 18 * s,
+      cx,
+      cy + 18 * s,
+    )
+    ..cubicTo(
+      cx - 5 * s,
+      cy + 18 * s,
+      cx - 11 * s,
+      cy + 14 * s,
+      cx - 11 * s,
+      cy + 7 * s,
+    )
     ..cubicTo(cx - 11 * s, cy, cx - 4 * s, cy - 6 * s, cx, cy - 16 * s)
     ..close();
   c.drawPath(p, _fill(NibColors.sky, opacity));
@@ -816,14 +1008,28 @@ void _ledge(Canvas c) {
   c.drawRRect(r, _stroke(NibColors.ink, _sw));
 }
 
-void _question(Canvas c, double cx, double cy, double s, {double rot = 0, double opacity = 1}) {
+void _question(
+  Canvas c,
+  double cx,
+  double cy,
+  double s, {
+  double rot = 0,
+  double opacity = 1,
+}) {
   if (s <= .01 || opacity <= 0) return;
   c.save();
   _rotateAbout(c, rot, cx, cy);
   c.drawPath(
     Path()
       ..moveTo(cx - 14 * s, cy - 14 * s)
-      ..cubicTo(cx - 14 * s, cy - 34 * s, cx + 16 * s, cy - 34 * s, cx + 16 * s, cy - 14 * s)
+      ..cubicTo(
+        cx - 14 * s,
+        cy - 34 * s,
+        cx + 16 * s,
+        cy - 34 * s,
+        cx + 16 * s,
+        cy - 14 * s,
+      )
       ..cubicTo(cx + 16 * s, cy - 2 * s, cx, cy - 2 * s, cx, cy + 10 * s),
     _stroke(NibColors.olive, 9 * s, opacity),
   );
@@ -835,7 +1041,11 @@ void _bang(Canvas c, double cx, double cy, double s, {double rot = 0}) {
   if (s <= .01) return;
   c.save();
   _rotateAbout(c, rot, cx, cy);
-  c.drawLine(Offset(cx, cy - 22 * s), Offset(cx, cy + 6 * s), _stroke(NibColors.rose, 10 * s));
+  c.drawLine(
+    Offset(cx, cy - 22 * s),
+    Offset(cx, cy + 6 * s),
+    _stroke(NibColors.rose, 10 * s),
+  );
   c.drawCircle(Offset(cx, cy + 22 * s), 6 * s, _fill(NibColors.rose));
   c.restore();
 }
