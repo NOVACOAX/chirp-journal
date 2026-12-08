@@ -349,7 +349,7 @@ class _ErrorLine extends StatelessWidget {
               ),
             ),
           ),
-          ?action,
+          if (action != null) action!,
         ],
       ),
     );
@@ -532,11 +532,7 @@ class _ServerConnectScreenState extends State<ServerConnectScreen> {
               deviceName: sync.deviceName,
               signupCode: _code.text.trim(),
             )
-          : await client.login(
-              username: _username.text.trim(),
-              password: _password.text,
-              deviceName: sync.deviceName,
-            );
+          : await _signInAgainOrLogin(client, sync.deviceName);
       await sync.connectServer(session);
       Get.back();
       DialogHelper.successSnackBar(
@@ -551,6 +547,31 @@ class _ServerConnectScreenState extends State<ServerConnectScreen> {
     } finally {
       client.close();
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Signs in. When signing in again to a server linked to the Chirp
+  /// account fails because the Chirp password changed meanwhile, moves the
+  /// server to the Chirp password instead.
+  Future<ServerSession> _signInAgainOrLogin(
+    ServerClient client,
+    String deviceName,
+  ) async {
+    try {
+      return await client.login(
+        username: _username.text.trim(),
+        password: _password.text,
+        deviceName: deviceName,
+      );
+    } on ServerException catch (e) {
+      final old = widget.reconnect;
+      if (e.code != 'bad_credentials' ||
+          old == null ||
+          old.authKey == null ||
+          !AccountService.instance.isFirebase) {
+        rethrow;
+      }
+      return AccountService.instance.reconnectLinkedServer(old, _password.text);
     }
   }
 
