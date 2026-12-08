@@ -159,8 +159,10 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                                           // * mood card is per entry.
                                           key: ValueKey(selectedEntryId.value),
                                           entryId: selectedEntryId.value,
+                                          // * Matches TwoPaneScaffold, which
+                                          // * is single-pane up to minWidth.
                                           isTwoPane:
-                                              twoPaneConstraints.maxWidth >=
+                                              twoPaneConstraints.maxWidth >
                                               minWidth,
                                           searchController: _searchController,
                                         );

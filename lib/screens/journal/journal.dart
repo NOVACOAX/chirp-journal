@@ -135,6 +135,11 @@ class _JournalState extends State<Journal> {
   void dispose() {
     _entriesWorker?.dispose();
     saveJournal();
+    // * Leaving an entry spends its new-entry prompt, as the phone's back
+    // * does: otherwise the two-pane card would come back on re-opening.
+    // * The phone and JournalPage ask before this runs.
+    final id = entry.value?.id;
+    if (id != null) NewEntries.clear(id);
     _controller.dispose();
     labelController.dispose();
     _quillFocusNode.dispose();
@@ -222,6 +227,10 @@ class _JournalState extends State<Journal> {
     // * back into it would keep deleted content on disk and in backups.
     if (entry.value == null || entry.value!.isDeleted) return;
     final jsonString = jsonEncode(_controller.document.toDelta().toJson());
+    // * Unchanged: saving would only bump updatedAt, and sync would then send
+    // * an entry nobody edited (and older app versions drop fields they
+    // * don't know, such as feelings, when they write it back).
+    if (jsonString == entry.value!.json) return;
     entry.value!.json = jsonString;
     JournalEntriesController.instance.saveEntriesToLocalStorage(entry.value);
   }

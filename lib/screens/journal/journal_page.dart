@@ -1,5 +1,6 @@
 import 'package:chirp_journal/screens/journal/journal.dart';
 import 'package:chirp_journal/services/routes.dart';
+import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/mood/mood_prompt.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -7,6 +8,15 @@ import 'package:get/get.dart';
 /// Opens entry [id] in the editor on top of the current screen; back returns
 /// to it. Use from screens outside the wrapper's detail pane (e.g. analytics).
 Future<void> openEntry(String id) async {
+  if (selectedEntryId.value == id) {
+    // * Two-pane: the wrapper's pane would stay mounted under the route with
+    // * this entry's text loaded once, and on closing later save that stale
+    // * text over the route's edits. Closing it first makes it save now;
+    // * waiting a frame lets it dispose before the route's editor reads
+    // * the entry.
+    selectedEntryId.value = '';
+    await WidgetsBinding.instance.endOfFrame;
+  }
   await Get.toNamed(RouteClass.journal, arguments: {'entryId': id});
 }
 
