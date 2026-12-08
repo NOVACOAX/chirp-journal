@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
+import 'package:chirp_journal/services/prompt_library.dart';
 
 /// Actions started from outside the app's own screens: notification taps
 /// and home-screen quick actions.
@@ -57,6 +58,18 @@ class AppActions {
   }
 
   static Future<void> _run(String action) async {
+    final promptId = promptIdFromPayload(action);
+    if (promptId != null) {
+      if (promptById(promptId) != null) {
+        await startEntryFromPrompt(
+          promptId,
+          button: NewEntryButtonType.notification,
+        );
+      } else {
+        await newEntry(button: NewEntryButtonType.notification);
+      }
+      return;
+    }
     switch (action) {
       case newEntryPayload:
         await newEntry(button: NewEntryButtonType.notification);

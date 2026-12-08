@@ -42,6 +42,14 @@ class AppDrawers {
               Get.toNamed(RouteClass.moods);
             },
           ),
+          ListTile(
+            leading: const Icon(Icons.lightbulb_outline),
+            title: Text('Prompts', style: Get.theme.textTheme.titleMedium),
+            onTap: () {
+              Navigator.of(Get.overlayContext!).pop();
+              Get.toNamed(RouteClass.prompts);
+            },
+          ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.favorite_outline),

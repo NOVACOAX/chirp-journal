@@ -1,4 +1,5 @@
 import 'package:chirp_journal/services/notification_planner.dart';
+import 'package:chirp_journal/services/prompt_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -38,6 +39,56 @@ void main() {
     test('skips today when the time has passed', () {
       final daily = plan(prefs, [], at: DateTime(2026, 12, 7, 22));
       expect(daily.first.at, DateTime(2026, 12, 8, 21, 30));
+    });
+  });
+
+  group('daily reminder with prompts', () {
+    const prefs = NotificationPrefs(
+      dailyEnabled: true,
+      dailyHour: 21,
+      dailyMinute: 30,
+    );
+
+    test('carries each day\'s prompt', () {
+      final byDay = <DateTime, Prompt>{};
+      Prompt pick(DateTime day) =>
+          byDay[day] = prompts[day.day % prompts.length];
+      final daily = planNotifications(
+        prefs: prefs,
+        entryTimes: const [],
+        now: now,
+        dailyPrompt: pick,
+      );
+      expect(daily, hasLength(notificationWindowDays));
+      for (final n in daily) {
+        final day = DateTime(n.at.year, n.at.month, n.at.day);
+        final p = byDay[day]!;
+        expect(n.title, "Today's prompt");
+        expect(n.body, p.text);
+        expect(n.payload, 'reminder_new_entry:${p.id}');
+      }
+    });
+
+    test('without prompts the reminder is unchanged', () {
+      final daily = plan(prefs, []);
+      expect(daily.first.title, 'Time to write');
+      expect(daily.first.payload, newEntryPayload);
+    });
+  });
+
+  group('prompt payloads', () {
+    test('round trip', () {
+      expect(promptPayload('gratitude-01'), 'reminder_new_entry:gratitude-01');
+      expect(
+        promptIdFromPayload('reminder_new_entry:gratitude-01'),
+        'gratitude-01',
+      );
+    });
+
+    test('other payloads carry no prompt', () {
+      expect(promptIdFromPayload(newEntryPayload), isNull);
+      expect(promptIdFromPayload(onThisDayPayload), isNull);
+      expect(promptIdFromPayload('reminder_new_entry:'), isNull);
     });
   });
 
