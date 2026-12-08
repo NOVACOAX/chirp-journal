@@ -24,7 +24,7 @@ Play), as long as you make the Corresponding Source available under the GNU
 General Public License, as the License requires. You may remove this
 permission from your copies or modified versions.
 
-## Nib the magpie, the mood backgrounds and the welcome-screen images
+## Nib the magpie, the mood backgrounds, the writing prompts and the welcome-screen images
 
 These are licensed under
 [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
@@ -35,6 +35,7 @@ These are licensed under
 - The code that draws Nib: `lib/widgets/nib/`.
 - The mood background doodles and the code that draws and lays them out:
   `lib/widgets/backgrounds/`.
+- The writing prompts, written in Nib's voice: `lib/services/prompt_library.dart`.
 - The welcome-screen images `.assets/images/BG1.webp` to `BG4.webp`, made
   by the Chirp Journal authors with an AI image generator. (Some countries
   don't give AI-generated images copyright; where they have it, this
