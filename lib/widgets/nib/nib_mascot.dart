@@ -467,8 +467,9 @@ class _NibMascotState extends State<NibMascot> with TickerProviderStateMixin {
     var f = _inIntro ? c.introFrame!(_clip.value) : c.frame(_clip.value);
     if (c.ambient) f = _withAmbient(f, _ambient.value);
     final from = _blendFrom;
-    if (from != null && _blend.value < 1)
+    if (from != null && _blend.value < 1) {
       f = _lerpFrame(from, f, Curves.easeInOut.transform(_blend.value));
+    }
     return _last = f;
   }
 

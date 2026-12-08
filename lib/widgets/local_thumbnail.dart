@@ -54,8 +54,9 @@ class _LocalThumbnailState extends State<LocalThumbnail> {
         .thumbnail(path)
         .then(
           (file) {
-            if (mounted && widget.imagePath == path)
+            if (mounted && widget.imagePath == path) {
               setState(() => _file = file);
+            }
           },
           onError: (Object _) {
             if (mounted && widget.imagePath == path) {
