@@ -1362,6 +1362,10 @@ class AppFunctions {
         return thumbnailFile;
       }
 
+      // * The video may not be here yet (sync still downloading it). The
+      // * plugin reports that as a MissingPluginException, so check first.
+      if (!await File(videoPath).exists()) return null;
+
       // * Generate the thumbnail
       final thumbnail = await VideoThumbnail.thumbnailFile(
         video: videoPath,

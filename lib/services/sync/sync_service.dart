@@ -69,6 +69,10 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   final serverSession = Rxn<ServerSession>();
   final status = <SyncTarget, SyncTargetStatus>{}.obs;
 
+  /// Goes up each time sync downloads media files, so widgets that found a
+  /// file missing (it was still downloading) can try again.
+  final mediaVersion = 0.obs;
+
   Timer? _debounceTimer;
   Timer? _periodic;
   bool _running = false;
@@ -431,7 +435,12 @@ class _HiveEntryStore implements SyncEntryStore {
   Future<void> deleteAll(List<String> ids) => journalBox.deleteAll(ids);
 
   @override
-  void mediaChanged() => _refresh();
+  void mediaChanged() {
+    if (Get.isRegistered<SyncService>()) {
+      SyncService.instance.mediaVersion.value++;
+    }
+    _refresh();
+  }
 
   void _refresh() {
     if (!Get.isRegistered<JournalEntriesController>()) return;
