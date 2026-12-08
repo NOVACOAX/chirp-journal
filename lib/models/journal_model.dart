@@ -65,6 +65,12 @@ class JournalModel extends HiveObject {
   @HiveField(19, defaultValue: 0)
   int privacyLevel = 0;
 
+  /// Ids of the feelings picked for this entry, such as `calm`. Ids this
+  /// build doesn't know are kept, so a newer version's feelings survive a
+  /// round trip. Never null.
+  @HiveField(20, defaultValue: <String>[])
+  List<String> feelings = [];
+
   static final DateTime _epoch = DateTime.fromMillisecondsSinceEpoch(
     0,
     isUtc: true,
@@ -96,8 +102,10 @@ class JournalModel extends HiveObject {
     this.backgroundId,
     this.promptId,
     this.privacyLevel = 0,
+    List<String> feelings = const [],
   }) {
     this.updatedAt = updatedAt ?? timestamp ?? _epoch;
+    this.feelings = List<String>.of(feelings);
   }
 
   /// Turns this entry into a tombstone: keeps the id and dates, drops the
@@ -117,6 +125,7 @@ class JournalModel extends HiveObject {
     favorite = false;
     pinned = false;
     mood = null;
+    feelings = [];
     backgroundId = null;
     promptId = null;
   }
@@ -149,6 +158,7 @@ class JournalModel extends HiveObject {
       'backgroundId': backgroundId,
       'promptId': promptId,
       'privacyLevel': privacyLevel,
+      'feelings': feelings,
     };
   }
 
@@ -182,6 +192,7 @@ class JournalModel extends HiveObject {
       'backgroundId': backgroundId,
       'promptId': promptId,
       'privacyLevel': privacyLevel,
+      'feelings': feelings,
     };
   }
 
@@ -227,6 +238,7 @@ class JournalModel extends HiveObject {
       backgroundId: json['backgroundId'],
       promptId: json['promptId'],
       privacyLevel: json['privacyLevel'] ?? 0,
+      feelings: List<String>.from(json['feelings'] ?? []),
     );
   }
 
@@ -253,6 +265,7 @@ class JournalModel extends HiveObject {
     backgroundId = map['backgroundId'];
     promptId = map['promptId'];
     privacyLevel = map['privacyLevel'] ?? 0;
+    feelings = List<String>.from(map['feelings'] ?? []);
   }
 
   /// The `JournalModel.fromDocumentSnapshot` method is a constructor in Dart that takes a Firestore
@@ -272,6 +285,9 @@ class JournalModel extends HiveObject {
     );
     labels = List<String>.from(
       doc.data().toString().contains('labels') ? doc.get('labels') : [],
+    );
+    feelings = List<String>.from(
+      doc.data().toString().contains('feelings') ? doc.get('feelings') : [],
     );
     latitude = doc.data().toString().contains('latitude')
         ? doc.get('latitude')

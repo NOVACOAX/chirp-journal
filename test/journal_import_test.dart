@@ -55,6 +55,32 @@ void main() {
       expect(chirpEntryFromJson('not a map'), isNull);
     });
 
+    test('keeps feelings, including unknown ids', () {
+      final entry = chirpEntryFromJson({
+        'id': 'a',
+        'feelings': ['calm', 'future-feeling'],
+      })!;
+      expect(entry.feelings, ['calm', 'future-feeling']);
+    });
+
+    test('reads a missing feelings key as empty', () {
+      expect(chirpEntryFromJson({'id': 'a'})!.feelings, isEmpty);
+    });
+
+    test('toJson round trip keeps mood and feelings', () {
+      final original = JournalModel(
+        id: 'e1',
+        timestamp: DateTime(2024, 5, 6),
+        mood: 4,
+        feelings: ['calm', 'tired'],
+      );
+      final parsed = chirpEntryFromJson(
+        jsonDecode(jsonEncode(original.toJson())),
+      )!;
+      expect(parsed.mood, 4);
+      expect(parsed.feelings, ['calm', 'tired']);
+    });
+
     test('round-trips JournalModel.toJson', () {
       final original = JournalModel(
         id: 'e1',

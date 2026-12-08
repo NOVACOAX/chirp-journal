@@ -39,13 +39,14 @@ class AppDataAdapter extends TypeAdapter<AppData> {
       ..performingRestore = fields[17] == null ? false : fields[17] as bool
       ..themeMode = fields[18] == null ? 'system' : fields[18] as String
       ..followSystemColors = fields[19] == null ? true : fields[19] as bool
-      ..customSeedColor = fields[20] as int?;
+      ..customSeedColor = fields[20] as int?
+      ..askMoodOnNewEntry = fields[21] == null ? true : fields[21] as bool;
   }
 
   @override
   void write(BinaryWriter writer, AppData obj) {
     writer
-      ..writeByte(20)
+      ..writeByte(21)
       ..writeByte(0)
       ..write(obj.directory)
       ..writeByte(1)
@@ -85,7 +86,9 @@ class AppDataAdapter extends TypeAdapter<AppData> {
       ..writeByte(19)
       ..write(obj.followSystemColors)
       ..writeByte(20)
-      ..write(obj.customSeedColor);
+      ..write(obj.customSeedColor)
+      ..writeByte(21)
+      ..write(obj.askMoodOnNewEntry);
   }
 
   @override

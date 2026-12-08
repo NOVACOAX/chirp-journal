@@ -37,13 +37,14 @@ class JournalModelAdapter extends TypeAdapter<JournalModel> {
       backgroundId: fields[17] as String?,
       promptId: fields[18] as String?,
       privacyLevel: fields[19] == null ? 0 : fields[19] as int,
+      feelings: fields[20] == null ? [] : (fields[20] as List).cast<String>(),
     );
   }
 
   @override
   void write(BinaryWriter writer, JournalModel obj) {
     writer
-      ..writeByte(20)
+      ..writeByte(21)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -83,7 +84,9 @@ class JournalModelAdapter extends TypeAdapter<JournalModel> {
       ..writeByte(18)
       ..write(obj.promptId)
       ..writeByte(19)
-      ..write(obj.privacyLevel);
+      ..write(obj.privacyLevel)
+      ..writeByte(20)
+      ..write(obj.feelings);
   }
 
   @override

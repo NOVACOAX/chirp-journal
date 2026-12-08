@@ -89,6 +89,28 @@ class _PrePhase1JournalAdapter extends TypeAdapter<JournalModel> {
   }
 }
 
+/// Writes a `JournalModel` record as builds did before field 20 (`feelings`)
+/// existed: it has a mood and a privacy level but no feelings.
+class _Pre20JournalAdapter extends TypeAdapter<JournalModel> {
+  @override
+  final int typeId = 0;
+
+  @override
+  JournalModel read(BinaryReader reader) => throw UnimplementedError();
+
+  @override
+  void write(BinaryWriter writer, JournalModel obj) {
+    writer
+      ..writeByte(3)
+      ..writeByte(0)
+      ..write(obj.id)
+      ..writeByte(15)
+      ..write(obj.mood)
+      ..writeByte(19)
+      ..write(obj.privacyLevel);
+  }
+}
+
 void main() {
   late Directory tempDir;
 
@@ -128,6 +150,7 @@ void main() {
       expect(data.themeMode, 'system');
       expect(data.followSystemColors, isTrue);
       expect(data.customSeedColor, isNull);
+      expect(data.askMoodOnNewEntry, isTrue);
 
       // The defaulted lists must be growable so later code can add to them.
       data.addedMedia.add('a.png');
@@ -194,8 +217,43 @@ void main() {
       expect(entry.backgroundId, isNull);
       expect(entry.promptId, isNull);
       expect(entry.privacyLevel, 0);
+      expect(entry.feelings, isEmpty);
     },
   );
+
+  test(
+    'JournalModel written without field 20 reads back with empty feelings',
+    () async {
+      Hive.init(tempDir.path);
+      Hive.registerAdapter(_Pre20JournalAdapter(), override: true);
+      final legacyBox = await Hive.openBox<JournalModel>('journal');
+      await legacyBox.put('e1', JournalModel(id: 'e1', mood: 4));
+      await legacyBox.close();
+
+      Hive.registerAdapter(JournalModelAdapter(), override: true);
+      final box = await Hive.openBox<JournalModel>('journal');
+      final entry = box.get('e1')!;
+
+      expect(entry.mood, 4);
+      expect(entry.feelings, isEmpty);
+
+      // The defaulted list must be growable so later code can add to it.
+      entry.feelings.add('calm');
+      expect(entry.feelings, ['calm']);
+    },
+  );
+
+  test('AppData without field 21 reads askMoodOnNewEntry as true', () async {
+    Hive.init(tempDir.path);
+    Hive.registerAdapter(_LegacyAppDataAdapter(), override: true);
+    final legacyBox = await Hive.openBox<AppData>('AppData');
+    await legacyBox.put('user_data', AppData());
+    await legacyBox.close();
+
+    Hive.registerAdapter(AppDataAdapter(), override: true);
+    final box = await Hive.openBox<AppData>('AppData');
+    expect(box.get('user_data')!.askMoodOnNewEntry, isTrue);
+  });
 
   test('JournalModel with no timestamp gets an epoch updatedAt', () async {
     Hive.init(tempDir.path);
@@ -212,7 +270,7 @@ void main() {
     );
   });
 
-  test('JournalModel fields 13-19 survive a write and read', () async {
+  test('JournalModel fields 13-20 survive a write and read', () async {
     Hive.init(tempDir.path);
     Hive.registerAdapter(JournalModelAdapter(), override: true);
     final box = await Hive.openBox<JournalModel>('journal');
@@ -228,6 +286,7 @@ void main() {
         backgroundId: 'bg-1',
         promptId: 'prompt-1',
         privacyLevel: 2,
+        feelings: ['calm', 'tired'],
       ),
     );
     await box.close();
@@ -241,5 +300,6 @@ void main() {
     expect(entry.backgroundId, 'bg-1');
     expect(entry.promptId, 'prompt-1');
     expect(entry.privacyLevel, 2);
+    expect(entry.feelings, ['calm', 'tired']);
   });
 }

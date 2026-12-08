@@ -72,4 +72,8 @@ class AppData extends HiveObject {
   /// ARGB seed used when [colorScheme] is 'custom'.
   @HiveField(20)
   int? customSeedColor;
+
+  /// Show the mood sheet when a new entry is started.
+  @HiveField(21, defaultValue: true)
+  bool askMoodOnNewEntry = true;
 }

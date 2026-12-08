@@ -89,6 +89,7 @@ JournalModel? chirpEntryFromJson(Object? raw, {DateTime? fallbackTimestamp}) {
         : null,
     promptId: json['promptId'] is String ? json['promptId'] as String : null,
     privacyLevel: json['privacyLevel'] is int ? json['privacyLevel'] as int : 0,
+    feelings: _toStringList(json['feelings']),
   );
 }
 
