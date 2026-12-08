@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/NOVACOAX/chirp-journal/security/advisories/new
+    about: Privately, so it can be fixed before anyone else hears about it.
+  - name: Problem with the self-hosted server
+    url: https://github.com/NOVACOAX/chirp-journal-server/issues
+    about: Running, installing or updating chirp-journal-server.

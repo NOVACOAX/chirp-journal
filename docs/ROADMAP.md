@@ -308,10 +308,14 @@ Still to do:
 - Try the account flows by hand on a phone. (The sync tests pass on
   Android; not yet run on the iPhone.)
 - PBKDF2 at 310,000 iterations takes about 5 s on a mid-range Android
-  phone (1 s on a Mac): check whether cryptography_flutter's native PBKDF2
-  is being used, and show progress during sign-in.
-- If a linked server's session is revoked after the Chirp password was
-  reset, signing in again needs the old password; offer re-keying there.
+  phone (1 s on a Mac), because it runs in Dart on a background isolate
+  where plugins aren't available. cryptography_flutter's native PBKDF2
+  would be far faster on Android's main isolate: switch once the non-ASCII
+  vector in `test/journal_crypto_test.dart` passes on an Android phone
+  (Java must encode passwords as UTF-8 like Dart).
+- Done: a linked server that signed the phone out after the Chirp password
+  changed is re-keyed with the auth key the phone kept (on Chirp sign-in,
+  and from "Sign in again").
 - Vault entries need their own API-key scope (Phase 5).
 - Optional AI fallback model (Phase 6).
 
@@ -320,7 +324,9 @@ Still to do:
 - Licenses: AGPL-3.0 for the server, so hosted copies must share changes. The app is GPL-3.0-or-later with an app-store permission (decided 2026-12-07, see `LICENSE` and `NOTICE.md`). Nib's art and the illustrations under CC BY-NC-SA 4.0 or kept proprietary.
 - Move Firebase config files out of the repo and supply them through CI secrets. Add example files with placeholders.
 - Scan the whole git history for secrets (`gitleaks`). Rotate anything found before the repo goes public.
-- Add `CONTRIBUTING.md`, a code of conduct, issue templates and a short architecture guide.
+- Done: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue
+  templates and `docs/ARCHITECTURE.md` in both repos (the server's without
+  an architecture guide; its CONTRIBUTING.md covers the layout).
 
 ---
 

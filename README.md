@@ -147,10 +147,11 @@ Planned work and decisions are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/my-feature`)
-3. Commit your changes
-4. Push to your fork and open a pull request with a clear description
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setting
+up your own Firebase project, running the tests and the conventions;
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the app is built.
+Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security
+problems privately as described in [SECURITY.md](SECURITY.md).
 
 ---
 
