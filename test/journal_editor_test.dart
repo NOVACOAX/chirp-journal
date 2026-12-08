@@ -1,3 +1,4 @@
+import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/journal/journal.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
@@ -5,6 +6,7 @@ import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/variables.dart';
+import 'package:chirp_journal/widgets/backgrounds/mood_background.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
 import 'package:flutter_quill/flutter_quill.dart';
@@ -16,6 +18,9 @@ const _text = '[{"insert":"Went for a walk.\\n"}]';
 /// Records saves instead of writing to Hive.
 class _FakeEntries extends JournalEntriesController {
   final saved = <String?>[];
+
+  /// The entries passed to each save, for fields other than the text.
+  final savedEntries = <JournalModel>[];
 
   // Skips the Hive box the real one opens.
   @override
@@ -29,6 +34,7 @@ class _FakeEntries extends JournalEntriesController {
   @override
   Future<void> saveEntriesToLocalStorage(dynamic entries) async {
     saved.add((entries as JournalModel).json);
+    savedEntries.add(entries);
   }
 }
 
@@ -44,6 +50,7 @@ void main() {
       JournalModel(id: 'e1', json: _text, timestamp: DateTime(2026, 12, 8, 9)),
     ];
     selectedEntryId.value = '';
+    appData.value = AppData();
   });
 
   tearDown(() {
@@ -93,6 +100,74 @@ void main() {
       expect(NewEntries.isNew('e1'), isTrue);
       await show(tester, open: false);
       expect(NewEntries.isNew('e1'), isFalse);
+    });
+  });
+
+  group('Mood background', () {
+    Finder painted() => find.byKey(moodBackgroundPaintKey);
+    Finder menu() => find.byWidgetPredicate((w) => w is PopupMenuButton);
+
+    /// Lets a menu or sheet finish animating. Nib loops forever, so
+    /// pumpAndSettle would never return.
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    Future<void> openMenu(WidgetTester tester) async {
+      await tester.tap(menu());
+      await settle(tester);
+    }
+
+    testWidgets('shows behind the editor', (tester) async {
+      journalEntriesList[0].mood = 4;
+      await show(tester, open: true);
+      expect(find.byType(MoodBackground), findsOneWidget);
+      expect(painted(), findsOneWidget);
+    });
+
+    testWidgets('follows a mood picked in the editor', (tester) async {
+      await show(tester, open: true);
+      expect(painted(), findsNothing);
+
+      await tester.tap(find.byTooltip('Add a mood'));
+      await settle(tester);
+      await tester.tap(find.text('Bad'));
+      await tester.pump();
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+
+      expect(painted(), findsOneWidget);
+    });
+
+    testWidgets('can be hidden and shown from the menu', (tester) async {
+      journalEntriesList[0].mood = 4;
+      await show(tester, open: true);
+
+      await openMenu(tester);
+      await tester.tap(find.text('Hide background'));
+      await settle(tester);
+      expect(entries.savedEntries.last.backgroundId, 'none');
+      expect(painted(), findsNothing);
+
+      await openMenu(tester);
+      await tester.tap(find.text('Show background'));
+      await settle(tester);
+      expect(entries.savedEntries.last.backgroundId, isNull);
+      expect(painted(), findsOneWidget);
+    });
+
+    testWidgets('menu item is hidden when the setting is off', (tester) async {
+      appData.value.moodBackgrounds = false;
+      journalEntriesList[0]
+        ..mood = 4
+        ..backgroundId = 'none';
+      await show(tester, open: true);
+
+      await openMenu(tester);
+      expect(find.text('Hide background'), findsNothing);
+      expect(find.text('Show background'), findsNothing);
+      expect(journalEntriesList[0].backgroundId, 'none');
     });
   });
 

@@ -123,6 +123,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               onChanged: (value) =>
                   _save((data) => data.askMoodOnNewEntry = value),
             ),
+            SwitchListTile(
+              secondary: const Icon(Icons.wallpaper_outlined),
+              title: const Text('Mood backgrounds'),
+              subtitle: const Text(
+                'Doodles behind each entry, coloured by its mood',
+              ),
+              value: appData.value.moodBackgrounds,
+              onChanged: (value) =>
+                  _save((data) => data.moodBackgrounds = value),
+            ),
           ],
         );
       }),

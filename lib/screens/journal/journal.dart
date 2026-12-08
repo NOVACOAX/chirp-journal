@@ -28,6 +28,8 @@ import 'package:chirp_journal/widgets/mood/mood_inline_card.dart';
 import 'package:chirp_journal/widgets/mood/mood_prompt.dart';
 import 'package:chirp_journal/widgets/mood/mood_sheet.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:chirp_journal/services/backgrounds.dart';
+import 'package:chirp_journal/widgets/backgrounds/mood_background.dart';
 
 class Journal extends StatefulWidget {
   final String entryId;
@@ -270,19 +272,26 @@ class _JournalState extends State<Journal> {
                 : null,
             floatingActionButtonLocation:
                 FloatingActionButtonLocation.endContained,
-            body: Column(
+            body: Stack(
               children: [
-                Expanded(child: _editorBody(title, isKeyboardVisible)),
-                if (_showMoodCard())
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 360),
-                    child: MoodInlineCard(
-                      key: ValueKey(entry.value!.id),
-                      entry: entry.value!,
-                      onClose: _closeMoodCard,
-                      onChanged: () => setState(() {}),
-                    ),
-                  ),
+                // * Sits outside the scroll view, so scrolling doesn't
+                // * repaint it.
+                Positioned.fill(child: MoodBackground(entry: entry.value!)),
+                Column(
+                  children: [
+                    Expanded(child: _editorBody(title, isKeyboardVisible)),
+                    if (_showMoodCard())
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 360),
+                        child: MoodInlineCard(
+                          key: ValueKey(entry.value!.id),
+                          entry: entry.value!,
+                          onClose: _closeMoodCard,
+                          onChanged: () => setState(() {}),
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
           );
@@ -622,6 +631,15 @@ class _JournalState extends State<Journal> {
                     (entry.value?.pinned ?? false) ? 'Unpin' : 'Pin to top',
                   ),
                 ),
+                if (appData.value.moodBackgrounds)
+                  PopupMenuItem(
+                    value: 'background',
+                    child: Text(
+                      entry.value?.backgroundId == backgroundNone
+                          ? 'Show background'
+                          : 'Hide background',
+                    ),
+                  ),
                 const PopupMenuItem(value: 'share', child: Text('Share')),
                 const PopupMenuItem(value: 'date', child: Text('Change date')),
                 const PopupMenuItem(
@@ -656,6 +674,15 @@ class _JournalState extends State<Journal> {
                 DialogHelper.successSnackBar(
                   body: current.pinned ? 'Pinned to Home' : 'Unpinned',
                 );
+              } else if (value == 'background') {
+                final current = entry.value;
+                if (current == null) return;
+                current.backgroundId = current.backgroundId == backgroundNone
+                    ? null
+                    : backgroundNone;
+                await JournalEntriesController.instance
+                    .saveEntriesToLocalStorage(current);
+                setState(() {});
               } else if (value == 'share') {
                 saveJournal();
                 String text = _controller.document.toPlainText();
