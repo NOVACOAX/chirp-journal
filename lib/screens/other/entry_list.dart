@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/moods.dart';
 import 'package:chirp_journal/services/quill_json.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/audio_duration_widget.dart';
 import 'package:chirp_journal/widgets/local_thumbnail.dart';
+import 'package:chirp_journal/widgets/mood/mood_face.dart';
 import 'package:chirp_journal/widgets/video_thumbnail_widget.dart';
 
 class EntryListWidget extends StatelessWidget {
@@ -107,6 +109,7 @@ class EntryListWidget extends StatelessWidget {
             ),
             // const Spacer(),
             const SizedBox(width: 8.0),
+            _EntryMoodMark(entry: entry),
             Text(
               AppFunctions().formatFirebaseTimestamp(
                 Timestamp.fromDate(entry.timestamp!),
@@ -150,6 +153,37 @@ class EntryListWidget extends StatelessWidget {
               ),
             )
           : null,
+    );
+  }
+}
+
+/// A small mark before the time: Nib's face for a scored entry, or a dot in
+/// the feeling's colour when the entry only has feelings. Nothing otherwise.
+class _EntryMoodMark extends StatelessWidget {
+  const _EntryMoodMark({required this.entry});
+
+  final JournalModel entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final word = moodWord(entry);
+    final color = moodColor(entry, Theme.of(context).brightness);
+    if (word == null || color == null) return const SizedBox.shrink();
+    final scored = moodScore(entry.mood) != null;
+    return Semantics(
+      label: 'Mood: $word',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 6.0),
+        child: scored
+            ? MoodFace(score: entry.mood!, size: 20)
+            : Container(
+                key: const ValueKey('mood-dot'),
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+      ),
     );
   }
 }
