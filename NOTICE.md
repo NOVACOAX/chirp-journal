@@ -24,7 +24,7 @@ Play), as long as you make the Corresponding Source available under the GNU
 General Public License, as the License requires. You may remove this
 permission from your copies or modified versions.
 
-## Nib the magpie and the welcome-screen images
+## Nib the magpie, the mood backgrounds and the welcome-screen images
 
 These are licensed under
 [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
@@ -33,13 +33,15 @@ These are licensed under
 - Nib's artwork: everything in `mascot/` (drawings, SVGs, PNGs, animations
   and the character sheet).
 - The code that draws Nib: `lib/widgets/nib/`.
+- The mood background doodles and the code that draws and lays them out:
+  `lib/widgets/backgrounds/`.
 - The welcome-screen images `.assets/images/BG1.webp` to `BG4.webp`, made
   by the Chirp Journal authors with an AI image generator. (Some countries
   don't give AI-generated images copyright; where they have it, this
   license applies.)
 
 You may share and adapt them if you credit "Nib the magpie by the Chirp
-Journal authors" (or "Chirp Journal" for the images), link the license, say
+Journal authors" (or "Chirp Journal" for the backgrounds and images), link the license, say
 what you changed, share your adaptations under the same license, and don't
 use them for commercial purposes. For commercial use, ask the Chirp Journal
 authors.
