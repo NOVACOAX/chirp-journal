@@ -155,6 +155,9 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                                         twoPaneConstraints,
                                       ) {
                                         return Journal(
+                                          // * Fresh state per entry: the
+                                          // * mood card is per entry.
+                                          key: ValueKey(selectedEntryId.value),
                                           entryId: selectedEntryId.value,
                                           isTwoPane:
                                               twoPaneConstraints.maxWidth >=

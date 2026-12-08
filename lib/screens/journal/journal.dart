@@ -63,15 +63,25 @@ class _JournalState extends State<Journal> {
   /// entries otherwise only save when the editor closes.
   bool _hasText = false;
 
-  /// Entry the two-pane mood card was opened for. It stays up while the
+  /// Document length when [_hasText] was last worked out. Text can only
+  /// appear or vanish when the length changes, so other notifications
+  /// (selection, formatting) skip the plain-text pass.
+  int _lastLength = 0;
+
+  /// Two-pane only: the new-entry mood card is up. It stays up while the
   /// user picks, until closed, rather than vanishing at the first tap.
-  String? _moodCardFor;
+  /// The state is per entry: the wrapper keys [Journal] by entry id.
+  bool _moodCardOpen = false;
 
   void _onTextChanged() {
+    final length = _controller.document.length;
+    if (length == _lastLength) return;
+    _lastLength = length;
     final has = _controller.document.toPlainText().trim().isNotEmpty;
     if (has == _hasText) return;
     _hasText = has;
     saveJournal();
+    _maybeOpenMoodCard();
     if (mounted) setState(() {});
   }
 
@@ -85,26 +95,25 @@ class _JournalState extends State<Journal> {
   }
 
   /// Two-pane only: leaving an entry doesn't pop there, so the new-entry
-  /// prompt is a card at the bottom of the editor instead.
-  bool _showMoodCard() {
+  /// prompt is a card at the bottom of the editor instead. Opened once the
+  /// entry has something in it; called on load and when text appears.
+  void _maybeOpenMoodCard() {
     final current = entry.value;
-    if (!widget.isTwoPane || current?.id == null) return false;
-    final id = current!.id!;
-    if (!NewEntries.isNew(id)) return false;
-    if (_moodCardFor == id) return true;
-    final ask = shouldAskForMood(
-      current,
+    if (_moodCardOpen || !widget.isTwoPane || current?.id == null) return;
+    _moodCardOpen = shouldAskForMood(
+      current!,
       settingOn: appData.value.askMoodOnNewEntry,
-      isNew: true,
+      isNew: NewEntries.isNew(current.id!),
     );
-    if (ask) _moodCardFor = id;
-    return ask;
   }
+
+  bool _showMoodCard() =>
+      _moodCardOpen && NewEntries.isNew(entry.value?.id ?? '');
 
   void _closeMoodCard() {
     final id = entry.value?.id;
     if (id != null) NewEntries.clear(id);
-    setState(() => _moodCardFor = null);
+    setState(() => _moodCardOpen = false);
   }
 
   @override
@@ -169,7 +178,9 @@ class _JournalState extends State<Journal> {
         addListenerToController(_controller);
       }
     }
+    _lastLength = _controller.document.length;
     _hasText = _controller.document.toPlainText().trim().isNotEmpty;
+    _maybeOpenMoodCard();
     _controller.addListener(_onTextChanged);
   }
 
@@ -467,6 +478,15 @@ class _JournalState extends State<Journal> {
     );
   }
 
+  /// "Mood: Good. Calm, Tired", or "Mood: Calm" with only feelings.
+  static String _moodRowLabel(MoodScore? score, List<Feeling> picked) {
+    final names = picked.map((f) => f.label).join(', ');
+    if (score == null) return 'Mood: $names';
+    return picked.isEmpty
+        ? 'Mood: ${score.word}'
+        : 'Mood: ${score.word}. $names';
+  }
+
   /// Under the labels: the score's face and word and the picked feelings.
   /// Tapping it opens the mood sheet.
   Widget _moodRow() {
@@ -484,7 +504,9 @@ class _JournalState extends State<Journal> {
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       child: Semantics(
         button: true,
-        label: _moodLabel(),
+        excludeSemantics: true,
+        label: _moodRowLabel(score, picked),
+        onTap: _openMoodSheet,
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: _openMoodSheet,
