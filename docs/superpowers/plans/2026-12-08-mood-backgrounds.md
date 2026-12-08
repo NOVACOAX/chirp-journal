@@ -15,7 +15,7 @@
 - `backgroundId`: `null` = automatic, `'none'` = off for this entry, any other value = automatic and left untouched.
 - `AppData.moodBackgrounds`: HiveField **22**, `bool`, `defaultValue: true`. Never edit `.g.dart` by hand; run `dart run build_runner build --delete-conflicting-outputs`.
 - Body text keeps ≥ 7:1 contrast over the strongest doodle pixel, every score, light and dark.
-- Stroke alpha 0.22 for scores 1, 2, 4, 5; score 3 uses `colorScheme.onSurface` at 0.10. Line width 1.6. Cells ~76 px, doodles 26–36 px, rotation ±20°, ~1 in 6 cells empty, 1 in 3 doodles from feelings when there are feelings, at most 3 feelings.
+- Doodles and layout were redesigned with the user (spec "Doodle sets" and "Layout"): one 360 px tile, repeated; `layoutDoodles(MoodScene scene)` takes no size; `PlacedDoodle.kind` (`DoodleKind.mood|feeling|collection|filler`) replaces `fromFeeling`. Stroke width 1.2. Alpha 0.34 light / 0.26 dark, score 3 uses `onSurface` at 0.14.
 - Seed: FNV-1a (32-bit) over the entry id's code units, not `String.hashCode`.
 - Draw nothing when `MediaQuery.highContrastOf(context)` is true.
 - `lib/widgets/backgrounds/` is CC BY-NC-SA 4.0 like Nib (same header comment as `lib/widgets/nib/nib_mascot.dart`), listed in `NOTICE.md`.

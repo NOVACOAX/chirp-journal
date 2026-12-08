@@ -11,8 +11,8 @@ doesn't choose artwork.
 
 ## Goals
 
-- Behind the editor, a faint wallpaper of small line doodles, chosen and
-  coloured by the entry's mood.
+- Behind the editor, a faint, dense wallpaper of small line doodles, chosen
+  and coloured by the entry's mood, in the style of a chat wallpaper.
 - The **score sets the scene**: each score has its own doodle set and uses its
   3.1 colour.
 - **Feelings add detail**: each feeling has its own doodle, and an entry's
@@ -38,7 +38,7 @@ doesn't choose artwork.
 
 - Hurting legibility. Body text must keep at least 7:1 contrast over the
   strongest doodle pixel, in light and dark themes, for every mood.
-- Noise. The doodles stay faint, with gaps between them, and are static.
+- Noise. The doodles are dense but faint, and static.
 - A pattern that changes every time the entry is opened. Layout is fixed per
   entry.
 
@@ -94,56 +94,71 @@ known feeling. Otherwise it returns:
 
 ### Doodle sets
 
-Each doodle is a stroked `Path` in a 1×1 box (scaled on paint), with round caps
-and joins and no fills, apart from tiny dots. Claude's proposal; the builder
-may refine shapes but keeps one set per score and one doodle per feeling.
+Designed with the user on 2026-12-08 from a WhatsApp chat wallpaper they
+shared as the reference. Smooth (not wobbly), thin round-ended outlines with
+inner detail, packed densely. Shapes live in
+`lib/widgets/backgrounds/doodles.dart`, each a stroked `Path` in a unit box.
+
+- **Nib's collection** (on every mood): gem, key, button, feather, letter,
+  pencil, journal.
+- **What each mood brings** (the biggest pieces, so the mood reads first):
 
 | Score | Doodles |
 |---|---|
-| 5 great | sun, four-point sparkle, confetti squiggle, balloon |
-| 4 good | flower, music note, swirl, small heart |
-| 3 okay | leaf, cloud, circle-dot, wavy line |
-| 2 bad | raindrop, cloud with rain, drooping stem, ripple |
-| 1 awful | storm cloud, lightning bolt, rain streaks, tangled scribble |
+| 5 great | balloon, sun, party hat, curly streamer |
+| 4 good | flower, music notes, butterfly, kite |
+| 3 okay | cloud, paper plane, potted plant, pebbles |
+| 2 bad | rain cloud, umbrella, puddle, wilted flower |
+| 1 awful | storm cloud with lightning, inside-out umbrella, crumpled page, snapped pencil |
+
+- **Feelings**, one doodle each:
 
 | Feeling | Doodle | Feeling | Doodle |
 |---|---|---|---|
-| happy | smiley | tired | crescent moon with "z" |
-| excited | starburst | bored | clock |
+| happy | smiley | tired | moon with "z" |
+| excited | firework | bored | hourglass |
 | proud | crown | sad | teardrop |
-| loved | heart | lonely | single bird (a "v") |
-| grateful | gift box | anxious | spiral |
-| calm | teacup | stressed | coil spring |
-| hopeful | sprout | frustrated | knot scribble |
-| nostalgic | instant photo | angry | flame |
+| loved | heart | lonely | one small bird on a wire |
+| grateful | gift | anxious | tangled ball of yarn |
+| calm | teacup | stressed | ringing alarm clock |
+| hopeful | sprout | frustrated | knotted string with "#!" |
+| nostalgic | instant photo | angry | steaming kettle |
 |  |  | overwhelmed | big wave |
 
-Nib isn't in the background (Claude's call): Nib is a full-colour, animated
-figure and already appears in the mood chip. A line-art Nib would compete
-with the text.
+- **Fillers** in the gaps, like the confetti around Nib: dot, dash, ring,
+  sparkle, plus, tiny heart.
+
+Nib isn't in the background: Nib is already in the mood chip.
 
 ### Layout
 
-- A jittered grid fills the area: cells about 76 logical px square, one doodle
-  per cell. Each doodle is offset randomly inside its cell, sized 26–36 px,
-  and rotated ±20°. About one cell in six is left empty so it breathes.
-- The doodle in each cell comes from the seeded random generator: with
-  feelings, 1 in 3 doodles is a feeling doodle (rotating through the entry's
-  feelings), the rest come from the score set. Without feelings, all come from
-  the score set.
-- The random generator is `math.Random(seed)`, so the same entry draws the same layout
-  every time on the same screen size.
+The background is one **360 px square tile, repeated**, as in the reference.
+It doesn't move when the keyboard opens or the screen rotates, and it is
+cheap to draw. `layoutDoodles(scene)` packs it largest first, from
+`math.Random(scene.seed)`, rejecting any spot that would touch a doodle
+already placed. Distances wrap around the tile's edges, so tiles join
+without seams.
+
+| Band | Size (px) | Gap (px) | Mood / feeling / collection |
+|---|---|---|---|
+| large | 36–44 | 4 | 70 / 30 / 0 |
+| medium | 26–32 | 3 | 40 / 25 / 35 |
+| small | 16–20 | 3 | 25 / 15 / 60 |
+| fillers | 4–7 | 2.5 | fillers only |
+
+Without feelings, the feeling share goes to the mood. Rotation is ±25°.
+Feelings take turns in stored order.
 
 ### Colour and strength
 
-- Stroke colour: the score's 3.1 colour for the current brightness, at a fixed
-  alpha, over the surface. Line width 1.6 logical px.
-- Alpha: 0.22 for scores 1, 2, 4 and 5. Score 3 ("okay") is near-grey and
-  too pale (light `#e6e6e6`), so it draws in `colorScheme.onSurface` at 0.10
-  instead.
-- These numbers are starting points; the contrast test below decides. If a
-  score fails 7:1 body-text contrast against `surface` blended with its stroke,
-  lower its alpha.
+- Stroke colour: the score's 3.1 colour for the current brightness, at a
+  fixed alpha over the surface. Line width 1.2 logical px.
+- Alpha: 0.34 in light theme, 0.26 in dark theme for scores 1, 2, 4 and 5.
+  Score 3 ("okay") is near-grey and too pale in light theme (`#e6e6e6`), so
+  it draws in `colorScheme.onSurface` at 0.14 instead, in both themes.
+- These were tuned on review renders. The contrast test below has the final
+  say: if a score fails 7:1 body-text contrast against `surface` blended with
+  its stroke, lower its alpha.
 - With **high contrast** on (`MediaQuery.highContrastOf`), draw nothing.
 
 ### Where it shows
@@ -186,8 +201,10 @@ logic) stays GPL.
   `backgroundId` → automatic; score wins over feelings; feelings-only uses the
   first known feeling's score; unknown feelings ignored; at most 3 feelings.
 - Seed: same id → same seed across calls; different ids differ.
-- Layout: the same scene and size give the same list of placed doodles. With
-  feelings, some placed doodles are feeling doodles; without, none are.
+- Layout: the same scene gives the same tile; doodles never overlap, even
+  across tile edges; the tile is dense; mood doodles come from the score's
+  set; Nib's collection appears on every mood; feeling doodles appear only
+  with feelings, and only the entry's own.
 - Contrast: for every score in both brightnesses, `onSurface` text over the
   surface blended with the stroke colour at its alpha is ≥ 7:1. Use the
   default light and dark `ColorScheme.fromSeed` surfaces.
