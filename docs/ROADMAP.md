@@ -77,6 +77,7 @@ Add one batch of Hive fields to `JournalModel`, starting at field 13. Never reus
 | `backgroundId` | `String?` | per-entry background |
 | `promptId` | `String?` | prompted journals |
 | `privacyLevel` | `int` (default `0`) | the vault |
+| `feelings` | `List<String>` (default `[]`), HiveField 20 | moods (added in 3.1) |
 
 - Give every new field a `defaultValue` and extend `test/hive_migration_test.dart` with a record written by the current version.
 - Set `updatedAt` on every save. Deleting an entry sets `deletedAt` instead of removing it; lists, calendar, media and export ignore tombstoned entries. Purge tombstones older than 60 days once every device has synced.
@@ -97,13 +98,13 @@ queued for upload again.
 ### 1.3 Search (done, tested on Android)
 
 Index and matching live in `lib/services/search_index.dart`. Results and
-filter chips are in `lib/widgets/search_results.dart`. The mood filter will be
-added in Phase 3.
+filter chips are in `lib/widgets/search_results.dart`. The mood filter (score
+and feelings) came with Phase 3.1.
 
 The current search only filters by favorite, label and place.
 
 - Full-text search over entry text (Quill delta flattened to plain text), labels and address.
-- Filters: date range, has photo/video/audio, favorite, pinned, mood (after Phase 3).
+- Filters: date range, has photo/video/audio, favorite, pinned, mood (added in 3.1).
 - Keep a small in-memory index rebuilt in an isolate when the journal changes, so typing stays smooth on large journals.
 - Highlight the match in the results.
 - AI search ("day at the beach") is in [Phase 6](#64-smart-search).
@@ -132,6 +133,8 @@ Settings → Appearance (it wasn't linked from anywhere before) offers System,
 Light or Dark, "Use your phone's colors", the three presets, and a custom
 color picker (swatches plus a hue slider). `AppData` fields 18–20 store the
 choices. The old `isDarkMode` field was never applied and is now unused.
+The next `AppData` field, 21 (`askMoodOnNewEntry`, default on), came with
+moods (3.1).
 
 - Follow the phone's colors (Material You `dynamic_color` on Android 12+), with the existing presets as fallback.
 - A custom seed color picker. Light, dark or follow system.
@@ -209,7 +212,7 @@ entry that is both shows once, in its On This Day spot. The header is the On
 This Day header, or "Pinned" when there's nothing on this date. Today the pinned section in
 `lib/screens/home/home.dart` is a vertical list.
 
-- **Card**: tall with rounded corners. If the entry has a photo, the first photo fills the card under a dark scrim. If not, the card uses a solid color from the theme (the mood color after Phase 3). The first few lines of text sit at the top in white, cut off with an ellipsis. A label at the bottom left shows when it was written ("1 year ago"). Tapping the card opens the entry.
+- **Card**: tall with rounded corners. If the entry has a photo, the first photo fills the card under a dark scrim. If not, the card uses a solid color from the theme, or a soft tint of the entry's mood color when it has one (3.1). The first few lines of text sit at the top in white, cut off with an ellipsis. A label at the bottom left shows when it was written ("1 year ago"). Tapping the card opens the entry.
 - **Row**: scrolls sideways. The next card peeks in from the right edge so it's clear there is more.
 - **On This Day**: a header with the title, a chip with today's date ("Jun 11") and a "See more" link. Cards show entries written on this date in past years, newest first. "See more" opens a list of every entry on this date. Leave these cards out when there are none. Uses the same query as the On This Day notification (1.4).
 - **Pinned**: at most 5 pinned entries. Pinning a sixth shows a message asking the user to unpin one first. A journal that already has more than 5 keeps them, but can't pin more until it's under 5. Leave these cards out when nothing is pinned; the row hides when both are empty. Pinned entries also stay in their month (1.6).
@@ -343,7 +346,7 @@ Spec: `docs/superpowers/specs/2026-12-08-moods-design.md`. The score and feeling
 - **Picker**: a mood button in the editor's top bar opens a sheet with five Nib faces and the feeling chips. Changes save as they are made. The chosen mood also shows in a small row under the labels.
 - **New-entry prompt**: when the user leaves a new entry that has text or media and no mood, the sheet opens with Skip and Done. It never shows on an entry that is re-opened. The off switch is in Settings, Appearance.
 - **Search**: a Mood filter chip for score and feelings. An entry matches a feeling filter if it has at least one of the chosen feelings.
-- **Home and lists**: Home cards with no photo and list rows use the mood colour. Colour fills are a soft 30% tint, not the full colour (decided 2026-12-08: "it shouldn't be shouting"). Full colour stays on small marks: the list dot, the trend line, the feeling bars.
+- **Home and lists**: Home cards with no photo are filled with the mood colour. List rows show a mark before the time: Nib's face on a tinted chip for a scored entry, or a small dot in the feeling's colour when the entry only has feelings. Colour fills are a soft 30% tint, not the full colour (decided 2026-12-08: "it shouldn't be shouting"). Full colour stays on small marks: the feelings-only dot, the trend line, the feeling bars.
 - **Analytics** (`/moods`, drawer item "Moods", `lib/screens/moods/`): Month or Year range with back and forward arrows, a mood calendar, a trend line chart, feeling bars, and "Brighter days" and "Harder days" lists for labels and places. In the Year view, tapping a month switches to that month. Uses `fl_chart` (new dependency).
 - **Standalone editor route**: `/journal`, opened with `openEntry(id)` in `lib/screens/journal/journal_page.dart`. It shows an entry on top of any screen, so back returns to the same place. Analytics uses it. The map (3.6) and the PDF preview can reuse it.
 - Only entries with `privacyLevel == 0` are counted until the vault (Phase 5) exists.

@@ -49,7 +49,7 @@ notifications) reads them too.
 | Field | HiveField | Type | Meaning |
 |---|---|---|---|
 | `mood` | 15 (exists) | `int?` | 1 awful, 2 bad, 3 okay, 4 good, 5 great. `null` = none. |
-| `feelings` | **20 (new)** | `List<String>` (default `[]`) | Feeling ids from the list below, in the order picked. |
+| `feelings` | **20 (new)** | `List<String>` (default `[]`) | Feeling ids from the list below, kept in the list's order (highest score first), not the order tapped; ids this build doesn't know stay at the end. So "the first feeling" is the highest-scored one picked. |
 
 - `feelings` goes into `toMap`, `toJson`, `fromJson`, `fromMap`, the Firestore
   read path that already exists next to `labels`, and `journal_import.dart`

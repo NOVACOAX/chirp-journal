@@ -80,6 +80,8 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/services/mood_stats.dart` | Pure-Dart maths for the mood analytics screen (daily and weekly averages, feeling counts, label and place links) |
 | `lib/screens/moods/` | Mood analytics screen (`/moods`): calendar, trend chart, feeling bars, label and place links |
 | `lib/screens/journal/journal_page.dart` | `openEntry(id)` opens the editor on top of any screen through the standalone `/journal` route |
+| `lib/widgets/mood/` | Mood UI: `MoodFace` (Nib on a tinted chip), `MoodPicker` (faces + feeling chips), `showMoodSheet`, the new-entry prompt (`maybeAskForMood`, `shouldAskForMood`) and the two-pane `MoodInlineCard` |
+| `lib/services/new_entries.dart` | `NewEntries`: in-memory ids of entries made this session, so leaving one asks for a mood once; cleared when the editor closes |
 
 ### Navigation flow
 
@@ -87,8 +89,12 @@ Keep the version in the release commit only, not mixed into feature commits.
 MainWrapper
   ├─ unauthenticated → Welcome → Login / Register
   └─ authenticated   → TopLevelWrapper (Home | Media | Calendar)
-                          └─ detail pane → Journal (entry editor)
+                          ├─ detail pane → Journal (entry editor)
+                          └─ drawer → /moods (MoodsScreen)
+                                        └─ /journal (JournalPage, via openEntry) → Journal
 ```
+
+`openEntry(id)` pushes `/journal` over any screen; if `id` is the wrapper's selected entry it clears the selection first, so the pane's editor saves and closes before the route's editor loads.
 
 `AccountService` (`lib/services/account.dart`, started in `main()`) says who is signed in: a Chirp (Firebase) account or an account on the user's own server, as `AppAccount(kind, uid, email)`. Read `AccountService.instance.uid`, never `FirebaseAuth.currentUser`, so server accounts work. `UserController.onReady()` follows `account`: on sign-in it opens the Hive journal box for `uid` and puts `JournalEntriesController`; on sign-out it closes the box and navigates to `Welcome`. Firebase-only features (Firestore profile, feedback, Storage photos) must check `AccountService.instance.isServer`.
 
