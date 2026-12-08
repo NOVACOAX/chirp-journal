@@ -76,4 +76,8 @@ class AppData extends HiveObject {
   /// Show the mood sheet when a new entry is started.
   @HiveField(21, defaultValue: true)
   bool askMoodOnNewEntry = true;
+
+  /// Draw mood doodles behind entries.
+  @HiveField(22, defaultValue: true)
+  bool moodBackgrounds = true;
 }
