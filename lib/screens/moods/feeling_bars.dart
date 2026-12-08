@@ -3,7 +3,7 @@ import 'package:chirp_journal/services/moods.dart';
 import 'package:flutter/material.dart';
 
 /// One row per feeling: its name, a bar in its colour as long as its share
-/// of the most common one, and the count beside the bar.
+/// of the most common named feeling, and the count beside the bar.
 class FeelingBars extends StatelessWidget {
   const FeelingBars({super.key, required this.counts});
 
@@ -13,7 +13,12 @@ class FeelingBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final most = counts.fold<int>(0, (m, c) => c.count > m ? c.count : m);
+    // * Bars scale to the most common named feeling. "Other" folds several
+    // * together, so it may be longer; it then fills the row.
+    int largest(Iterable<FeelingCount> cs) =>
+        cs.fold<int>(0, (m, c) => c.count > m ? c.count : m);
+    final named = largest(counts.where((c) => c.id != 'other'));
+    final most = named > 0 ? named : largest(counts);
     return Table(
       columnWidths: const {0: IntrinsicColumnWidth(), 1: FlexColumnWidth()},
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
@@ -32,7 +37,9 @@ class FeelingBars extends StatelessWidget {
                     0.0,
                     double.infinity,
                   );
-                  final width = most == 0 ? 0.0 : room * c.count / most;
+                  final width = most == 0
+                      ? 0.0
+                      : room * (c.count / most).clamp(0.0, 1.0);
                   return Row(
                     children: [
                       SizedBox(

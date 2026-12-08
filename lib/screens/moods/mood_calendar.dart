@@ -64,6 +64,7 @@ class MoodCalendar extends StatelessWidget {
           _MonthGrid(
             month: period,
             averages: averages,
+            hasEntries: byDay.containsKey,
             onTapDay: (day) => _openDay(context, day, byDay[day] ?? const []),
           ),
         const SizedBox(height: 16),
@@ -143,11 +144,15 @@ class _MonthGrid extends StatelessWidget {
   const _MonthGrid({
     required this.month,
     required this.averages,
+    required this.hasEntries,
     required this.onTapDay,
   });
 
   final DateTime month;
   final Map<DateTime, double> averages;
+
+  /// Whether a day has any entry; only those days can be tapped.
+  final bool Function(DateTime day) hasEntries;
   final ValueChanged<DateTime> onTapDay;
 
   @override
@@ -194,9 +199,19 @@ class _MonthGrid extends StatelessWidget {
     final average = averages[day];
     final fill = _fill(average, theme);
     final radius = BorderRadius.circular(10);
+    final tappable = hasEntries(day);
+    final number = Center(
+      child: Text(
+        '${day.day}',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurface,
+          fontWeight: day == today ? FontWeight.w700 : null,
+        ),
+      ),
+    );
     return Semantics(
       key: moodDayKey(day),
-      button: true,
+      button: tappable,
       label: _dayLabel(day, average),
       excludeSemantics: true,
       child: DecoratedBox(
@@ -207,22 +222,16 @@ class _MonthGrid extends StatelessWidget {
               ? Border.all(color: theme.colorScheme.outlineVariant)
               : null,
         ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: () => onTapDay(day),
-            child: Center(
-              child: Text(
-                '${day.day}',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface,
-                  fontWeight: day == today ? FontWeight.w700 : null,
+        child: tappable
+            ? Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: radius,
+                  onTap: () => onTapDay(day),
+                  child: number,
                 ),
-              ),
-            ),
-          ),
-        ),
+              )
+            : number,
       ),
     );
   }
@@ -241,6 +250,8 @@ class _YearGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final today = DateTime.now();
+    final now = DateTime(today.year, today.month);
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 560 ? 4 : 3;
@@ -256,7 +267,8 @@ class _YearGrid extends StatelessWidget {
                 child: _MiniMonth(
                   month: DateTime(year, m),
                   averages: averages,
-                  onTap: onOpenMonth == null
+                  // * Months still to come have nothing to open.
+                  onTap: onOpenMonth == null || DateTime(year, m).isAfter(now)
                       ? null
                       : () => onOpenMonth!(DateTime(year, m)),
                 ),

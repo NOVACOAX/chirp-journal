@@ -200,6 +200,55 @@ void main() {
       expect(find.byType(BottomSheet), findsNothing);
     });
 
+    testWidgets('only days with entries are buttons', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _show(
+        tester,
+        MoodCalendar(
+          entries: [JournalModel(id: 'a', timestamp: DateTime(2026, 12, 3, 9))],
+          period: december,
+          year: false,
+          onOpenEntry: (_) {},
+        ),
+      );
+      bool isButton(DateTime day) => tester
+          .getSemantics(find.byKey(moodDayKey(day)))
+          .getSemanticsData()
+          .flagsCollection
+          .isButton;
+      expect(isButton(DateTime(2026, 12, 3)), isTrue);
+      expect(isButton(DateTime(2026, 12, 4)), isFalse);
+      Finder inkIn(DateTime day) => find.descendant(
+        of: find.byKey(moodDayKey(day)),
+        matching: find.byType(InkWell),
+      );
+      expect(inkIn(DateTime(2026, 12, 3)), findsOneWidget);
+      expect(inkIn(DateTime(2026, 12, 4)), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('future months in the year view cannot be tapped', (
+      tester,
+    ) async {
+      DateTime? month;
+      await _show(
+        tester,
+        MoodCalendar(
+          entries: const [],
+          period: DateTime(DateTime.now().year + 1),
+          year: true,
+          onOpenEntry: (_) {},
+          onOpenMonth: (m) => month = m,
+        ),
+      );
+      await tester.tap(find.text('Jan'));
+      await _pump(tester);
+      expect(month, isNull);
+      for (final ink in tester.widgetList<InkWell>(find.byType(InkWell))) {
+        expect(ink.onTap, isNull);
+      }
+    });
+
     testWidgets('a day with several entries lists them newest first', (
       tester,
     ) async {
@@ -392,6 +441,25 @@ void main() {
         find.byKey(const ValueKey('feeling-bar-other')),
       );
       expect(calm.width, greaterThan(other.width));
+    });
+    testWidgets('bars scale to the top named feeling; Other clamps', (
+      tester,
+    ) async {
+      await _show(
+        tester,
+        const FeelingBars(
+          counts: [
+            FeelingCount('calm', 3),
+            FeelingCount('tired', 1),
+            FeelingCount('other', 6),
+          ],
+        ),
+      );
+      double width(String id) =>
+          tester.getSize(find.byKey(ValueKey('feeling-bar-$id'))).width;
+      // * Calm (3) is the longest named bar; Other (6) is no longer than it.
+      expect(width('other'), width('calm'));
+      expect(width('tired'), closeTo(width('calm') / 3, 0.01));
     });
   });
 

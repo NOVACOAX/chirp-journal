@@ -80,6 +80,14 @@ class MoodTrendChart extends StatelessWidget {
     );
     final line = scheme.primary;
 
+    // * Each dot is filled with its mood colour and ringed in the line colour.
+    FlDotPainter dot(FlSpot spot) => FlDotCirclePainter(
+      radius: 5,
+      color: moodScore(roundedScore(spot.y))!.color(theme.brightness),
+      strokeWidth: 1.5,
+      strokeColor: line,
+    );
+
     Widget bottomTitle(double value, TitleMeta meta) {
       final i = value.round();
       if (i != value || i < 0 || i >= points.length) {
@@ -170,18 +178,19 @@ class MoodTrendChart extends StatelessWidget {
                   barWidth: 2,
                   isStrokeCapRound: true,
                   dotData: FlDotData(
-                    getDotPainter: (spot, _, _, _) => FlDotCirclePainter(
-                      radius: 5,
-                      color: moodScore(
-                        roundedScore(spot.y),
-                      )!.color(theme.brightness),
-                      strokeWidth: 1.5,
-                      strokeColor: line,
-                    ),
+                    getDotPainter: (spot, _, _, _) => dot(spot),
                   ),
                 ),
             ],
             lineTouchData: LineTouchData(
+              // * A hairline instead of fl_chart's thick bar and big dot.
+              getTouchedSpotIndicator: (bar, indexes) => [
+                for (final _ in indexes)
+                  TouchedSpotIndicatorData(
+                    FlLine(color: scheme.outlineVariant, strokeWidth: 1),
+                    FlDotData(getDotPainter: (spot, _, _, _) => dot(spot)),
+                  ),
+              ],
               touchTooltipData: LineTouchTooltipData(
                 getTooltipColor: (_) => scheme.inverseSurface,
                 fitInsideHorizontally: true,

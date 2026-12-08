@@ -42,14 +42,6 @@ class AppDrawers {
               Get.toNamed(RouteClass.moods);
             },
           ),
-          // ListTile(
-          //   leading: const Icon(Icons.analytics_outlined),
-          //   title: Text(
-          //     'Analytics',
-          //     style: Get.theme.textTheme.titleMedium,
-          //   ),
-          //   onTap: () {},
-          // ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.favorite_outline),
