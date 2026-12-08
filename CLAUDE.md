@@ -82,6 +82,8 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/screens/journal/journal_page.dart` | `openEntry(id)` opens the editor on top of any screen through the standalone `/journal` route |
 | `lib/widgets/mood/` | Mood UI: `MoodFace` (Nib on a tinted chip), `MoodPicker` (faces + feeling chips), `showMoodSheet`, the new-entry prompt (`maybeAskForMood`, `shouldAskForMood`) and the two-pane `MoodInlineCard` |
 | `lib/services/new_entries.dart` | `NewEntries`: in-memory ids of entries made this session, so leaving one asks for a mood once; cleared when the editor closes |
+| `lib/services/backgrounds.dart` | `moodScene(entry, settingOn:)`: which mood background an entry gets, or none (`backgroundId == 'none'` switches it off) |
+| `lib/widgets/backgrounds/` | Mood background doodles, the repeating-tile layout and `MoodBackground`, stacked under the editor body. CC BY-NC-SA like Nib |
 
 ### Navigation flow
 

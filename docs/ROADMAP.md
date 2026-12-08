@@ -352,9 +352,19 @@ Spec: `docs/superpowers/specs/2026-12-08-moods-design.md`. The score and feeling
 - Only entries with `privacyLevel == 0` are counted until the vault (Phase 5) exists.
 - Next: try it on a phone, then fix what turns up.
 
-Rest of Phase 3, in this order (3.2 to 3.7):
+### 3.2 Mood backgrounds (done, tested on the Pixel_8 emulator, not yet on a phone)
 
-- **Backgrounds**: a set of original doodle-style illustrations (like a chat wallpaper) tinted by the entry's mood. Choose a background per entry or for the whole journal.
+Spec: `docs/superpowers/specs/2026-12-08-mood-backgrounds-design.md`. The
+choosing logic is in `lib/services/backgrounds.dart`; the doodles, layout and
+painter are in `lib/widgets/backgrounds/` (CC BY-NC-SA like Nib).
+
+- **What it shows**: the mood picks the background, so it shows how the writer felt. A dense, faint wallpaper of thin line doodles behind the editor, like a chat wallpaper, in the mood's colour. Nib's collection (gem, key, button, feather, letter, pencil, journal) appears on every mood; each score adds its own doodles (great: balloons, suns, party hats; awful: storm clouds, inside-out umbrellas, crumpled pages); each of the entry's feelings adds one doodle. No mood, no background.
+- **Layout**: one 360 px square, packed largest first and repeated, so it stays still when the keyboard opens. Same entry, same pattern every time (seeded from the entry id).
+- **Controls**: Settings, Appearance, "Mood backgrounds" (`AppData.moodBackgrounds`, HiveField 22, on by default). Per entry, the editor menu's "Hide background" sets `backgroundId` to `'none'`, which syncs.
+- Body text keeps at least 7:1 contrast over the doodles (tested). Nothing is drawn with high contrast on.
+
+Rest of Phase 3, in this order (3.3 to 3.7):
+
 - **Prompts**: a library of writing prompts. Start an entry from a prompt and record which prompt was used.
 - **Rant mode** ("spilling the tea"): ask the user to specify it before starting.
 - **PDF**: share one entry as a PDF and export a date range or the whole journal as one PDF, with photos. `lib/services/pdf_create.dart` is the starting point.
