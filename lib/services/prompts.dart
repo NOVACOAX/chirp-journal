@@ -113,3 +113,23 @@ Prompt promptForDay(
   final step = pool.length % 37 == 0 ? 41 : 37;
   return pool[(promptDayNumber(day) * step) % pool.length];
 }
+
+/// The order the blank page's shuffle walks: [first], then the rest of
+/// [lean]'s pool after it (wrapping round), then every other prompt in
+/// library order.
+List<Prompt> shuffleOrder(Prompt first, MoodLean lean) {
+  final pool = promptPool(lean);
+  final start = pool.indexOf(first);
+  final order = <Prompt>[first];
+  if (start >= 0) {
+    for (var i = 1; i < pool.length; i++) {
+      order.add(pool[(start + i) % pool.length]);
+    }
+  } else {
+    order.addAll(pool);
+  }
+  for (final p in prompts) {
+    if (!order.contains(p)) order.add(p);
+  }
+  return order;
+}

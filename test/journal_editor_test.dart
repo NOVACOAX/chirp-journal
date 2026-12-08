@@ -4,6 +4,9 @@ import 'package:chirp_journal/screens/journal/journal.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/new_entries.dart';
+import 'package:chirp_journal/services/prompt_library.dart';
+import 'package:chirp_journal/widgets/prompts/prompt_header.dart';
+import 'package:chirp_journal/widgets/prompts/prompt_suggestion.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/backgrounds/mood_background.dart';
@@ -168,6 +171,111 @@ void main() {
       expect(find.text('Hide background'), findsNothing);
       expect(find.text('Show background'), findsNothing);
       expect(journalEntriesList[0].backgroundId, 'none');
+    });
+  });
+
+  group('Prompts', () {
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    /// Makes e1 a brand-new, empty entry.
+    void blank() {
+      journalEntriesList[0] = JournalModel(
+        id: 'e1',
+        timestamp: DateTime(2026, 12, 9, 9),
+      );
+      NewEntries.mark('e1');
+    }
+
+    String shownText(WidgetTester tester) {
+      final suggestion = tester.widget<PromptSuggestion>(
+        find.byType(PromptSuggestion),
+      );
+      return suggestion.prompt.text;
+    }
+
+    testWidgets('suggests a prompt on a new empty entry', (tester) async {
+      blank();
+      await show(tester, open: true);
+      expect(find.byType(PromptSuggestion), findsOneWidget);
+    });
+
+    testWidgets('no suggestion on a re-opened entry', (tester) async {
+      blank();
+      NewEntries.clear('e1');
+      await show(tester, open: true);
+      expect(find.byType(PromptSuggestion), findsNothing);
+    });
+
+    testWidgets('no suggestion once there is text', (tester) async {
+      NewEntries.mark('e1');
+      await show(tester, open: true);
+      expect(find.byType(PromptSuggestion), findsNothing);
+    });
+
+    testWidgets('typing hides the suggestion', (tester) async {
+      blank();
+      await show(tester, open: true);
+      // Typing goes through the controller, which tells the editor.
+      tester
+          .widget<QuillEditor>(find.byType(QuillEditor))
+          .controller
+          .replaceText(0, 0, 'Hello', null);
+      await settle(tester);
+      expect(find.byType(PromptSuggestion), findsNothing);
+    });
+
+    testWidgets('shuffle shows another prompt', (tester) async {
+      blank();
+      await show(tester, open: true);
+      final before = shownText(tester);
+      await tester.tap(find.byTooltip('Another prompt'));
+      await settle(tester);
+      expect(shownText(tester), isNot(before));
+    });
+
+    testWidgets('use this sets the prompt and shows the header', (
+      tester,
+    ) async {
+      blank();
+      await show(tester, open: true);
+      final text = shownText(tester);
+      await tester.tap(find.text('Use this'));
+      await settle(tester);
+      expect(promptById(entries.savedEntries.last.promptId)?.text, text);
+      expect(find.byType(PromptHeader), findsOneWidget);
+      expect(find.byType(PromptSuggestion), findsNothing);
+    });
+
+    testWidgets('header for a known prompt; remove clears it', (tester) async {
+      journalEntriesList[0].promptId = 'gratitude-01';
+      await show(tester, open: true);
+      expect(find.text(promptById('gratitude-01')!.text), findsOneWidget);
+      await tester.tap(find.byTooltip('Remove prompt'));
+      await settle(tester);
+      expect(entries.savedEntries.last.promptId, isNull);
+      expect(find.byType(PromptHeader), findsNothing);
+    });
+
+    testWidgets('undo brings a removed prompt back', (tester) async {
+      journalEntriesList[0].promptId = 'gratitude-01';
+      await show(tester, open: true);
+      await tester.tap(find.byTooltip('Remove prompt'));
+      await settle(tester);
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      expect(entries.savedEntries.last.promptId, 'gratitude-01');
+      expect(find.byType(PromptHeader), findsOneWidget);
+    });
+
+    testWidgets('unknown prompt shows nothing and is kept', (tester) async {
+      journalEntriesList[0].promptId = 'future-99';
+      await show(tester, open: true);
+      expect(find.byType(PromptHeader), findsNothing);
+      await show(tester, open: false);
+      expect(journalEntriesList[0].promptId, 'future-99');
     });
   });
 

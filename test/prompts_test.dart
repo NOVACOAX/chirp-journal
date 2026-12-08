@@ -225,6 +225,30 @@ void main() {
     });
   });
 
+  group('shuffleOrder', () {
+    test('starts with the first prompt and holds every prompt once', () {
+      final first = promptPool(MoodLean.low)[5];
+      final order = shuffleOrder(first, MoodLean.low);
+      expect(order.first, same(first));
+      expect(order.length, prompts.length);
+      expect(order.map((p) => p.id).toSet().length, prompts.length);
+    });
+
+    test('the lean pool comes before other topics', () {
+      final pool = promptPool(MoodLean.high);
+      final order = shuffleOrder(pool.first, MoodLean.high);
+      final head = order.take(pool.length).toSet();
+      expect(head, pool.toSet());
+    });
+
+    test('a first prompt outside the pool still comes first', () {
+      final outside = promptById('looking-back-01')!;
+      final order = shuffleOrder(outside, MoodLean.low);
+      expect(order.first, same(outside));
+      expect(order.length, prompts.length);
+    });
+  });
+
   group('promptDayNumber', () {
     test('counts local days from 2020-01-01', () {
       expect(promptDayNumber(DateTime(2020, 1, 1)), 0);

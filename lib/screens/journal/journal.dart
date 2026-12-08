@@ -30,6 +30,10 @@ import 'package:chirp_journal/widgets/mood/mood_sheet.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:chirp_journal/services/backgrounds.dart';
 import 'package:chirp_journal/widgets/backgrounds/mood_background.dart';
+import 'package:chirp_journal/widgets/prompts/prompt_suggestion.dart';
+import 'package:chirp_journal/widgets/prompts/prompt_header.dart';
+import 'package:chirp_journal/services/prompts.dart';
+import 'package:chirp_journal/services/prompt_library.dart';
 
 class Journal extends StatefulWidget {
   final String entryId;
@@ -77,6 +81,66 @@ class _JournalState extends State<Journal> {
   /// user picks, until closed, rather than vanishing at the first tap.
   /// The state is per entry: the wrapper keys [Journal] by entry id.
   bool _moodCardOpen = false;
+
+  /// Blank-page prompts, in shuffle order, built the first time one shows.
+  List<Prompt>? _shuffle;
+  int _shuffleIndex = 0;
+
+  bool _showSuggestion() {
+    final current = entry.value;
+    if (current?.id == null || current!.promptId != null) return false;
+    return NewEntries.isNew(current.id!) && !_hasText && mediaCount.value == 0;
+  }
+
+  Prompt _suggested() {
+    _shuffle ??= () {
+      final now = DateTime.now();
+      final lean = moodLean(journalEntriesList, now);
+      final first = promptForDay(now, lean: lean, entries: journalEntriesList);
+      return shuffleOrder(first, lean);
+    }();
+    return _shuffle![_shuffleIndex % _shuffle!.length];
+  }
+
+  Future<void> _setPrompt(String? id) async {
+    final current = entry.value;
+    if (current == null) return;
+    current.promptId = id;
+    await JournalEntriesController.instance.saveEntriesToLocalStorage(current);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _removePrompt() async {
+    final removed = entry.value?.promptId;
+    if (removed == null) return;
+    await _setPrompt(null);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Prompt removed'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => _setPrompt(removed),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _promptArea() {
+    final prompt = promptById(entry.value?.promptId);
+    if (prompt != null) {
+      return [PromptHeader(prompt: prompt, onRemove: _removePrompt)];
+    }
+    if (!_showSuggestion()) return const [];
+    final suggested = _suggested();
+    return [
+      PromptSuggestion(
+        prompt: suggested,
+        onShuffle: () => setState(() => _shuffleIndex++),
+        onUse: () => _setPrompt(suggested.id),
+      ),
+    ];
+  }
 
   void _onTextChanged() {
     final length = _controller.document.length;
@@ -308,6 +372,7 @@ class _JournalState extends State<Journal> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              ..._promptArea(),
               if (mediaCount >= 1)
                 Padding(
                   padding: const EdgeInsets.only(top: 8.0),
