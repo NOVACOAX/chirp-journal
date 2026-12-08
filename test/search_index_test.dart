@@ -22,6 +22,8 @@ SearchDocument doc(
   List<String> videos = const [],
   bool favorite = false,
   bool pinned = false,
+  int? mood,
+  List<String> feelings = const [],
 }) => SearchDocument.fromSource(
   SearchSource.fromEntry(
     JournalModel(
@@ -34,6 +36,8 @@ SearchDocument doc(
       videos: videos,
       favorite: favorite,
       pinned: pinned,
+      mood: mood,
+      feelings: feelings,
     ),
   ),
 );
@@ -188,6 +192,59 @@ void main() {
     test('results are newest first', () {
       final hits = searchDocuments(docs, 'a', const SearchFilters());
       expect(hits.map((h) => h.document.id), ['work', 'beach', 'trip']);
+    });
+  });
+
+  group('mood filters', () {
+    final docs = [
+      doc('great', 'Sunny walk.', mood: 5, feelings: ['happy', 'calm']),
+      doc('good', 'Quiet evening.', mood: 4, feelings: ['calm']),
+      doc('okay', 'Regular day.', mood: 3, feelings: ['tired']),
+      doc('none', 'No mood here.'),
+      doc('anxious', 'Busy day.', mood: 2, feelings: ['anxious']),
+    ];
+
+    List<String> ids(SearchFilters filters, [String query = '']) =>
+        searchDocuments(docs, query, filters).map((h) => h.document.id).toList()
+          ..sort();
+
+    test('filters by mood score', () {
+      expect(ids(const SearchFilters(moods: {4, 5})), ['good', 'great']);
+    });
+
+    test('filters by any of the feelings', () {
+      expect(ids(const SearchFilters(feelings: {'calm', 'tired'})), [
+        'good',
+        'great',
+        'okay',
+      ]);
+    });
+
+    test('mood and feeling filters combine with AND', () {
+      expect(
+        ids(const SearchFilters(moods: {4}, feelings: {'calm', 'happy'})),
+        ['good'],
+      );
+      expect(ids(const SearchFilters(moods: {3}, feelings: {'calm'})), isEmpty);
+    });
+
+    test('isEmpty is false with only a mood filter', () {
+      expect(const SearchFilters().isEmpty, isTrue);
+      expect(const SearchFilters(moods: {1}).isEmpty, isFalse);
+      expect(const SearchFilters(feelings: {'calm'}).isEmpty, isFalse);
+    });
+
+    test('copyWith sets and keeps mood filters', () {
+      final f = const SearchFilters().copyWith(moods: {2}, feelings: {'sad'});
+      expect(f.moods, {2});
+      expect(f.feelings, {'sad'});
+      final kept = f.copyWith(hasPhoto: true);
+      expect(kept.moods, {2});
+      expect(kept.feelings, {'sad'});
+    });
+
+    test("feeling names in the query text don't match by themselves", () {
+      expect(ids(const SearchFilters(), 'anxious'), isEmpty);
     });
   });
 }

@@ -17,6 +17,8 @@ class SearchSource {
     required this.hasAudio,
     required this.favorite,
     required this.pinned,
+    this.mood,
+    this.feelings = const [],
   });
 
   factory SearchSource.fromEntry(JournalModel entry) => SearchSource(
@@ -30,6 +32,8 @@ class SearchSource {
     hasAudio: entry.audio?.isNotEmpty ?? false,
     favorite: entry.favorite,
     pinned: entry.pinned,
+    mood: entry.mood,
+    feelings: List<String>.of(entry.feelings),
   );
 
   final String id;
@@ -42,6 +46,12 @@ class SearchSource {
   final bool hasAudio;
   final bool favorite;
   final bool pinned;
+
+  /// 1 (awful) to 5 (great), or null when none was picked.
+  final int? mood;
+
+  /// Ids of the picked feelings.
+  final List<String> feelings;
 }
 
 /// One entry in the search index, with lower-cased copies for matching.
@@ -115,6 +125,8 @@ class SearchFilters {
     this.hasAudio = false,
     this.favorite = false,
     this.pinned = false,
+    this.moods = const {},
+    this.feelings = const {},
   });
 
   /// First day included.
@@ -128,6 +140,12 @@ class SearchFilters {
   final bool favorite;
   final bool pinned;
 
+  /// Mood scores to keep. Empty means any.
+  final Set<int> moods;
+
+  /// Feeling ids to keep: an entry needs at least one. Empty means any.
+  final Set<String> feelings;
+
   bool get isEmpty =>
       from == null &&
       to == null &&
@@ -135,7 +153,9 @@ class SearchFilters {
       !hasVideo &&
       !hasAudio &&
       !favorite &&
-      !pinned;
+      !pinned &&
+      moods.isEmpty &&
+      feelings.isEmpty;
 
   SearchFilters copyWith({
     DateTime? Function()? from,
@@ -145,6 +165,8 @@ class SearchFilters {
     bool? hasAudio,
     bool? favorite,
     bool? pinned,
+    Set<int>? moods,
+    Set<String>? feelings,
   }) => SearchFilters(
     from: from != null ? from() : this.from,
     to: to != null ? to() : this.to,
@@ -153,6 +175,8 @@ class SearchFilters {
     hasAudio: hasAudio ?? this.hasAudio,
     favorite: favorite ?? this.favorite,
     pinned: pinned ?? this.pinned,
+    moods: moods ?? this.moods,
+    feelings: feelings ?? this.feelings,
   );
 
   bool matches(SearchSource entry) {
@@ -161,6 +185,10 @@ class SearchFilters {
     if (hasAudio && !entry.hasAudio) return false;
     if (favorite && !entry.favorite) return false;
     if (pinned && !entry.pinned) return false;
+    if (moods.isNotEmpty && !moods.contains(entry.mood)) return false;
+    if (feelings.isNotEmpty && !entry.feelings.any(feelings.contains)) {
+      return false;
+    }
     if (from != null || to != null) {
       final time = entry.timestamp;
       if (time == null) return false;

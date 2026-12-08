@@ -1,5 +1,6 @@
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/shared/variables.dart';
+import 'package:chirp_journal/widgets/mood/mood_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -60,6 +61,7 @@ class SearchFilterBar extends StatelessWidget {
     final f = filters.value;
     final dateFormat = DateFormat.MMMd();
     final hasRange = f.from != null || f.to != null;
+    final moodCount = f.moods.length + f.feelings.length;
 
     Widget toggle(
       String label,
@@ -103,6 +105,22 @@ class SearchFilterBar extends StatelessWidget {
                   : null,
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: InputChip(
+              avatar: const Icon(Icons.mood, size: 18),
+              label: Text(moodCount > 0 ? 'Mood · $moodCount' : 'Mood'),
+              selected: moodCount > 0,
+              showCheckmark: false,
+              onPressed: () => _pickMood(context),
+              onDeleted: moodCount > 0
+                  ? () => filters.value = f.copyWith(
+                      moods: const {},
+                      feelings: const {},
+                    )
+                  : null,
+            ),
+          ),
           toggle(
             'Photo',
             Icons.photo,
@@ -137,6 +155,58 @@ class SearchFilterBar extends StatelessWidget {
       ),
     );
   }
+
+  Future<void> _pickMood(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Obx(() {
+          final f = filters.value;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Filter by mood',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: f.moods.isEmpty && f.feelings.isEmpty
+                        ? null
+                        : () => filters.value = f.copyWith(
+                            moods: const {},
+                            feelings: const {},
+                          ),
+                    child: const Text('Clear'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              MoodPicker(
+                multiScore: true,
+                score: null,
+                scores: f.moods,
+                feelings: [...f.feelings],
+                onScore: (_) {},
+                onScores: (value) =>
+                    filters.value = filters.value.copyWith(moods: value),
+                onFeelings: (value) => filters.value = filters.value.copyWith(
+                  feelings: value.toSet(),
+                ),
+              ),
+            ],
+          );
+        }),
+      ),
+    ),
+  );
 
   Future<void> _pickRange(BuildContext context) async {
     final f = filters.value;
