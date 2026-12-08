@@ -319,6 +319,32 @@ class ServerClient {
     );
   }
 
+  /// Signs in again with the auth key [old] kept, for when the password
+  /// that made it is no longer known (it was changed elsewhere). The
+  /// journal key comes from [old], not the server.
+  Future<ServerSession> loginWithAuthKey(
+    ServerSession old, {
+    required String deviceName,
+  }) async {
+    final authKey = old.authKey;
+    if (authKey == null) {
+      throw ServerException(0, 'no_auth_key', 'Sign in with your password.');
+    }
+    final json = _json(
+      await _send(
+        'POST',
+        '/v1/auth/login',
+        json: {
+          'username': old.username,
+          'authKey': base64.encode(authKey),
+          'deviceName': deviceName,
+        },
+      ),
+    );
+    token = json['token'] as String;
+    return old.copyWith(token: token);
+  }
+
   Future<void> logout() async {
     await _send('POST', '/v1/auth/logout', ok: {204, 401});
   }

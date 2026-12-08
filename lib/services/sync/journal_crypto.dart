@@ -71,10 +71,14 @@ Future<List<int>> _hkdf(List<int> key, String info) async {
 }
 
 /// Derives the auth and unlock keys from [password]. Slow on purpose (it
-/// runs PBKDF2 [KdfParams.iterations] times), so it runs off the UI thread.
+/// runs PBKDF2 [KdfParams.iterations] times).
+///
+/// Runs in Dart on a background isolate, off the UI thread. (On Android,
+/// cryptography_flutter's native PBKDF2 on the main isolate would be much
+/// faster; switch once the non-ASCII test vector passes on a phone.)
 Future<PasswordKeys> derivePasswordKeys(String password, KdfParams params) {
   final salt = params.salt, iterations = params.iterations;
-  return Isolate.run(() async {
+  Future<PasswordKeys> derive() async {
     final master = await Pbkdf2(
       macAlgorithm: Hmac.sha256(),
       iterations: iterations,
@@ -85,7 +89,9 @@ Future<PasswordKeys> derivePasswordKeys(String password, KdfParams params) {
       await _hkdf(bytes, 'auth'),
       await _hkdf(bytes, 'unlock'),
     );
-  });
+  }
+
+  return Isolate.run(derive);
 }
 
 Future<String> _seal(List<int> key, List<int> plain, List<int> aad) async {

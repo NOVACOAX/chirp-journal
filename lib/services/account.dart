@@ -439,17 +439,69 @@ class AccountService extends GetxService {
       if (listEquals(keys.authKey, old)) return;
       final client = ServerClient(session.url, token: session.token);
       try {
-        final updated = await client.changePassword(
-          session,
-          currentAuthKey: old,
-          newPassword: password,
-        );
+        final updated = await _rekey(client, session, password);
         await SyncService.instance.sessionUpdated(uid, updated);
       } finally {
         client.close();
       }
     } catch (e) {
       if (kDebugMode) print('Could not update the server password: $e');
+    }
+  }
+
+  /// Moves the server [session] to [password], signing in again with the
+  /// kept auth key first if the server has dropped the session.
+  Future<ServerSession> _rekey(
+    ServerClient client,
+    ServerSession session,
+    String password,
+  ) async {
+    try {
+      return await client.changePassword(
+        session,
+        currentAuthKey: session.authKey!,
+        newPassword: password,
+      );
+    } on ServerException catch (e) {
+      if (e.status != 401) rethrow;
+      final fresh = await client.loginWithAuthKey(
+        session,
+        deviceName: SyncService.instance.deviceName,
+      );
+      return client.changePassword(
+        fresh,
+        currentAuthKey: session.authKey!,
+        newPassword: password,
+      );
+    }
+  }
+
+  /// "Sign in again" for a server linked to the Chirp account, when its
+  /// password no longer works there: the Chirp password changed while the
+  /// server had signed this phone out. Checks [password] with Chirp, then
+  /// signs in with the auth key this phone kept and moves the server to
+  /// [password].
+  Future<ServerSession> reconnectLinkedServer(
+    ServerSession old,
+    String password,
+  ) async {
+    final email = FirebaseAuth.instance.currentUser?.email;
+    if (!isFirebase || !old.isFor(email) || old.authKey == null) {
+      throw AccountException("That's not the password for this server.");
+    }
+    await verifyFirebasePassword(password);
+    final client = ServerClient(old.url);
+    try {
+      return await _rekey(client, old, password);
+    } on ServerException catch (e) {
+      throw AccountException(
+        e.code == 'bad_credentials'
+            ? 'The server no longer knows this phone. Sign in there with '
+                  'the password you last used for it.'
+            : e.message,
+      );
+    } finally {
+      client.close();
     }
   }
 

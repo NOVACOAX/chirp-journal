@@ -220,6 +220,41 @@ void main() {
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
+  test(
+    'a signed-out phone moves the server to a new password with its kept key',
+    () async {
+      final url = parseServerUrl(server!);
+      final username = 'rk${DateTime.now().microsecondsSinceEpoch}@x.test';
+      final client = ServerClient(url);
+      final old = await client.register(
+        username: username,
+        password: 'old password 11',
+        deviceName: 'Phone',
+      );
+      // * The server drops this phone's session (signed out elsewhere).
+      await client.logout();
+
+      final again = ServerClient(url);
+      final fresh = await again.loginWithAuthKey(old, deviceName: 'Phone');
+      expect(fresh.token, isNot(old.token));
+      expect(fresh.journalKey, old.journalKey);
+      await again.changePassword(
+        fresh,
+        currentAuthKey: old.authKey!,
+        newPassword: 'new password 22',
+      );
+
+      final check = await ServerClient(url).login(
+        username: username,
+        password: 'new password 22',
+        deviceName: 'Other phone',
+      );
+      expect(check.journalKey, old.journalKey);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
   test('server addresses', () {
     expect(
       parseServerUrl('journal.example.com/').toString(),

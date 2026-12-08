@@ -44,6 +44,29 @@ void main() {
       );
     });
 
+    test(
+      'turn non-ASCII passwords into UTF-8 the same way everywhere',
+      () async {
+        // * On Android PBKDF2 runs in Java, which must encode the password
+        // * exactly like Dart and Node (this vector) do, or sign-in breaks.
+        String hex(List<int> b) =>
+            b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+        final keys = await derivePasswordKeys(
+          'pässwörd 🐦 ñ',
+          KdfParams(salt: List.filled(16, 2), iterations: 1000),
+        );
+
+        expect(
+          hex(keys.authKey),
+          '90aff4abd190ace7cc13af576aba4adac634072a3a97d247257471ef18521368',
+        );
+        expect(
+          hex(keys.unlockKey),
+          '984919e616b31ba4711f959810b5c7bf934ccc5184e821215262c81dce09a7ec',
+        );
+      },
+    );
+
     test('wrap the journal key so only the password opens it', () async {
       final right = await derivePasswordKeys('correct horse', params);
       final wrong = await derivePasswordKeys('wrong horse', params);
