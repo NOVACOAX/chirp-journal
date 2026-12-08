@@ -16,11 +16,17 @@ import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/home_rows.dart';
+import 'package:chirp_journal/services/moods.dart';
+import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:path/path.dart' as path;
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:chirp_journal/widgets/favorite_icon_button.dart';
+import 'package:chirp_journal/widgets/mood/mood_face.dart';
+import 'package:chirp_journal/widgets/mood/mood_inline_card.dart';
+import 'package:chirp_journal/widgets/mood/mood_prompt.dart';
+import 'package:chirp_journal/widgets/mood/mood_sheet.dart';
 import 'package:share_plus/share_plus.dart';
 
 class Journal extends StatefulWidget {
@@ -51,6 +57,55 @@ class _JournalState extends State<Journal> {
   final FocusNode _quillFocusNode = FocusNode();
   var keyboardVisibilityController = KeyboardVisibilityController();
   RxBool showTextFormat = false.obs;
+
+  /// Whether the editor holds any text. Tracked so the entry is saved the
+  /// moment that changes: the mood prompt reads the saved text, and new
+  /// entries otherwise only save when the editor closes.
+  bool _hasText = false;
+
+  /// Entry the two-pane mood card was opened for. It stays up while the
+  /// user picks, until closed, rather than vanishing at the first tap.
+  String? _moodCardFor;
+
+  void _onTextChanged() {
+    final has = _controller.document.toPlainText().trim().isNotEmpty;
+    if (has == _hasText) return;
+    _hasText = has;
+    saveJournal();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openMoodSheet() async {
+    final current = entry.value;
+    if (current == null || current.isDeleted) return;
+    // * Opening it by hand counts as the prompt having been shown.
+    NewEntries.clear(current.id!);
+    await showMoodSheet(context, current);
+    if (mounted) setState(() {});
+  }
+
+  /// Two-pane only: leaving an entry doesn't pop there, so the new-entry
+  /// prompt is a card at the bottom of the editor instead.
+  bool _showMoodCard() {
+    final current = entry.value;
+    if (!widget.isTwoPane || current?.id == null) return false;
+    final id = current!.id!;
+    if (!NewEntries.isNew(id)) return false;
+    if (_moodCardFor == id) return true;
+    final ask = shouldAskForMood(
+      current,
+      settingOn: appData.value.askMoodOnNewEntry,
+      isNew: true,
+    );
+    if (ask) _moodCardFor = id;
+    return ask;
+  }
+
+  void _closeMoodCard() {
+    final id = entry.value?.id;
+    if (id != null) NewEntries.clear(id);
+    setState(() => _moodCardFor = null);
+  }
 
   @override
   void dispose() {
@@ -114,6 +169,8 @@ class _JournalState extends State<Journal> {
         addListenerToController(_controller);
       }
     }
+    _hasText = _controller.document.toPlainText().trim().isNotEmpty;
+    _controller.addListener(_onTextChanged);
   }
 
   void addListenerToController(QuillController controller) {
@@ -176,211 +233,305 @@ class _JournalState extends State<Journal> {
                 : null,
             floatingActionButtonLocation:
                 FloatingActionButtonLocation.endContained,
-            body: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (mediaCount >= 1)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8.0),
-                          child: JournalCarousel(
-                            journalId: widget.entryId,
-                            isTwoPane: widget.isTwoPane,
-                            title: title,
-                          ),
-                        ),
-                      if (mediaCount >= 1)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 4.0),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              TextButton(
-                                onPressed: () {
-                                  Get.toNamed(
-                                    RouteClass.journalGrid,
-                                    arguments: {
-                                      'entryId': widget.entryId,
-                                      'title': title,
-                                      'isTwoPane': widget.isTwoPane,
-                                    },
-                                  );
-                                },
-                                child: const Text('Show all'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: mediaCount >= 1
-                              ? constraints.maxHeight < 250
-                                    ? 0
-                                    : constraints.maxHeight - 256.0
-                              : constraints.maxHeight,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: mediaCount >= 1 ? 200 : 400,
-                                maxHeight: double.infinity,
-                              ),
-                              child: QuillEditor.basic(
-                                controller: _controller,
-                                focusNode: _quillFocusNode,
-                                config: const QuillEditorConfig(
-                                  scrollPhysics: NeverScrollableScrollPhysics(),
-                                  scrollable: false,
-                                  expands: false,
-                                  placeholder: 'How was your day?',
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 12,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (!isKeyboardVisible)
-                                  Padding(
-                                    padding: const EdgeInsets.all(8.0),
-                                    child: SizedBox(
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            AppFunctions()
-                                                .formatFirebaseTimestamp(
-                                                  Timestamp.fromDate(
-                                                    entry.value!.timestamp!,
-                                                  ),
-                                                  TimeFormatType.time,
-                                                ),
-                                            style: Get
-                                                .theme
-                                                .textTheme
-                                                .labelLarge!
-                                                .copyWith(
-                                                  color: Get
-                                                      .theme
-                                                      .colorScheme
-                                                      .outline,
-                                                ),
-                                          ),
-                                          if (entry
-                                                  .value
-                                                  ?.address
-                                                  ?.isNotEmpty ??
-                                              false)
-                                            Text(
-                                              '  .',
-                                              style: Get
-                                                  .theme
-                                                  .textTheme
-                                                  .labelLarge!
-                                                  .copyWith(
-                                                    color: Get
-                                                        .theme
-                                                        .colorScheme
-                                                        .outline,
-                                                  ),
-                                            ),
-                                          if (entry
-                                                  .value
-                                                  ?.address
-                                                  ?.isNotEmpty ??
-                                              false)
-                                            Expanded(
-                                              child: Padding(
-                                                padding: const EdgeInsets.only(
-                                                  left: 8.0,
-                                                ),
-                                                child: Text(
-                                                  '${entry.value?.address}',
-                                                  // overflow: TextOverflow.ellipsis,
-                                                  style: Get
-                                                      .theme
-                                                      .textTheme
-                                                      .labelLarge!
-                                                      .copyWith(
-                                                        color: Get
-                                                            .theme
-                                                            .colorScheme
-                                                            .outline,
-                                                      ),
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                if ((entry.value?.labels?.isNotEmpty ??
-                                        false) &&
-                                    !isKeyboardVisible)
-                                  Padding(
-                                    padding: const EdgeInsets.all(8.0),
-                                    child: Wrap(
-                                      alignment: WrapAlignment.start,
-                                      spacing: 4.0,
-                                      runSpacing: 4.0,
-                                      children: entry.value!.labels!.map((
-                                        label,
-                                      ) {
-                                        return InkWell(
-                                          onTap: () {
-                                            if (!widget.isTwoPane) {
-                                              Navigator.of(context).maybePop();
-                                            }
-                                            widget.searchController.text =
-                                                'tags > $label';
-                                            widget.searchController.openView();
-                                          },
-                                          child: Chip(
-                                            label: Text(label),
-                                            backgroundColor: Get
-                                                .theme
-                                                .colorScheme
-                                                .secondaryContainer,
-                                            labelStyle: Get
-                                                .theme
-                                                .textTheme
-                                                .labelMedium
-                                                ?.copyWith(
-                                                  color: Get
-                                                      .theme
-                                                      .colorScheme
-                                                      .onSecondaryContainer,
-                                                ),
-                                          ),
-                                        );
-                                      }).toList(),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+            body: Column(
+              children: [
+                Expanded(child: _editorBody(title, isKeyboardVisible)),
+                if (_showMoodCard())
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 360),
+                    child: MoodInlineCard(
+                      key: ValueKey(entry.value!.id),
+                      entry: entry.value!,
+                      onClose: _closeMoodCard,
+                      onChanged: () => setState(() {}),
+                    ),
                   ),
-                );
-              },
+              ],
             ),
           );
         },
       );
     });
   }
+
+  Widget _editorBody(String title, bool isKeyboardVisible) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (mediaCount >= 1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8.0),
+                  child: JournalCarousel(
+                    journalId: widget.entryId,
+                    isTwoPane: widget.isTwoPane,
+                    title: title,
+                  ),
+                ),
+              if (mediaCount >= 1)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () {
+                          Get.toNamed(
+                            RouteClass.journalGrid,
+                            arguments: {
+                              'entryId': widget.entryId,
+                              'title': title,
+                              'isTwoPane': widget.isTwoPane,
+                            },
+                          );
+                        },
+                        child: const Text('Show all'),
+                      ),
+                    ],
+                  ),
+                ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: mediaCount >= 1
+                      ? constraints.maxHeight < 250
+                            ? 0
+                            : constraints.maxHeight - 256.0
+                      : constraints.maxHeight,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: mediaCount >= 1 ? 200 : 400,
+                        maxHeight: double.infinity,
+                      ),
+                      child: QuillEditor.basic(
+                        controller: _controller,
+                        focusNode: _quillFocusNode,
+                        config: const QuillEditorConfig(
+                          scrollPhysics: NeverScrollableScrollPhysics(),
+                          scrollable: false,
+                          expands: false,
+                          placeholder: 'How was your day?',
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 12,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (!isKeyboardVisible)
+                          Padding(
+                            padding: const EdgeInsets.all(8.0),
+                            child: SizedBox(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    AppFunctions().formatFirebaseTimestamp(
+                                      Timestamp.fromDate(
+                                        entry.value!.timestamp!,
+                                      ),
+                                      TimeFormatType.time,
+                                    ),
+                                    style: Get.theme.textTheme.labelLarge!
+                                        .copyWith(
+                                          color: Get.theme.colorScheme.outline,
+                                        ),
+                                  ),
+                                  if (entry.value?.address?.isNotEmpty ?? false)
+                                    Text(
+                                      '  .',
+                                      style: Get.theme.textTheme.labelLarge!
+                                          .copyWith(
+                                            color:
+                                                Get.theme.colorScheme.outline,
+                                          ),
+                                    ),
+                                  if (entry.value?.address?.isNotEmpty ?? false)
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          left: 8.0,
+                                        ),
+                                        child: Text(
+                                          '${entry.value?.address}',
+                                          // overflow: TextOverflow.ellipsis,
+                                          style: Get.theme.textTheme.labelLarge!
+                                              .copyWith(
+                                                color: Get
+                                                    .theme
+                                                    .colorScheme
+                                                    .outline,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if ((entry.value?.labels?.isNotEmpty ?? false) &&
+                            !isKeyboardVisible)
+                          Padding(
+                            padding: const EdgeInsets.all(8.0),
+                            child: Wrap(
+                              alignment: WrapAlignment.start,
+                              spacing: 4.0,
+                              runSpacing: 4.0,
+                              children: entry.value!.labels!.map((label) {
+                                return InkWell(
+                                  onTap: () {
+                                    if (!widget.isTwoPane) {
+                                      Navigator.of(context).maybePop();
+                                    }
+                                    widget.searchController.text =
+                                        'tags > $label';
+                                    widget.searchController.openView();
+                                  },
+                                  child: Chip(
+                                    label: Text(label),
+                                    backgroundColor: Get
+                                        .theme
+                                        .colorScheme
+                                        .secondaryContainer,
+                                    labelStyle: Get.theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: Get
+                                              .theme
+                                              .colorScheme
+                                              .onSecondaryContainer,
+                                        ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        _moodRow(),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// "Mood: Good", or the first feeling's name when there is no score.
+  String? _moodLabel() {
+    final current = entry.value;
+    if (current == null) return null;
+    final word = moodWord(current);
+    return word == null ? null : 'Mood: $word';
+  }
+
+  /// Top bar: an outlined face to add a mood, Nib's face once scored, or a
+  /// soft circle in the first feeling's colour when there are only feelings.
+  Widget _moodButton() {
+    final current = entry.value;
+    if (current == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final label = _moodLabel();
+    final Widget icon;
+    if (moodScore(current.mood) != null) {
+      icon = MoodFace(score: current.mood!, size: 30, surface: _appBarColor());
+    } else if (label != null) {
+      final color = moodColor(current, theme.brightness)!;
+      icon = Container(
+        width: 26,
+        height: 26,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: moodTint(color, _appBarColor()),
+          border: Border.all(color: color, width: 1.5),
+        ),
+      );
+    } else {
+      icon = const Icon(Icons.add_reaction_outlined);
+    }
+    return IconButton(
+      tooltip: label ?? 'Add a mood',
+      onPressed: _openMoodSheet,
+      icon: icon,
+    );
+  }
+
+  /// Under the labels: the score's face and word and the picked feelings.
+  /// Tapping it opens the mood sheet.
+  Widget _moodRow() {
+    final current = entry.value;
+    if (current == null) return const SizedBox.shrink();
+    final score = moodScore(current.mood);
+    final picked = [for (final id in current.feelings) ?feelingById(id)];
+    if (score == null && picked.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final surface = theme.colorScheme.surface;
+    final textStyle = theme.textTheme.labelMedium?.copyWith(
+      color: theme.colorScheme.onSurface,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: Semantics(
+        button: true,
+        label: _moodLabel(),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _openMoodSheet,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (score != null) ...[
+                  MoodFace(score: score.value, size: 28),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(score.word, style: theme.textTheme.labelLarge),
+                  ),
+                ],
+                for (final f in picked)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: moodTint(
+                        moodScore(f.score)!.color(theme.brightness),
+                        surface,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(f.label, style: textStyle),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _appBarColor() => widget.isTwoPane
+      ? Color.lerp(
+          Get.theme.colorScheme.surfaceContainerHighest,
+          Get.theme.colorScheme.surface,
+          0.5,
+        )!
+      : Get.theme.colorScheme.surfaceContainerHighest;
 
   AppBar _journalTopAppBar(String title) {
     return AppBar(
@@ -402,15 +553,10 @@ class _JournalState extends State<Journal> {
         child: Text(title),
       ),
       centerTitle: false,
-      backgroundColor: widget.isTwoPane
-          ? Color.lerp(
-              Get.theme.colorScheme.surfaceContainerHighest,
-              Get.theme.colorScheme.surface,
-              0.5,
-            )
-          : Get.theme.colorScheme.surfaceContainerHighest,
+      backgroundColor: _appBarColor(),
       elevation: widget.isTwoPane ? 0 : 1,
       actions: [
+        _moodButton(),
         SizedBox(
           width: 41,
           child: PopupMenuButton(

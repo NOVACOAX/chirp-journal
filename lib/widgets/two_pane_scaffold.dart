@@ -18,6 +18,12 @@ class TwoPaneScaffold extends StatefulWidget {
   // * The detailBuilder returns the detail widget when an item is selected.
   // * clearDetail should be called to "close" the detail pane (e.g. on back).
 
+  /// Single-pane only: awaited when back is pressed on the detail, before it
+  /// closes (the new-entry mood prompt). One PopScope handles back for the
+  /// detail: when any PopScope on a route can't pop, Flutter calls every
+  /// onPopInvoked, so the detail mustn't add its own.
+  final Future<void> Function()? beforeCloseDetail;
+
   const TwoPaneScaffold({
     super.key,
     required this.mainPane,
@@ -27,6 +33,7 @@ class TwoPaneScaffold extends StatefulWidget {
     this.hideSecondaryPane = false,
     required this.showDetail,
     required this.setShowDetail,
+    this.beforeCloseDetail,
   });
 
   @override
@@ -34,8 +41,28 @@ class TwoPaneScaffold extends StatefulWidget {
 }
 
 class _TwoPaneScaffoldState extends State<TwoPaneScaffold> {
+  /// True while [TwoPaneScaffold.beforeCloseDetail] runs, so a second back
+  /// doesn't ask again.
+  bool _closing = false;
+
   void _clearDetail() {
     widget.setShowDetail(false);
+  }
+
+  Future<void> _closeDetailOnBack() async {
+    final before = widget.beforeCloseDetail;
+    if (!widget.showDetail || before == null) {
+      _clearDetail();
+      return;
+    }
+    if (_closing) return;
+    _closing = true;
+    try {
+      await before();
+    } finally {
+      _closing = false;
+      if (mounted) _clearDetail();
+    }
   }
 
   @override
@@ -47,7 +74,7 @@ class _TwoPaneScaffoldState extends State<TwoPaneScaffold> {
           return PopScope(
             canPop: !widget.showDetail,
             onPopInvokedWithResult: (bool didPop, _) {
-              if (!didPop) _clearDetail();
+              if (!didPop) _closeDetailOnBack();
             },
             child: IndexedStack(
               index: widget.showDetail ? 1 : 0,

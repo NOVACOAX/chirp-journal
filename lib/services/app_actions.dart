@@ -4,6 +4,7 @@ import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/entry_media.dart';
 import 'package:chirp_journal/services/home_rows.dart';
+import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/notification_planner.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/foundation.dart';
@@ -81,6 +82,7 @@ class AppActions {
       timestamp: DateTime.now(),
     );
     attachMedia(entry, media);
+    NewEntries.mark(entry.id!);
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
     selectedEntryId.value = entry.id!;
     Analytics.logEntryCreate(
@@ -97,6 +99,7 @@ class AppActions {
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       timestamp: DateTime.now(),
     );
+    NewEntries.mark(entry.id!);
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
     selectedEntryId.value = entry.id!;
     Analytics.logEntryCreate(

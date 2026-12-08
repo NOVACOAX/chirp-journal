@@ -10,6 +10,7 @@ import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/app_actions.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/services/search_index.dart';
@@ -151,6 +152,7 @@ class UserController extends GetxController {
     if (Get.isRegistered<JournalEntriesController>()) {
       Get.delete<JournalEntriesController>(force: true);
     }
+    NewEntries.clearAll();
     await AppFunctions().closeJournalBox();
   }
 }

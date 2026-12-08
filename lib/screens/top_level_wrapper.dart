@@ -16,9 +16,11 @@ import 'package:chirp_journal/screens/media/media.dart';
 import 'package:chirp_journal/screens/other/entry_list.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
+import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:chirp_journal/widgets/drawers_widget.dart';
+import 'package:chirp_journal/widgets/mood/mood_prompt.dart';
 import 'package:chirp_journal/widgets/two_pane_scaffold.dart';
 
 /// The `TopLevelWrapper` class is a StatefulWidget that manages a PageView with a
@@ -180,6 +182,12 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                                   setShowDetail: (bool value) {
                                     selectedEntryId.value = '';
                                   },
+                                  // * Phone: ask for a mood on the way out
+                                  // * of a new entry.
+                                  beforeCloseDetail: () => maybeAskForMood(
+                                    context,
+                                    selectedEntryId.value,
+                                  ),
                                 ),
                               ),
                             ),
@@ -758,6 +766,7 @@ class JournalCreationFloatingAction extends StatelessWidget {
             id: DateTime.now().microsecondsSinceEpoch.toString(),
             timestamp: DateTime.now(),
           );
+          NewEntries.mark(newEntry.id!);
           await JournalEntriesController.instance.saveEntriesToLocalStorage(
             newEntry,
           );

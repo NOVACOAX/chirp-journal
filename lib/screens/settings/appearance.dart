@@ -114,6 +114,15 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                 );
               },
             ),
+            const SizedBox(height: 16),
+            _header('Journal'),
+            SwitchListTile(
+              secondary: const Icon(Icons.add_reaction_outlined),
+              title: const Text('Ask for a mood on new entries'),
+              value: appData.value.askMoodOnNewEntry,
+              onChanged: (value) =>
+                  _save((data) => data.askMoodOnNewEntry = value),
+            ),
           ],
         );
       }),
