@@ -34,11 +34,17 @@ class _FakeEntries extends JournalEntriesController {
   // ignore: must_call_super
   void onClose() {}
 
+  /// Ids passed to [deleteEntry].
+  final deleted = <String>[];
+
   @override
   Future<void> saveEntriesToLocalStorage(dynamic entries) async {
     saved.add((entries as JournalModel).json);
     savedEntries.add(entries);
   }
+
+  @override
+  Future<void> deleteEntry({required String id}) async => deleted.add(id);
 }
 
 void main() {
@@ -103,6 +109,99 @@ void main() {
       expect(NewEntries.isNew('e1'), isTrue);
       await show(tester, open: false);
       expect(NewEntries.isNew('e1'), isFalse);
+    });
+  });
+
+  group('Empty new entries', () {
+    /// Makes e1 an entry created this session with nothing in it.
+    void blank() {
+      journalEntriesList[0] = JournalModel(
+        id: 'e1',
+        timestamp: DateTime(2026, 12, 9, 9),
+      );
+      NewEntries.mark('e1');
+    }
+
+    testWidgets('a new entry with only a prompt is not kept', (tester) async {
+      blank();
+      journalEntriesList[0].promptId = 'gratitude-01';
+      await show(tester, open: true);
+      await show(tester, open: false);
+      expect(entries.deleted, ['e1']);
+    });
+
+    testWidgets('a new entry with nothing in it is not kept', (tester) async {
+      blank();
+      await show(tester, open: true);
+      await show(tester, open: false);
+      expect(entries.deleted, ['e1']);
+    });
+
+    testWidgets('a new entry with only a mood is kept', (tester) async {
+      blank();
+      journalEntriesList[0].mood = 2;
+      await show(tester, open: true);
+      await show(tester, open: false);
+      expect(entries.deleted, isEmpty);
+    });
+
+    testWidgets('a new entry with only feelings is kept', (tester) async {
+      blank();
+      journalEntriesList[0].feelings = ['calm'];
+      await show(tester, open: true);
+      await show(tester, open: false);
+      expect(entries.deleted, isEmpty);
+    });
+
+    testWidgets('a new entry with text is kept', (tester) async {
+      blank();
+      await show(tester, open: true);
+      tester
+          .widget<QuillEditor>(find.byType(QuillEditor))
+          .controller
+          .replaceText(0, 0, 'Hello', null);
+      await tester.pump();
+      await show(tester, open: false);
+      expect(entries.deleted, isEmpty);
+    });
+
+    testWidgets('not kept after the mood prompt has been shown', (
+      tester,
+    ) async {
+      blank();
+      await show(tester, open: true);
+      // The mood prompt forgets the entry is new before it closes.
+      NewEntries.clear('e1');
+      await show(tester, open: false);
+      expect(entries.deleted, ['e1']);
+    });
+
+    testWidgets('an older entry left empty is kept', (tester) async {
+      journalEntriesList[0] = JournalModel(
+        id: 'e1',
+        timestamp: DateTime(2026, 12, 9, 9),
+      );
+      await show(tester, open: true);
+      await show(tester, open: false);
+      expect(entries.deleted, isEmpty);
+    });
+
+    testWidgets('kept while it is still selected (layout change)', (
+      tester,
+    ) async {
+      blank();
+      selectedEntryId.value = 'e1';
+      await show(tester, open: true);
+      await show(tester, open: false);
+      expect(entries.deleted, isEmpty);
+    });
+
+    testWidgets('kept when openEntry moves it into a route', (tester) async {
+      blank();
+      NewEntries.reopening('e1');
+      await show(tester, open: true);
+      await show(tester, open: false);
+      expect(entries.deleted, isEmpty);
     });
   });
 
@@ -203,10 +302,67 @@ void main() {
     });
 
     testWidgets('no suggestion on a re-opened entry', (tester) async {
-      blank();
-      NewEntries.clear('e1');
+      // Created before this session, so not marked new.
+      journalEntriesList[0] = JournalModel(
+        id: 'e1',
+        timestamp: DateTime(2026, 12, 9, 9),
+      );
       await show(tester, open: true);
       expect(find.byType(PromptSuggestion), findsNothing);
+    });
+
+    testWidgets('suggestion stays after picking a mood', (tester) async {
+      blank();
+      await show(tester, open: true);
+      await tester.tap(find.byTooltip('Add a mood'));
+      await settle(tester);
+      await tester.tap(find.text('Bad'));
+      await tester.pump();
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      expect(find.byType(PromptSuggestion), findsOneWidget);
+    });
+
+    testWidgets('no suggestion when that day already has an entry', (
+      tester,
+    ) async {
+      blank();
+      journalEntriesList.add(
+        JournalModel(
+          id: 'e0',
+          json: _text,
+          timestamp: DateTime(2026, 12, 9, 8),
+        ),
+      );
+      await show(tester, open: true);
+      expect(find.byType(PromptSuggestion), findsNothing);
+    });
+
+    testWidgets('an entry on another day does not stop the suggestion', (
+      tester,
+    ) async {
+      blank();
+      journalEntriesList.add(
+        JournalModel(
+          id: 'e0',
+          json: _text,
+          timestamp: DateTime(2026, 12, 8, 8),
+        ),
+      );
+      await show(tester, open: true);
+      expect(find.byType(PromptSuggestion), findsOneWidget);
+    });
+
+    testWidgets('a deleted entry that day does not stop the suggestion', (
+      tester,
+    ) async {
+      blank();
+      journalEntriesList.add(
+        JournalModel(id: 'e0', json: _text, timestamp: DateTime(2026, 12, 9, 8))
+          ..deletedAt = DateTime(2026, 12, 9, 8, 30),
+      );
+      await show(tester, open: true);
+      expect(find.byType(PromptSuggestion), findsOneWidget);
     });
 
     testWidgets('no suggestion once there is text', (tester) async {
@@ -307,6 +463,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(selectedEntryId.value, '');
       expect(events, ['pane saved', 'route opened']);
+    });
+
+    testWidgets('marks the entry it moves as reopening', (tester) async {
+      selectedEntryId.value = 'e1';
+      await tester.pumpWidget(
+        GetMaterialApp(
+          getPages: [
+            GetPage(name: RouteClass.journal, page: () => const SizedBox()),
+          ],
+          home: const SizedBox(),
+        ),
+      );
+      openEntry('e1');
+      await tester.pumpAndSettle();
+      expect(NewEntries.takeReopening('e1'), isTrue);
+      expect(NewEntries.takeReopening('e1'), isFalse);
     });
 
     testWidgets('leaves a different selection alone', (tester) async {

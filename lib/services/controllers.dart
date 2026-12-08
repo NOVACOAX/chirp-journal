@@ -429,7 +429,7 @@ class AppDataController extends GetxController {
 
     // * Set up a listener to update the observable whenever the Hive box changes
     appDataBox.listenable().addListener(() {
-      appData.value = appDataBox.get('user_data') ?? AppData();
+      publishAppData(appDataBox.get('user_data') ?? AppData());
       // * Update the theme whenever the user data changes
       updateTheme();
     });
@@ -481,4 +481,13 @@ class AppDataController extends GetxController {
     Get.changeThemeMode(settings.mode);
     return;
   }
+}
+
+/// Publishes [next] as the app data. Settings change the object in place
+/// and the box hands that same object back, which a plain assignment would
+/// treat as no change, so listeners (Home's daily prompt card) are always
+/// told.
+void publishAppData(AppData next) {
+  appData.value = next;
+  appData.refresh();
 }

@@ -1,4 +1,5 @@
 import 'package:chirp_journal/screens/journal/journal.dart';
+import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/mood/mood_prompt.dart';
@@ -14,6 +15,8 @@ Future<void> openEntry(String id) async {
     // * text over the route's edits. Closing it first makes it save now;
     // * waiting a frame lets it dispose before the route's editor reads
     // * the entry.
+    // * Closing it must not throw away a new entry that is still empty.
+    NewEntries.reopening(id);
     selectedEntryId.value = '';
     await WidgetsBinding.instance.endOfFrame;
   }

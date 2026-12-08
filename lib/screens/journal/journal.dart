@@ -86,10 +86,40 @@ class _JournalState extends State<Journal> {
   List<Prompt>? _shuffle;
   int _shuffleIndex = 0;
 
+  /// A prompt is suggested on a blank entry made this session (picking a
+  /// mood first doesn't count as writing), unless that day already has
+  /// another entry.
   bool _showSuggestion() {
     final current = entry.value;
     if (current?.id == null || current!.promptId != null) return false;
-    return NewEntries.isNew(current.id!) && !_hasText && mediaCount.value == 0;
+    if (!NewEntries.isCreated(current.id!)) return false;
+    if (_hasText || mediaCount.value > 0) return false;
+    return !_dayHasOtherEntry(current);
+  }
+
+  bool _dayHasOtherEntry(JournalModel current) {
+    final day = current.timestamp ?? DateTime.now();
+    for (final e in journalEntriesList) {
+      final at = e.timestamp;
+      if (e.id == current.id || e.isDeleted || at == null) continue;
+      if (at.year == day.year && at.month == day.month && at.day == day.day) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// A new entry left with nothing in it (a prompt alone doesn't count) is
+  /// thrown away as the editor closes. Not while it is still selected (the
+  /// pane rebuilt for a layout change) or being moved into a route.
+  void _discardIfBlank() {
+    final current = entry.value;
+    final id = current?.id;
+    if (id == null || current!.isDeleted) return;
+    if (NewEntries.takeReopening(id)) return;
+    if (!NewEntries.isCreated(id) || selectedEntryId.value == id) return;
+    if (!isBlankEntry(current)) return;
+    JournalEntriesController.instance.deleteEntry(id: id);
   }
 
   Prompt _suggested() {
@@ -201,6 +231,7 @@ class _JournalState extends State<Journal> {
   void dispose() {
     _entriesWorker?.dispose();
     saveJournal();
+    _discardIfBlank();
     // * Leaving an entry spends its new-entry prompt, as the phone's back
     // * does: otherwise the two-pane card would come back on re-opening.
     // * The phone and JournalPage ask before this runs.

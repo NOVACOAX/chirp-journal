@@ -373,7 +373,8 @@ BY-NC-SA like Nib). Picking today's prompt is in `lib/services/prompts.dart`.
 - **Data**: an entry stores only `promptId`, which syncs. The prompt shows as a header above the entry, not as text in it. The header has a remove button, with Undo.
 - **Today's prompt**: one per day, worked out from the date (never stored), so it is the same all day on every device. It leans on the latest mood from the last 3 days without saying so. After a hard day (score 1 or 2) it picks from gratitude, small joys and comfort. After an okay day it picks from noticing, curiosity and people. After a good day it picks from savouring, looking ahead and people. Prompts used in the last 90 days are skipped.
 - **Where it shows**: a card at the top of Home (hidden once there is an entry today, or with Settings, Appearance, "Daily prompt" off, `AppData.showDailyPrompt`, HiveField 23). It is also the daily reminder's text: tapping the reminder opens a new entry with that prompt.
-- **Blank page**: a new, empty entry suggests today's prompt, with shuffle ("Another prompt") and "Use this". Typing or adding media hides it.
+- **Blank page**: a new, empty entry suggests today's prompt, with shuffle ("Another prompt") and "Use this", unless that day already has an entry. Typing or adding media hides it; picking a mood doesn't.
+- **Empty entries**: a new entry left with nothing in it, or only a prompt, is thrown away when the editor closes. A mood or feelings alone are enough to keep it.
 - **Library**: drawer item "Prompts" (`/prompts`), every prompt by topic. Tapping one starts an entry from it.
 
 Rest of Phase 3, in this order (3.4 to 3.7):

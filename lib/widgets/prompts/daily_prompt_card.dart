@@ -37,7 +37,7 @@ class DailyPromptCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       child: Card.filled(
         margin: EdgeInsets.zero,
         color: scheme.surfaceContainerHigh,
