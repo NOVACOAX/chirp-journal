@@ -26,37 +26,61 @@ class MoodFace extends StatelessWidget {
   /// What the chip sits on, for the tint. Defaults to `colorScheme.surface`.
   final Color? surface;
 
+  // * Drawing units from NibMascot's painter: close-up view is 340 square
+  // * starting (86, 28), full view is 528 square starting (-8, -8). The
+  // * close-up's centre (256, 198) is the chip centre; _headX/_headY are
+  // * that point's offset inside the full view box.
+  static const double _closeUpSide = 340;
+  static const double _fullSide = 528;
+  static const double _headX = 256 + 8;
+  static const double _headY = 198 + 8;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final mood = moodScore(score) ?? moodScores[2];
     final color = mood.color(theme.brightness);
+    // * Nib is drawn whole (nothing cropped or clipped): the full-body view
+    // * is scaled and offset so the head sits exactly where the head-only
+    // * close-up view puts it, and the body/tail spill out of the chip.
+    final scale = size * 0.86 / _closeUpSide;
+    final nibSide = _fullSide * scale;
     final nib = NibMascot.expression(
       mood.face,
-      closeUp: true,
-      size: size * 0.86,
+      size: nibSide,
       semanticLabel: null,
     );
     final media = MediaQuery.maybeOf(context) ?? const MediaQueryData();
     return Container(
       width: size,
       height: size,
-      alignment: Alignment.center,
+      clipBehavior: Clip.none,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: moodTint(color, surface ?? theme.colorScheme.surface),
         border: selected ? Border.all(color: color, width: 1.5) : null,
       ),
-      child: ExcludeSemantics(
-        // * Reduce-motion mode is how Nib draws its resting frame without
-        // * ticking, so a still face costs nothing. Always wrapping keeps
-        // * Nib's state when [animate] flips, so it blends instead of resetting.
-        child: MediaQuery(
-          data: media.copyWith(
-            disableAnimations: !animate || media.disableAnimations,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: size / 2 - _headX * scale,
+            top: size / 2 - _headY * scale,
+            width: nibSide,
+            height: nibSide,
+            child: ExcludeSemantics(
+              // * Reduce-motion mode is how Nib draws its resting frame without
+              // * ticking, so a still face costs nothing. Always wrapping keeps
+              // * Nib's state when [animate] flips, so it blends instead of resetting.
+              child: MediaQuery(
+                data: media.copyWith(
+                  disableAnimations: !animate || media.disableAnimations,
+                ),
+                child: nib,
+              ),
+            ),
           ),
-          child: nib,
-        ),
+        ],
       ),
     );
   }
