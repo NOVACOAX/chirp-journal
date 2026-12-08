@@ -87,6 +87,19 @@ class _DoodlePainter extends CustomPainter {
 final LinkedHashMap<(MoodScene, Color), ui.Picture> _tiles = LinkedHashMap();
 const int _maxTiles = 4;
 
+/// [d]'s path at its real size, turned and moved into place (plus [shift]).
+/// The path itself is scaled, not the canvas: scaling the canvas makes the
+/// renderer work out curves at unit size, so circles come out as polygons.
+Path placedPath(PlacedDoodle d, Offset shift) {
+  final c = d.center + shift;
+  final m = Matrix4.identity()
+    ..translateByDouble(c.dx, c.dy, 0, 1)
+    ..rotateZ(d.angle)
+    ..translateByDouble(-d.size / 2, -d.size / 2, 0, 1)
+    ..scaleByDouble(d.size, d.size, 1, 1);
+  return d.doodle().transform(m.storage);
+}
+
 ui.Picture _tilePicture(MoodScene scene, Color stroke) {
   final key = (scene, stroke);
   final cached = _tiles.remove(key);
@@ -99,24 +112,17 @@ ui.Picture _tilePicture(MoodScene scene, Color stroke) {
   final paint = Paint()
     ..style = PaintingStyle.stroke
     ..color = stroke
+    ..strokeWidth = _strokeWidth
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
   for (final d in layoutDoodles(scene)) {
-    final path = d.doodle();
-    paint.strokeWidth = _strokeWidth / d.size;
     // A doodle near an edge spills into the next tile, so draw it again one
     // tile across to keep the seams invisible.
     for (final dy in const [-doodleTile, 0.0, doodleTile]) {
       for (final dx in const [-doodleTile, 0.0, doodleTile]) {
-        final c = d.center + Offset(dx, dy);
-        if (!bounds.inflate(d.size).contains(c)) continue;
-        canvas.save();
-        canvas.translate(c.dx, c.dy);
-        canvas.rotate(d.angle);
-        canvas.translate(-d.size / 2, -d.size / 2);
-        canvas.scale(d.size);
-        canvas.drawPath(path, paint);
-        canvas.restore();
+        final shift = Offset(dx, dy);
+        if (!bounds.inflate(d.size).contains(d.center + shift)) continue;
+        canvas.drawPath(placedPath(d, shift), paint);
       }
     }
   }

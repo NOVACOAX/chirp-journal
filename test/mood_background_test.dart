@@ -1,5 +1,7 @@
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/widgets/backgrounds/doodle_layout.dart';
+import 'package:chirp_journal/widgets/backgrounds/doodles.dart';
 import 'package:chirp_journal/services/moods.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/backgrounds/mood_background.dart';
@@ -74,6 +76,36 @@ void main() {
     final dark = _scheme(Brightness.dark);
     expect(doodleStroke(5, light), moodScore(5)!.light.withValues(alpha: 0.34));
     expect(doodleStroke(1, dark), moodScore(1)!.dark.withValues(alpha: 0.26));
+  });
+
+  test('doodle paths are scaled to their real size before drawing', () {
+    // Scaling the canvas instead makes Android draw curves at unit size and
+    // stretch them, so circles come out as octagons.
+    const placed = PlacedDoodle(
+      doodle: ring,
+      center: Offset(100, 50),
+      size: 40,
+      angle: 0,
+      kind: DoodleKind.filler,
+    );
+    final bounds = placedPath(placed, Offset.zero).getBounds();
+    expect(bounds.center.dx, closeTo(100, 0.5));
+    expect(bounds.center.dy, closeTo(50, 0.5));
+    // ring() has radius 0.32 of the box.
+    expect(bounds.width, closeTo(0.64 * 40, 0.5));
+  });
+
+  test('placed paths shift by a tile offset', () {
+    const placed = PlacedDoodle(
+      doodle: ring,
+      center: Offset(10, 10),
+      size: 20,
+      angle: 0.3,
+      kind: DoodleKind.filler,
+    );
+    final bounds = placedPath(placed, const Offset(360, 0)).getBounds();
+    expect(bounds.center.dx, closeTo(370, 0.5));
+    expect(bounds.center.dy, closeTo(10, 0.5));
   });
 
   testWidgets('paints for every score', (tester) async {
