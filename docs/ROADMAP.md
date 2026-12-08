@@ -1,6 +1,6 @@
 # Chirp Journal roadmap
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 
 This is the list of what still needs to be built, in order. Each phase builds on
 the one before it, so finish a phase before starting the next unless a task says
@@ -8,8 +8,8 @@ it can run in parallel.
 
 - [Decisions already made](#decisions-already-made)
 - [Phase 0: stabilize (done)](#phase-0-stabilize-done)
-- [Phase 1: foundations](#phase-1-foundations)
-- [Phase 2: sync, self-hosted server, open source](#phase-2-sync-self-hosted-server-open-source)
+- [Phase 1: foundations (done)](#phase-1-foundations-done)
+- [Phase 2: sync, self-hosted server, open source (done)](#phase-2-sync-self-hosted-server-open-source-done)
 - [Phase 3: moods, look and feel, habits](#phase-3-moods-look-and-feel-habits)
 - [Phase 4: capture anywhere](#phase-4-capture-anywhere)
 - [Phase 5: the vault](#phase-5-the-vault)
@@ -48,15 +48,15 @@ Merged to `main` on 2026-12-07.
 - One 512 px JPEG thumbnail per photo, made in the background at most two at a time. The home list builds lazily by month.
 - CI (`.github/workflows/ci.yml`) runs analyze, tests and a generated-code check on every PR. The Play Store workflow runs tests first and gives each build a unique version code.
 
-Still to check on a real phone: a launch on an install that used to crash, a Chirp ZIP import, a Drive restore, and fast scrolling.
+Checked on an Android phone on 2026-12-08.
 
 ---
 
-## Phase 1: foundations
+## Phase 1: foundations (done)
 
 Goal: the data model and settings everything else needs, plus the quick wins.
 
-### 1.1 Data model migration (done, not yet tested on a phone)
+### 1.1 Data model migration (done, tested on Android)
 
 Fields 13–19 added. Records from before the migration get `updatedAt` from
 `timestamp` (or the epoch). A deleted entry becomes a tombstone that keeps only
@@ -81,7 +81,7 @@ Add one batch of Hive fields to `JournalModel`, starting at field 13. Never reus
 - Give every new field a `defaultValue` and extend `test/hive_migration_test.dart` with a record written by the current version.
 - Set `updatedAt` on every save. Deleting an entry sets `deletedAt` instead of removing it; lists, calendar, media and export ignore tombstoned entries. Purge tombstones older than 60 days once every device has synced.
 
-### 1.2 Drive reliability (done, not yet tested on a phone)
+### 1.2 Drive reliability (done, tested on Android)
 
 All Drive calls go through `lib/services/drive_client.dart`. Interrupted
 uploads resume from the byte Drive reports. A backup reports which media
@@ -94,7 +94,7 @@ queued for upload again.
 - Apply the same retry policy to uploads.
 - Show which files failed after a restore instead of a single generic error.
 
-### 1.3 Search (done, not yet tested on a phone)
+### 1.3 Search (done, tested on Android)
 
 Index and matching live in `lib/services/search_index.dart`. Results and
 filter chips are in `lib/widgets/search_results.dart`. The mood filter will be
@@ -108,7 +108,7 @@ The current search only filters by favorite, label and place.
 - Highlight the match in the results.
 - AI search ("day at the beach") is in [Phase 6](#64-smart-search).
 
-### 1.4 Notifications (done, not yet tested on a phone)
+### 1.4 Notifications (done, tested on Android)
 
 Planning is in `lib/services/notification_planner.dart` and scheduling is in
 `lib/services/notifications.dart`. Notifications are planned 14 days ahead,
@@ -126,7 +126,7 @@ One notification service on `flutter_local_notifications`, with a settings scree
 - **Streak alert**: in the evening if today's entry is missing and the streak is at least 2 days.
 - Request permission on first enable (Android 13+ and iOS). Reschedule after reboot and time-zone changes.
 
-### 1.5 Theme (done, not yet tested on a phone)
+### 1.5 Theme (done, tested on Android)
 
 Settings → Appearance (it wasn't linked from anywhere before) offers System,
 Light or Dark, "Use your phone's colors", the three presets, and a custom
@@ -136,7 +136,7 @@ choices. The old `isDarkMode` field was never applied and is now unused.
 - Follow the phone's colors (Material You `dynamic_color` on Android 12+), with the existing presets as fallback.
 - A custom seed color picker. Light, dark or follow system.
 
-### 1.6 Pinned entries (done, not yet tested on a phone)
+### 1.6 Pinned entries (done, tested on Android)
 
 Pinned entries also stay in their month, so the timeline has no gaps. The
 vertical Pinned list was replaced by the Pinned row in 1.10.
@@ -185,7 +185,7 @@ Needs an Apple developer account ($99 a year):
 - Get the iOS build compiling and running in the simulator with every plugin.
 - Note what can't be done without a developer account: installing on a device, push notifications, iCloud and TestFlight.
 
-### 1.9 Clean-up (done, not yet tested on a phone)
+### 1.9 Clean-up (done, tested on Android)
 
 `flutter analyze` reports no issues, and CI now fails on any warning or info.
 Long-pressing the app icon shows four shortcuts: New entry, Take a photo, Add
@@ -196,13 +196,11 @@ the Phase 4 widgets.
 - Fix the analyzer warnings so CI can switch to fatal warnings.
 - Wire up the quick actions that `main.dart` already registers (their handlers do nothing yet). Full widgets come in Phase 4.
 
-### 1.10 Home: On This Day and pinned rows (done, not yet tested on a phone)
+### 1.10 Home: On This Day and pinned rows (done, tested on Android)
 
 The widgets are in `lib/screens/home/home_rows.dart`. The rules (the On This
 Day query, the pin limit, the "1 year ago" labels) are in
-`lib/services/home_rows.dart` and shared with the notification. The cards
-haven't been looked at on a screen yet, because Home needs a signed-in
-account.
+`lib/services/home_rows.dart` and shared with the notification.
 
 One horizontal row at the top of Home, above the month timeline, to save
 vertical space: On This Day cards first, then pinned cards, with a thin
@@ -220,9 +218,13 @@ This Day header, or "Pinned" when there's nothing on this date. Today the pinned
 
 ---
 
-## Phase 2: sync, self-hosted server, open source
+## Phase 2: sync, self-hosted server, open source (done)
 
-### 2.1 Sync engine (done, not yet tested on a phone)
+Tested by hand on an Android phone on 2026-12-08: Drive sync, server sync,
+sign-in and account linking. Not yet run on the iPhone simulator past the
+Welcome screen. The items left below don't block Phase 3.
+
+### 2.1 Sync engine (done, tested on Android)
 
 `lib/services/sync/sync_engine.dart` merges the journal with any
 `SyncBackend` (`sync_backend.dart`). Each entry travels as one record: the
@@ -246,7 +248,7 @@ on a phone.
 Decided 2026-12-08: Drive data is not encrypted (the app folder is private
 to the app; the vault in Phase 5 encrypts hidden entries).
 
-### 2.2 Drive sync v2 (done, not yet tested on a phone)
+### 2.2 Drive sync v2 (done, tested on Android)
 
 `lib/services/sync/drive_sync_backend.dart`. In `appDataFolder`:
 `entry-<id>.json` per entry, `media-<md5>` per media file and
@@ -259,7 +261,7 @@ old backup again gets merged again, but its own restores no longer find
 media. Replaces `backup_restore.dart` and `auto_backup.dart`; Google tokens
 are no longer stored in `AppData`.
 
-### 2.3 Self-hosted server (done, not yet tested on a phone)
+### 2.3 Self-hosted server (done, tested on Android)
 
 Separate public repository, [`NOVACOAX/chirp-journal-server`](https://github.com/NOVACOAX/chirp-journal-server):
 Dart, `shelf`, SQLite, a scratch Docker image (CI builds, smoke-tests and
@@ -304,9 +306,10 @@ rest of the app only sees `uid`, which names the journal box.
 - In server mode, feedback (Firestore) is unavailable and the email can't
   change.
 
+Tested on Android on 2026-12-08: server sign-in, encrypted sync, linking
+to a Chirp account and "Use only my server". Not yet run on the iPhone.
+
 Still to do:
-- Try the account flows by hand on a phone. (The sync tests pass on
-  Android; not yet run on the iPhone.)
 - PBKDF2 at 310,000 iterations takes about 5 s on a mid-range Android
   phone (1 s on a Mac), because it runs in Dart on a background isolate
   where plugins aren't available. cryptography_flutter's native PBKDF2
