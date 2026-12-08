@@ -133,6 +133,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               onChanged: (value) =>
                   _save((data) => data.moodBackgrounds = value),
             ),
+            SwitchListTile(
+              secondary: const Icon(Icons.lightbulb_outline),
+              title: const Text('Daily prompt'),
+              subtitle: const Text(
+                'A prompt to write about at the top of Home',
+              ),
+              value: appData.value.showDailyPrompt,
+              onChanged: (value) =>
+                  _save((data) => data.showDailyPrompt = value),
+            ),
           ],
         );
       }),

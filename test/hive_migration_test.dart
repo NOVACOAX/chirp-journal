@@ -267,6 +267,18 @@ void main() {
     expect(box.get('user_data')!.moodBackgrounds, isTrue);
   });
 
+  test('AppData without field 23 reads showDailyPrompt as true', () async {
+    Hive.init(tempDir.path);
+    Hive.registerAdapter(_LegacyAppDataAdapter(), override: true);
+    final legacyBox = await Hive.openBox<AppData>('AppData');
+    await legacyBox.put('user_data', AppData());
+    await legacyBox.close();
+
+    Hive.registerAdapter(AppDataAdapter(), override: true);
+    final box = await Hive.openBox<AppData>('AppData');
+    expect(box.get('user_data')!.showDailyPrompt, isTrue);
+  });
+
   test('JournalModel with no timestamp gets an epoch updatedAt', () async {
     Hive.init(tempDir.path);
     Hive.registerAdapter(_PrePhase1JournalAdapter(), override: true);

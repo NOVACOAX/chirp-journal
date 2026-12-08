@@ -41,13 +41,14 @@ class AppDataAdapter extends TypeAdapter<AppData> {
       ..followSystemColors = fields[19] == null ? true : fields[19] as bool
       ..customSeedColor = fields[20] as int?
       ..askMoodOnNewEntry = fields[21] == null ? true : fields[21] as bool
-      ..moodBackgrounds = fields[22] == null ? true : fields[22] as bool;
+      ..moodBackgrounds = fields[22] == null ? true : fields[22] as bool
+      ..showDailyPrompt = fields[23] == null ? true : fields[23] as bool;
   }
 
   @override
   void write(BinaryWriter writer, AppData obj) {
     writer
-      ..writeByte(22)
+      ..writeByte(23)
       ..writeByte(0)
       ..write(obj.directory)
       ..writeByte(1)
@@ -91,7 +92,9 @@ class AppDataAdapter extends TypeAdapter<AppData> {
       ..writeByte(21)
       ..write(obj.askMoodOnNewEntry)
       ..writeByte(22)
-      ..write(obj.moodBackgrounds);
+      ..write(obj.moodBackgrounds)
+      ..writeByte(23)
+      ..write(obj.showDailyPrompt);
   }
 
   @override

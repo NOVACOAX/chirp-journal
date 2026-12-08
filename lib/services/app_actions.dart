@@ -10,6 +10,7 @@ import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/screens/journal/journal_page.dart';
 
 /// Actions started from outside the app's own screens: notification taps
 /// and home-screen quick actions.
@@ -102,6 +103,34 @@ class AppActions {
     NewEntries.mark(entry.id!);
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
     selectedEntryId.value = entry.id!;
+    Analytics.logEntryCreate(
+      page: NewEntryPageType.home,
+      buttonClicked: button,
+    );
+    return entry;
+  }
+
+  /// Creates an entry that starts from prompt [promptId] and opens it.
+  /// With [overCurrentScreen] it opens on top of the current screen (for
+  /// screens pushed over Home, like the prompt library); otherwise it opens
+  /// the way the + button does.
+  static Future<JournalModel> startEntryFromPrompt(
+    String promptId, {
+    required NewEntryButtonType button,
+    bool overCurrentScreen = false,
+  }) async {
+    final entry = JournalModel(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      timestamp: DateTime.now(),
+      promptId: promptId,
+    );
+    NewEntries.mark(entry.id!);
+    await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
+    if (overCurrentScreen) {
+      openEntry(entry.id!);
+    } else {
+      selectedEntryId.value = entry.id!;
+    }
     Analytics.logEntryCreate(
       page: NewEntryPageType.home,
       buttonClicked: button,

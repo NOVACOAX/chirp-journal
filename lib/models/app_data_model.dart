@@ -80,4 +80,8 @@ class AppData extends HiveObject {
   /// Draw mood doodles behind entries.
   @HiveField(22, defaultValue: true)
   bool moodBackgrounds = true;
+
+  /// Show today's writing prompt at the top of Home.
+  @HiveField(23, defaultValue: true)
+  bool showDailyPrompt = true;
 }

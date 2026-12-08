@@ -122,7 +122,8 @@ enum NewEntryButtonType {
   floatingActionButton,
   calendarDateButton,
   notification,
-  quickAction;
+  quickAction,
+  prompt;
 
   String get name => toString().split('.').last;
 }
