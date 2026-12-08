@@ -322,8 +322,8 @@ Still to do:
 ### 2.4 Open source
 
 - Licenses: AGPL-3.0 for the server, so hosted copies must share changes. The app is GPL-3.0-or-later with an app-store permission (decided 2026-12-07, see `LICENSE` and `NOTICE.md`). Nib's art and the illustrations under CC BY-NC-SA 4.0 or kept proprietary.
-- Move Firebase config files out of the repo and supply them through CI secrets. Add example files with placeholders.
-- Scan the whole git history for secrets (`gitleaks`). Rotate anything found before the repo goes public.
+- Decided 2026-12-08: the Firebase client config stays in the repo. It identifies the project but isn't a secret (data is protected by the security rules and API key restrictions), and it's already in the public history. Contributors use their own project with `flutterfire configure` (see CONTRIBUTING.md).
+- Done 2026-12-08: gitleaks over the full history of both repos. The server is clean; the app's only findings are the Firebase client keys and CocoaPods checksums, recorded in `.gitleaksignore`. GitHub private vulnerability reporting is on for both repos.
 - Done: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue
   templates and `docs/ARCHITECTURE.md` in both repos (the server's without
   an architecture guide; its CONTRIBUTING.md covers the layout).

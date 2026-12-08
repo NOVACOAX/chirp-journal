@@ -1,0 +1,15 @@
+# Reviewed 2026-12-08. Firebase client config (identifies the project; not a
+# secret, protected by security rules and key restrictions) and CocoaPods
+# checksums that look like keys. gitleaks fingerprints, no secret values.
+8156d396dd8513e7a5a97172f0face2386b07af2:ios/Podfile.lock:generic-api-key:1884
+8156d396dd8513e7a5a97172f0face2386b07af2:ios/Podfile.lock:generic-api-key:1898
+8156d396dd8513e7a5a97172f0face2386b07af2:ios/Podfile.lock:generic-api-key:1908
+8156d396dd8513e7a5a97172f0face2386b07af2:ios/Podfile.lock:generic-api-key:1909
+8156d396dd8513e7a5a97172f0face2386b07af2:ios/Podfile.lock:generic-api-key:1945
+8156d396dd8513e7a5a97172f0face2386b07af2:ios/Podfile.lock:generic-api-key:1951
+8156d396dd8513e7a5a97172f0face2386b07af2:ios/Podfile.lock:generic-api-key:1963
+9b6f577a7fe1eee923f6df8456e671c01840cee7:lib/config/firebase_options.dart:gcp-api-key:44
+9b6f577a7fe1eee923f6df8456e671c01840cee7:lib/config/firebase_options.dart:gcp-api-key:54
+9b6f577a7fe1eee923f6df8456e671c01840cee7:lib/config/firebase_options.dart:gcp-api-key:62
+9b6f577a7fe1eee923f6df8456e671c01840cee7:lib/config/firebase_options.dart:gcp-api-key:73
+9b6f577a7fe1eee923f6df8456e671c01840cee7:lib/config/firebase_options.dart:gcp-api-key:84
