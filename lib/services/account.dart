@@ -303,6 +303,7 @@ class AccountService extends GetxService {
           username: email,
           password: password,
           deviceName: deviceName,
+          deviceId: SyncService.instance.deviceId,
         );
       } on ServerException catch (e) {
         if (e.code != 'bad_credentials') rethrow;
@@ -312,6 +313,7 @@ class AccountService extends GetxService {
           username: email,
           password: password,
           deviceName: deviceName,
+          deviceId: SyncService.instance.deviceId,
           signupCode: signupCode,
         );
       } on ServerException catch (e) {
@@ -364,6 +366,7 @@ class AccountService extends GetxService {
           username: linked.username,
           password: password,
           deviceName: SyncService.instance.deviceName,
+          deviceId: SyncService.instance.deviceId,
         );
       } finally {
         client.close();
@@ -467,6 +470,7 @@ class AccountService extends GetxService {
       final fresh = await client.loginWithAuthKey(
         session,
         deviceName: SyncService.instance.deviceName,
+        deviceId: SyncService.instance.deviceId,
       );
       return client.changePassword(
         fresh,
@@ -606,12 +610,14 @@ class AccountService extends GetxService {
               username: email.trim(),
               password: password,
               deviceName: deviceName,
+              deviceId: SyncService.instance.deviceId,
               signupCode: signupCode,
             )
           : await client.login(
               username: email.trim(),
               password: password,
               deviceName: deviceName,
+              deviceId: SyncService.instance.deviceId,
             );
     } finally {
       client.close();

@@ -13,6 +13,7 @@ class FakeBackend implements SyncBackend {
   final mediaFiles = <String, List<int>>{};
   final mediaCreated = <String, DateTime>{};
   final devices = <String, SyncDevice>{};
+  final deletedDevices = <String>[];
   List<SyncRecord> legacy = [];
   bool legacyFinished = false;
   int version = 0;
@@ -100,6 +101,12 @@ class FakeBackend implements SyncBackend {
   Future<List<SyncDevice>> listDevices() async => devices.values.toList();
 
   @override
+  Future<void> deleteDevice(String id) async {
+    deletedDevices.add(id);
+    devices.remove(id);
+  }
+
+  @override
   Future<void> close() async {}
 }
 
@@ -160,6 +167,7 @@ class Phone {
   final DirMedia media;
   final store = MemoryState();
   DateTime now = DateTime(2026, 6, 1, 12);
+  List<String> retiredIds = const [];
 
   SyncEngine engine(SyncBackend backend, {String prefix = 'drive/'}) =>
       SyncEngine(
@@ -170,6 +178,7 @@ class Phone {
         hashes: PrefixedSyncStateStore(store, 'hash/'),
         deviceId: name,
         deviceName: name,
+        retiredDeviceIds: retiredIds,
         clock: () => now,
       );
 
@@ -223,6 +232,21 @@ void main() {
     await b.sync(drive);
 
     expect(b.entries.get('e1')!.json, 'beach day');
+  });
+
+  test('a phone removes the id it went by before, once', () async {
+    drive.devices['old-a'] = SyncDevice(
+      id: 'old-a',
+      name: 'a',
+      lastSyncAt: DateTime(2026, 5, 1),
+    );
+    a.retiredIds = ['old-a'];
+
+    await a.sync(drive);
+    await a.sync(drive);
+
+    expect(drive.devices.keys, ['a']);
+    expect(drive.deletedDevices, ['old-a']);
   });
 
   test('the newer edit wins on both phones', () async {

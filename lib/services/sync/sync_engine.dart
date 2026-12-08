@@ -93,6 +93,7 @@ class SyncEngine {
     required this.hashes,
     required this.deviceId,
     required this.deviceName,
+    this.retiredDeviceIds = const [],
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -103,6 +104,10 @@ class SyncEngine {
   final SyncStateStore hashes;
   final String deviceId;
   final String deviceName;
+
+  /// Ids this phone went by before. Each is removed from the backend once,
+  /// so the phone isn't listed twice.
+  final List<String> retiredDeviceIds;
   final DateTime Function() _clock;
 
   static const purgeInterval = Duration(days: 1);
@@ -120,6 +125,7 @@ class SyncEngine {
   static const _lastMediaCleanupKey = 'lastMediaCleanupAt';
   static const lastSyncKey = 'lastSyncAt';
   static String _syncedKey(String id) => 'synced/$id';
+  static String _retiredKey(String id) => 'retired/$id';
   static String _hashKey(String name) => name;
   static String _pendingKey(String name) => 'pending/$name';
 
@@ -148,6 +154,11 @@ class SyncEngine {
     await backend.putDevice(
       SyncDevice(id: deviceId, name: deviceName, lastSyncAt: startedAt),
     );
+    for (final id in retiredDeviceIds) {
+      if (id == deviceId || state.read(_retiredKey(id)) == true) continue;
+      await backend.deleteDevice(id);
+      await state.write(_retiredKey(id), true);
+    }
     if (legacy.isEmpty) {
       await _purgeTombstones(startedAt);
       await _cleanUpMedia(startedAt);

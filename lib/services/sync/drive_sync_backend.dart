@@ -332,5 +332,13 @@ class DriveSyncBackend implements SyncBackend {
   }
 
   @override
+  Future<void> deleteDevice(String id) async {
+    for (final fileId in await drive.findAppDataFileIds(deviceName(id))) {
+      await drive.deleteFile(fileId);
+    }
+    _deviceFileIds.remove(id);
+  }
+
+  @override
   Future<void> close() async => drive.close();
 }

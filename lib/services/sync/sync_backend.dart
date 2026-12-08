@@ -168,5 +168,8 @@ abstract class SyncBackend {
 
   Future<List<SyncDevice>> listDevices();
 
+  /// Removes device [id]; nothing happens if there is none.
+  Future<void> deleteDevice(String id);
+
   Future<void> close();
 }

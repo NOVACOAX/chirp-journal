@@ -27,6 +27,7 @@ class ServerSession {
     required this.journalKey,
     this.authKey,
     this.kdf,
+    this.deviceId,
   });
 
   final Uri url;
@@ -40,15 +41,26 @@ class ServerSession {
   final List<int>? authKey;
   final KdfParams? kdf;
 
-  ServerSession copyWith({String? token, List<int>? authKey, KdfParams? kdf}) =>
-      ServerSession(
-        url: url,
-        username: username,
-        token: token ?? this.token,
-        journalKey: journalKey,
-        authKey: authKey ?? this.authKey,
-        kdf: kdf ?? this.kdf,
-      );
+  /// The app install the server knows this session belongs to, once it
+  /// has been told (see [ServerClient.claimSession]).
+  final String? deviceId;
+
+  /// A new [token] is a new server session, which the server hasn't tied
+  /// to an install yet, so [deviceId] goes unless given.
+  ServerSession copyWith({
+    String? token,
+    List<int>? authKey,
+    KdfParams? kdf,
+    String? deviceId,
+  }) => ServerSession(
+    url: url,
+    username: username,
+    token: token ?? this.token,
+    journalKey: journalKey,
+    authKey: authKey ?? this.authKey,
+    kdf: kdf ?? this.kdf,
+    deviceId: deviceId ?? (token == null ? this.deviceId : null),
+  );
 
   /// Whether this account uses [email] as its username (the server
   /// compares usernames without case).
@@ -63,6 +75,7 @@ class ServerSession {
     if (authKey != null) 'authKey': base64.encode(authKey!),
     if (kdf != null) 'salt': base64.encode(kdf!.salt),
     if (kdf != null) 'iterations': kdf!.iterations,
+    if (deviceId != null) 'deviceId': deviceId!,
   };
 
   static ServerSession? fromJson(Object? raw) {
@@ -73,7 +86,7 @@ class ServerSession {
     if (url == null || username is! String || token is! String) return null;
     if (key is! String) return null;
     final authKey = raw['authKey'], salt = raw['salt'];
-    final iterations = raw['iterations'];
+    final iterations = raw['iterations'], deviceId = raw['deviceId'];
     return ServerSession(
       url: url,
       username: username,
@@ -83,6 +96,7 @@ class ServerSession {
       kdf: salt is String && iterations is int
           ? KdfParams(salt: base64.decode(salt), iterations: iterations)
           : null,
+      deviceId: deviceId is String ? deviceId : null,
     );
   }
 }
@@ -243,6 +257,7 @@ class ServerClient {
     required String username,
     required String password,
     required String deviceName,
+    String? deviceId,
     String? signupCode,
   }) async {
     final params = KdfParams.generate();
@@ -259,6 +274,7 @@ class ServerClient {
           'iterations': params.iterations,
           'wrappedKey': await wrapJournalKey(keys.unlockKey, journalKey),
           'deviceName': deviceName,
+          if (deviceId != null) 'deviceId': deviceId,
           if (signupCode != null && signupCode.isNotEmpty)
             'signupCode': signupCode,
         },
@@ -280,6 +296,7 @@ class ServerClient {
     required String username,
     required String password,
     required String deviceName,
+    String? deviceId,
   }) async {
     final kdf = await params(username);
     final keys = await derivePasswordKeys(password, kdf);
@@ -291,6 +308,7 @@ class ServerClient {
           'username': username,
           'authKey': base64.encode(keys.authKey),
           'deviceName': deviceName,
+          if (deviceId != null) 'deviceId': deviceId,
         },
       ),
     );
@@ -325,6 +343,7 @@ class ServerClient {
   Future<ServerSession> loginWithAuthKey(
     ServerSession old, {
     required String deviceName,
+    String? deviceId,
   }) async {
     final authKey = old.authKey;
     if (authKey == null) {
@@ -338,6 +357,7 @@ class ServerClient {
           'username': old.username,
           'authKey': base64.encode(authKey),
           'deviceName': deviceName,
+          if (deviceId != null) 'deviceId': deviceId,
         },
       ),
     );
@@ -347,6 +367,19 @@ class ServerClient {
 
   Future<void> logout() async {
     await _send('POST', '/v1/auth/logout', ok: {204, 401});
+  }
+
+  /// Tells the server this session is app install [deviceId], called
+  /// [deviceName]. The server ends the install's other sessions, left by
+  /// earlier sign-ins. Returns false when the server can't do this yet.
+  Future<bool> claimSession(String deviceId, String deviceName) async {
+    final r = await _send(
+      'PUT',
+      '/v1/auth/session',
+      json: {'deviceId': deviceId, 'deviceName': deviceName},
+      ok: {204, 404, 405},
+    );
+    return r.statusCode == 204;
   }
 
   /// Re-wraps the same journal key under [newPassword]. The server signs
@@ -487,6 +520,10 @@ class ServerClient {
     '/v1/devices/$id',
     json: {'name': name, 'lastSyncAt': lastSyncAt.toUtc().toIso8601String()},
   );
+
+  /// Forgets device [id]. Older servers can't; that's fine.
+  Future<void> deleteDevice(String id) =>
+      _send('DELETE', '/v1/devices/$id', ok: {204, 404, 405});
 
   Future<List<Map<String, dynamic>>> devices() async =>
       (_json(await _send('GET', '/v1/devices'))['devices'] as List)

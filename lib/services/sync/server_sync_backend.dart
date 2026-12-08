@@ -199,6 +199,9 @@ class ServerSyncBackend implements SyncBackend {
       _call(() => client.putDevice(device.id, device.name, device.lastSyncAt));
 
   @override
+  Future<void> deleteDevice(String id) => _call(() => client.deleteDevice(id));
+
+  @override
   Future<List<SyncDevice>> listDevices() => _call(
     () async => [
       for (final raw in await client.devices())

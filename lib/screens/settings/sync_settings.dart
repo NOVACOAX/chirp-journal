@@ -530,6 +530,7 @@ class _ServerConnectScreenState extends State<ServerConnectScreen> {
               username: _username.text.trim(),
               password: _password.text,
               deviceName: sync.deviceName,
+              deviceId: SyncService.instance.deviceId,
               signupCode: _code.text.trim(),
             )
           : await _signInAgainOrLogin(client, sync.deviceName);
@@ -562,6 +563,7 @@ class _ServerConnectScreenState extends State<ServerConnectScreen> {
         username: _username.text.trim(),
         password: _password.text,
         deviceName: deviceName,
+        deviceId: SyncService.instance.deviceId,
       );
     } on ServerException catch (e) {
       final old = widget.reconnect;

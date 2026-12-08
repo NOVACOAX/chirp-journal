@@ -10,6 +10,7 @@ import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/drive_account.dart';
 import 'package:chirp_journal/services/drive_client.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/sync/device_identity.dart';
 import 'package:chirp_journal/services/sync/drive_sync_backend.dart';
 import 'package:chirp_journal/services/sync/journal_crypto.dart';
 import 'package:chirp_journal/services/sync/server_client.dart';
@@ -59,6 +60,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   static const _interval = Duration(minutes: 15);
   static const _resumeGap = Duration(minutes: 1);
   static const _deviceIdKey = 'sync_device_id';
+  static const _retiredIdsKey = 'sync_retired_device_ids';
 
   static const _secure = FlutterSecureStorage();
   static String _serverKey(String uid) => 'chirp_server_session_$uid';
@@ -257,7 +259,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     _lastStart = DateTime.now();
     try {
       final box = await _openState(uid);
-      final deviceId = await _deviceId();
+      final deviceId = this.deviceId;
       for (final target in enabledTargets) {
         await _syncTarget(target, box, deviceId, interactive);
         // * Signed out or switched account meanwhile.
@@ -291,7 +293,9 @@ class SyncService extends GetxService with WidgetsBindingObserver {
         hashes: PrefixedSyncStateStore(_HiveStateStore(box), 'hash/'),
         deviceId: deviceId,
         deviceName: deviceName,
+        retiredDeviceIds: _retiredDeviceIds,
       );
+      if (backend is ServerSyncBackend) await _claimSession(backend.client);
       final lockFlagsKey = '${SyncTarget.server.name}/lockFlagsSent';
       final sendLockFlags =
           backend is ServerSyncBackend &&
@@ -399,21 +403,67 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     status.remove(target);
   }
 
-  Future<String> _deviceId() async {
-    final storage = GetStorage();
-    final existing = storage.read<String>(_deviceIdKey);
-    if (existing != null) return existing;
-    final id = newDeviceId();
-    await storage.write(_deviceIdKey, id);
-    return id;
+  /// Ties the server session to this install once, so the server ends
+  /// sessions this install left behind (reinstalls, older sign-ins).
+  Future<void> _claimSession(ServerClient client) async {
+    final session = serverSession.value;
+    final uid = userData.value.id;
+    if (session == null || uid == null || session.deviceId == deviceId) return;
+    try {
+      if (!await client.claimSession(deviceId, deviceName)) return;
+    } on ServerException {
+      return; // * Try again next sync.
+    }
+    // * Signed out or signed in again meanwhile.
+    if (serverSession.value?.token != session.token) return;
+    final claimed = session.copyWith(deviceId: deviceId);
+    await writeSession(uid, claimed);
+    serverSession.value = claimed;
   }
 
-  String get deviceName {
-    final name = clientInformation?.deviceName;
-    if (name != null && name.isNotEmpty && name != 'unknown_device_name') {
-      return name;
+  String? _deviceIdCache;
+
+  /// This app install's id: other devices and the server know it by this.
+  /// It survives a reinstall where the platform allows, and the debug app
+  /// has its own.
+  String get deviceId {
+    if (_deviceIdCache case final id?) return id;
+    final storage = GetStorage();
+    final stored = storage.read<String>(_deviceIdKey);
+    final stable = installDeviceId(
+      platformId: clientInformation?.deviceId,
+      appId: clientInformation?.applicationId,
+    );
+    final id = stable ?? stored ?? newDeviceId();
+    if (id != stored) {
+      // * Earlier versions picked a random id. Other devices still list
+      // * it, so it is removed on the next sync.
+      if (stored != null) {
+        storage.write(_retiredIdsKey, [..._retiredDeviceIds, stored]);
+      }
+      storage.write(_deviceIdKey, id);
     }
-    return Platform.operatingSystem;
+    return _deviceIdCache = id;
+  }
+
+  List<String> get _retiredDeviceIds => [
+    ...?GetStorage().read<List<dynamic>>(_retiredIdsKey)?.whereType<String>(),
+  ];
+
+  /// What other devices and the server call this one. The debug app says
+  /// so, as it can sit next to the store app on the same phone.
+  String get deviceName {
+    var name = clientInformation?.deviceName;
+    if (name == null || name.isEmpty || name == 'unknown_device_name') {
+      name = Platform.operatingSystem;
+    }
+    return deviceLabel(
+      name,
+      debug: isDebugApp(
+        debugBuild: kDebugMode,
+        appId: clientInformation?.applicationId,
+      ),
+    );
   }
 }
 

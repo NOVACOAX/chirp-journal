@@ -145,6 +145,34 @@ void main() {
     await expectLater(backend.pull(null), throwsA(isA<ServerSignedOut>()));
   }, skip: skip);
 
+  test('an app install keeps one session and can forget a device', () async {
+    final url = parseServerUrl(server!);
+    const install = '0123456789abcdef0123456789abcdef';
+    final username = 'dev${DateTime.now().microsecondsSinceEpoch}';
+    // * Signed up before sign-ins named the install.
+    final old = await ServerClient(
+      url,
+    ).register(username: username, password: 'pw pw pw pw', deviceName: 'x');
+    final again = await ServerClient(url).login(
+      username: username,
+      password: 'pw pw pw pw',
+      deviceName: 'x',
+      deviceId: install,
+    );
+    final client = ServerClient(url, token: old.token);
+
+    expect(await client.claimSession(install, 'Pixel (debug)'), isTrue);
+    await expectLater(
+      ServerClient(url, token: again.token).devices(),
+      throwsA(isA<ServerException>()),
+    );
+
+    await client.putDevice('old-id', 'Pixel', DateTime.now());
+    await client.deleteDevice('old-id');
+    await client.deleteDevice('old-id'); // * Already gone: no error.
+    expect(await client.devices(), isEmpty);
+  }, skip: skip);
+
   test(
     'a password change keeps the journal key; the profile round-trips',
     () async {
