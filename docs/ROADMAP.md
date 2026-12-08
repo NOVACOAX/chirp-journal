@@ -367,6 +367,7 @@ Still to do:
 - Level 2: the user picks entries to hide. They are encrypted on the device with a vault key, and their media is encrypted too.
 - Unlock with biometrics, PIN or TOTP. Lock again after a timeout or when the app goes to the background.
 - After unlocking, hidden entries appear in the list, search and AI. Before unlocking, they don't exist anywhere in the UI, notifications or widgets.
+- Decided 2026-12-08: once unlocked (after MFA), hidden entries also appear on Home, Media, Calendar and the mood analytics, each with a small lock icon. A button at the top of the main screen locks or unlocks the vault.
 - Sync stays end-to-end encrypted, and the server API needs the special vault scope to read hidden entries.
 - PIN or TOTP recovery that doesn't let anyone bypass the vault. Explain clearly to the user that a lost vault key means lost entries.
 
