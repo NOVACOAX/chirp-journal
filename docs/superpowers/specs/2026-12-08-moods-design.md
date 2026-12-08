@@ -87,6 +87,15 @@ contrast against the light (`#ffffff`) and dark (`#191919`) surfaces. Dark mode
 uses its own steps, not an inverted copy. Text on a mood fill picks black or
 white by contrast (helper, not hard-coded per colour).
 
+**Backgrounds stay soft** (user, 2026-12-08: "it shouldn't be shouting").
+Anything that fills an area with a mood colour (Home cards, calendar cells,
+chips, face circles, the mood row and sheet) uses a tint: the mood colour at
+30% over the surface behind it, e.g. great = `#f1cbb7` light / `#5c493b` dark,
+awful = `#c2d0ed` light / `#404b5a` dark. Text on a tint uses the normal text
+colour (contrast 6.8:1 or better in both themes). Full-strength colour is kept
+for small marks only: the list-row dot, the trend line and its dots, feeling
+bars, and the outline of a selected face or chip.
+
 ### Feelings
 
 Fixed list of 17 ids. Each feeling borrows the colour (not the face) of its
