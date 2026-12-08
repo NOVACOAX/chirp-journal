@@ -520,7 +520,11 @@ class _JournalState extends State<Journal> {
     final current = entry.value;
     if (current == null) return const SizedBox.shrink();
     final score = moodScore(current.mood);
-    final picked = [for (final id in current.feelings) ?feelingById(id)];
+    // * No null-aware elements here: build_runner's parser can't read them.
+    final picked = current.feelings
+        .map(feelingById)
+        .whereType<Feeling>()
+        .toList();
     if (score == null && picked.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final surface = theme.colorScheme.surface;
