@@ -363,9 +363,21 @@ painter are in `lib/widgets/backgrounds/` (CC BY-NC-SA like Nib).
 - **Controls**: Settings, Appearance, "Mood backgrounds" (`AppData.moodBackgrounds`, HiveField 22, on by default). Per entry, the editor menu's "Hide background" sets `backgroundId` to `'none'`, which syncs.
 - Body text keeps at least 7:1 contrast over the doodles (tested). Nothing is drawn with high contrast on.
 
-Rest of Phase 3, in this order (3.3 to 3.7):
+### 3.3 Writing prompts (done, tested on the Pixel_8 emulator, not yet on a phone)
 
-- **Prompts**: a library of writing prompts. Start an entry from a prompt and record which prompt was used.
+Spec: `docs/superpowers/specs/2026-12-09-prompts-design.md`. The prompts are in
+`lib/services/prompt_library.dart` (99 prompts, 11 in each of 9 topics, CC
+BY-NC-SA like Nib). Picking today's prompt is in `lib/services/prompts.dart`.
+
+- **Why**: to help with the blank page and to build a writing habit.
+- **Data**: an entry stores only `promptId`, which syncs. The prompt shows as a header above the entry, not as text in it. The header has a remove button, with Undo.
+- **Today's prompt**: one per day, worked out from the date (never stored), so it is the same all day on every device. It leans on the latest mood from the last 3 days without saying so. After a hard day (score 1 or 2) it picks from gratitude, small joys and comfort. After an okay day it picks from noticing, curiosity and people. After a good day it picks from savouring, looking ahead and people. Prompts used in the last 90 days are skipped.
+- **Where it shows**: a card at the top of Home (hidden once there is an entry today, or with Settings, Appearance, "Daily prompt" off, `AppData.showDailyPrompt`, HiveField 23). It is also the daily reminder's text: tapping the reminder opens a new entry with that prompt.
+- **Blank page**: a new, empty entry suggests today's prompt, with shuffle ("Another prompt") and "Use this". Typing or adding media hides it.
+- **Library**: drawer item "Prompts" (`/prompts`), every prompt by topic. Tapping one starts an entry from it.
+
+Rest of Phase 3, in this order (3.4 to 3.7):
+
 - **Rant mode** ("spilling the tea"): ask the user to specify it before starting.
 - **PDF**: share one entry as a PDF and export a date range or the whole journal as one PDF, with photos. `lib/services/pdf_create.dart` is the starting point.
 - **Map**: a full-screen map of every entry that has a location. `lib/screens/map/map.dart` is a placeholder today.

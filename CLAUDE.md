@@ -84,6 +84,10 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/services/new_entries.dart` | `NewEntries`: in-memory ids of entries made this session, so leaving one asks for a mood once; cleared when the editor closes |
 | `lib/services/backgrounds.dart` | `moodScene(entry, settingOn:)`: which mood background an entry gets, or none (`backgroundId == 'none'` switches it off) |
 | `lib/widgets/backgrounds/` | Mood background doodles, the repeating-tile layout and `MoodBackground`, stacked under the editor body. CC BY-NC-SA like Nib |
+| `lib/services/prompt_library.dart` | The writing prompts (`prompts`, `PromptTopic`, `promptById`). CC BY-NC-SA like Nib |
+| `lib/services/prompts.dart` | Today's prompt: `moodLean` (silent lean from the latest mood), `promptForDay` (from the date, skips prompts used in 90 days), `shuffleOrder` |
+| `lib/widgets/prompts/` | Home's `DailyPromptCard`, the blank-page `PromptSuggestion` and the `PromptHeader` above an entry |
+| `lib/screens/prompts/` | Prompt library screen (`/prompts`, drawer item "Prompts"); tapping one calls `AppActions.startEntryFromPrompt` |
 
 ### Navigation flow
 
@@ -92,7 +96,7 @@ MainWrapper
   ├─ unauthenticated → Welcome → Login / Register
   └─ authenticated   → TopLevelWrapper (Home | Media | Calendar)
                           ├─ detail pane → Journal (entry editor)
-                          └─ drawer → /moods (MoodsScreen)
+                          └─ drawer → /moods (MoodsScreen) or /prompts (PromptsScreen)
                                         └─ /journal (JournalPage, via openEntry) → Journal
 ```
 
