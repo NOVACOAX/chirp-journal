@@ -7,7 +7,7 @@ import 'package:chirp_journal/screens/calendar/calendar.dart';
 import 'package:chirp_journal/screens/journal/journal_grid.dart';
 import 'package:chirp_journal/screens/journal/journal_media_carousel.dart';
 import 'package:chirp_journal/screens/home/home.dart';
-// import 'package:chirp_journal/screens/journal/journal.dart';
+import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/screens/main_wrapper.dart';
 // import 'package:chirp_journal/screens/media/media.dart';
 import 'package:chirp_journal/screens/map/map.dart';
@@ -34,7 +34,7 @@ class RouteClass {
   static String imageShareScreen = '/imageShareScreen';
 
   // static String media = '/media';
-  // static String journal = '/journal';
+  static String journal = '/journal';
   static String home = '/home';
   static String journalGrid = '/journalGrid';
   static String calendar = '/calendar';
@@ -120,12 +120,12 @@ class RouteClass {
       transition: Transition.zoom,
     ),
 
-    // GetPage(
-    //   name: journal,
-    //   page: () => const Journal(),
-    //   middlewares: [AuthMiddleware(requiresAuth: true)],
-    //   transition: Transition.fadeIn,
-    // ),
+    GetPage(
+      name: journal,
+      page: () => const JournalPage(),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.fadeIn,
+    ),
     // GetPage(
     //   name: media,
     //   page: () => const Media(),

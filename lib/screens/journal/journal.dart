@@ -32,12 +32,15 @@ import 'package:share_plus/share_plus.dart';
 class Journal extends StatefulWidget {
   final String entryId;
   final bool isTwoPane;
-  final SearchController searchController;
+
+  /// Null when hosted outside the wrapper (see `JournalPage`): a label tap
+  /// then does nothing, as there is no search to open.
+  final SearchController? searchController;
 
   const Journal({
     super.key,
     required this.entryId,
-    required this.searchController,
+    this.searchController,
     this.isTwoPane = false,
   });
 
@@ -415,12 +418,13 @@ class _JournalState extends State<Journal> {
                               children: entry.value!.labels!.map((label) {
                                 return InkWell(
                                   onTap: () {
+                                    final search = widget.searchController;
+                                    if (search == null) return;
                                     if (!widget.isTwoPane) {
                                       Navigator.of(context).maybePop();
                                     }
-                                    widget.searchController.text =
-                                        'tags > $label';
-                                    widget.searchController.openView();
+                                    search.text = 'tags > $label';
+                                    search.openView();
                                   },
                                   child: Chip(
                                     label: Text(label),
