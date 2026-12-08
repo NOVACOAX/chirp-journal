@@ -33,14 +33,14 @@ const List<MoodScore> moodScores = [
     word: 'Great',
     face: NibExpression.joyful,
     light: Color(0xFFD0500E),
-    dark: Color(0xFFF7B98A),
+    dark: Color(0xFFE8692A),
   ),
   MoodScore(
     value: 4,
     word: 'Good',
     face: NibExpression.happy,
     light: Color(0xFFEE9A5C),
-    dark: Color(0xFFE8692A),
+    dark: Color(0xFFF7B98A),
   ),
   MoodScore(
     value: 3,
@@ -54,14 +54,14 @@ const List<MoodScore> moodScores = [
     word: 'Bad',
     face: NibExpression.sleepy,
     light: Color(0xFF7FA9E8),
-    dark: Color(0xFF4F7FDC),
+    dark: Color(0xFF9CC0F2),
   ),
   MoodScore(
     value: 1,
     word: 'Awful',
     face: NibExpression.sad,
     light: Color(0xFF3461C4),
-    dark: Color(0xFF9CC0F2),
+    dark: Color(0xFF4F7FDC),
   ),
 ];
 
