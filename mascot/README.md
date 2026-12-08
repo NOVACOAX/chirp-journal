@@ -252,3 +252,13 @@ cp mascot/png/poses/nib-peek.png .assets/images/
 ```
 
 Then use them with `Image.asset('.assets/images/nib-peek.png')`, for example in empty states, the lock screen, or backup confirmations.
+
+## License
+
+Nib's artwork in this folder, and the code that draws Nib in
+`lib/widgets/nib/`, are licensed under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/):
+no commercial use. Credit it as "Nib the magpie by the Chirp Journal
+authors". The name "Nib" and using Nib as an app's icon, logo or brand
+aren't licensed. See
+[NOTICE.md](../NOTICE.md).

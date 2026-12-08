@@ -1,3 +1,6 @@
+// Nib the magpie. Licensed under CC BY-NC-SA 4.0, not the GPL: no
+// commercial use. See NOTICE.md.
+
 part of '../nib_mascot.dart';
 
 // Animated versions of the 12 facial expressions (mascot/svg/expressions),

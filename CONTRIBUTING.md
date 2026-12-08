@@ -97,10 +97,13 @@ encryption needs tests.
 ## Licensing
 
 By contributing you agree that your contribution is licensed under the
-project's license, GPL-3.0-or-later with the app-store permission (see
-[NOTICE.md](NOTICE.md)). The names, logos, Nib the magpie and the
-illustrations aren't under that license, so please don't send changes to
-them as part of a code contribution.
+project's license, GPL-3.0-or-later with the app-store permission. Nib
+(`mascot/` and `lib/widgets/nib/`) and the welcome-screen images are under
+CC BY-NC-SA 4.0 instead (see [NOTICE.md](NOTICE.md)). Because that license
+blocks commercial use, changes to them need a separate agreement with the
+maintainers, so please open an issue before working on them. Please don't
+send changes to the names, logos or app icon, or add images you don't have
+the rights to.
 
 ## Security
 

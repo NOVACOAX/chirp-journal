@@ -321,7 +321,7 @@ Still to do:
 
 ### 2.4 Open source
 
-- Licenses: AGPL-3.0 for the server, so hosted copies must share changes. The app is GPL-3.0-or-later with an app-store permission (decided 2026-12-07, see `LICENSE` and `NOTICE.md`). Nib's art and the illustrations under CC BY-NC-SA 4.0 or kept proprietary.
+- Licenses: AGPL-3.0 for the server, so hosted copies must share changes. The app is GPL-3.0-or-later with an app-store permission (decided 2026-12-07, see `LICENSE` and `NOTICE.md`). Nib (`mascot/` and the drawing code in `lib/widgets/nib/`) and the AI-generated welcome-screen images (`BG1`–`BG4.webp`) are CC BY-NC-SA 4.0, to block commercial use (decided 2026-12-08). A section 7 permission in `NOTICE.md` lets the GPL app include them; a commercial fork must remove them. The names "Chirp Journal", "MAgPIE" and "Nib", the icon and the logos stay trademarks. The other backgrounds are Unsplash photos under the Unsplash License.
 - Decided 2026-12-08: the Firebase client config stays in the repo. It identifies the project but isn't a secret (data is protected by the security rules and API key restrictions), and it's already in the public history. Contributors use their own project with `flutterfire configure` (see CONTRIBUTING.md).
 - Done 2026-12-08: gitleaks over the full history of both repos. The server is clean; the app's only findings are the Firebase client keys and CocoaPods checksums, recorded in `.gitleaksignore`. GitHub private vulnerability reporting is on for both repos.
 - Done: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue
@@ -413,4 +413,3 @@ Rank the combined results and show why each one matched (text, photo or place). 
 ## Open questions
 
 1. **Rant mode**: what it should look and feel like (asked before Phase 3 work starts).
-2. **Nib and illustration art license**: open (CC BY-NC-SA) or kept proprietary?

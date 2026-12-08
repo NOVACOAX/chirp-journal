@@ -1,3 +1,6 @@
+// Nib the magpie. Licensed under CC BY-NC-SA 4.0, not the GPL: no
+// commercial use. See NOTICE.md.
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;

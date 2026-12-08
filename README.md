@@ -165,4 +165,4 @@ problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-The source code is licensed under the [GNU General Public License v3.0 or later](LICENSE), with an extra permission to distribute through app stores. The Chirp Journal and MAgPIE names and logos, Nib the magpie and the background illustrations are not covered by the license. See [NOTICE.md](NOTICE.md) for the details.
+The source code is licensed under the [GNU General Public License v3.0 or later](LICENSE), with an extra permission to distribute through app stores. Nib the magpie (`mascot/` and the code that draws Nib) and the welcome-screen images are licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), so they can't be used commercially; a fork sold or distributed commercially must remove them. The Chirp Journal, MAgPIE and Nib names, the app icon and the logos are trademarks and aren't licensed, and the Unsplash photos belong to their photographers. See [NOTICE.md](NOTICE.md) for the details.

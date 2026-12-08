@@ -1,3 +1,6 @@
+// Nib the magpie. Licensed under CC BY-NC-SA 4.0, not the GPL: no
+// commercial use. See NOTICE.md.
+
 part of '../nib_mascot.dart';
 
 /// One animation: a function from progress `t` (0…1) to a [NibFrame].
