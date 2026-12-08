@@ -9,6 +9,7 @@ import 'package:chirp_journal/screens/journal/journal_media_carousel.dart';
 import 'package:chirp_journal/screens/home/home.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/screens/main_wrapper.dart';
+import 'package:chirp_journal/screens/moods/moods_screen.dart';
 // import 'package:chirp_journal/screens/media/media.dart';
 import 'package:chirp_journal/screens/map/map.dart';
 import 'package:chirp_journal/screens/other/image_generation.dart';
@@ -46,6 +47,7 @@ class RouteClass {
   static String notification = '/notification';
   static String importExport = '/importExport';
   static String info = '/info';
+  static String moods = '/moods';
 
   static String getWrapperRoute() => wrapper;
   static String getTopLevelWrapperRoute() => topLevelWrapper;
@@ -68,6 +70,7 @@ class RouteClass {
   static String getNotificationRoute() => notification;
   static String getImportExportRoute() => importExport;
   static String getInfoRoute() => info;
+  static String getMoodsRoute() => moods;
 
   static List<GetPage> routes = [
     GetPage(name: wrapper, page: () => const MainWrapper()),
@@ -146,6 +149,12 @@ class RouteClass {
         title: Get.arguments['title'],
         isTwoPane: Get.arguments['isTwoPane'],
       ),
+      transition: Transition.rightToLeft,
+    ),
+    GetPage(
+      name: moods,
+      page: () => const MoodsScreen(),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.rightToLeft,
     ),
     GetPage(

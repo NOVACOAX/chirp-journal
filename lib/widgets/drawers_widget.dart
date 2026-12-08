@@ -34,6 +34,14 @@ class AppDrawers {
               trailing: Text(string, style: Get.theme.textTheme.titleMedium),
             );
           }),
+          ListTile(
+            leading: const Icon(Icons.insights),
+            title: Text('Moods', style: Get.theme.textTheme.titleMedium),
+            onTap: () {
+              Navigator.of(Get.overlayContext!).pop();
+              Get.toNamed(RouteClass.moods);
+            },
+          ),
           // ListTile(
           //   leading: const Icon(Icons.analytics_outlined),
           //   title: Text(
