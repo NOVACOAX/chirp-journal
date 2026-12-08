@@ -76,6 +76,10 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/widgets/two_pane_scaffold.dart` | Adaptive scaffold that shows a detail pane alongside the list pane above a width threshold |
 | `lib/services/account.dart` | `AccountService`: Firebase or server account, server profile, linking a server to a Chirp account, moving off Firebase |
 | `lib/services/functions.dart` | `AppFunctions` utility class — file I/O, media handling, theme builders, date formatting, Hive box lifecycle |
+| `lib/services/moods.dart` | Mood score and feeling tables: names, colours per brightness, Nib faces, text-colour helper |
+| `lib/services/mood_stats.dart` | Pure-Dart maths for the mood analytics screen (daily and weekly averages, feeling counts, label and place links) |
+| `lib/screens/moods/` | Mood analytics screen (`/moods`): calendar, trend chart, feeling bars, label and place links |
+| `lib/screens/journal/journal_page.dart` | `openEntry(id)` opens the editor on top of any screen through the standalone `/journal` route |
 
 ### Navigation flow
 

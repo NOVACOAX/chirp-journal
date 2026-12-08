@@ -335,7 +335,22 @@ Still to do:
 
 ## Phase 3: moods, look and feel, habits
 
-- **Moods**: pick a mood when writing. Analytics screen with a mood calendar, weekly and monthly trends, and correlations with labels and places.
+### 3.1 Moods (done, tested on the Pixel_8 emulator, not yet on a phone)
+
+Spec: `docs/superpowers/specs/2026-12-08-moods-design.md`. The score and feeling tables, colours and faces are in `lib/services/moods.dart`. The maths for the analytics screen is in `lib/services/mood_stats.dart`.
+
+- **Data**: an entry has an optional score (1 to 5, the old `mood` field 15) and any number of feelings from a fixed list of 17 (`feelings`, HiveField 20). The app setting `AppData.askMoodOnNewEntry` is HiveField 21, on by default. Feelings sync, import and export with the entry.
+- **Picker**: a mood button in the editor's top bar opens a sheet with five Nib faces and the feeling chips. Changes save as they are made. The chosen mood also shows in a small row under the labels.
+- **New-entry prompt**: when the user leaves a new entry that has text or media and no mood, the sheet opens with Skip and Done. It never shows on an entry that is re-opened. The off switch is in Settings, Appearance.
+- **Search**: a Mood filter chip for score and feelings. An entry matches a feeling filter if it has at least one of the chosen feelings.
+- **Home and lists**: Home cards with no photo and list rows use the mood colour. Colour fills are a soft 30% tint, not the full colour (decided 2026-12-08: "it shouldn't be shouting"). Full colour stays on small marks: the list dot, the trend line, the feeling bars.
+- **Analytics** (`/moods`, drawer item "Moods", `lib/screens/moods/`): Month or Year range with back and forward arrows, a mood calendar, a trend line chart, feeling bars, and "Brighter days" and "Harder days" lists for labels and places. In the Year view, tapping a month switches to that month. Uses `fl_chart` (new dependency).
+- **Standalone editor route**: `/journal`, opened with `openEntry(id)` in `lib/screens/journal/journal_page.dart`. It shows an entry on top of any screen, so back returns to the same place. Analytics uses it. The map (3.6) and the PDF preview can reuse it.
+- Only entries with `privacyLevel == 0` are counted until the vault (Phase 5) exists.
+- Next: try it on a phone, then fix what turns up.
+
+Rest of Phase 3, in this order (3.2 to 3.7):
+
 - **Backgrounds**: a set of original doodle-style illustrations (like a chat wallpaper) tinted by the entry's mood. Choose a background per entry or for the whole journal.
 - **Prompts**: a library of writing prompts. Start an entry from a prompt and record which prompt was used.
 - **Rant mode** ("spilling the tea"): ask the user to specify it before starting.
