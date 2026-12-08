@@ -108,7 +108,19 @@ class _JournalState extends State<Journal> {
   }
 
   bool _showMoodCard() =>
-      _moodCardOpen && NewEntries.isNew(entry.value?.id ?? '');
+      widget.isTwoPane &&
+      _moodCardOpen &&
+      NewEntries.isNew(entry.value?.id ?? '');
+
+  /// Every save lands in [journalEntriesList]; media added from the FAB or
+  /// by pasting can be what makes a new entry worth asking about.
+  Worker? _entriesWorker;
+
+  void _onEntriesChanged(List<JournalModel> _) {
+    if (_moodCardOpen || !widget.isTwoPane || !mounted) return;
+    _maybeOpenMoodCard();
+    if (_moodCardOpen) setState(() {});
+  }
 
   void _closeMoodCard() {
     final id = entry.value?.id;
@@ -118,6 +130,7 @@ class _JournalState extends State<Journal> {
 
   @override
   void dispose() {
+    _entriesWorker?.dispose();
     saveJournal();
     _controller.dispose();
     labelController.dispose();
@@ -182,6 +195,7 @@ class _JournalState extends State<Journal> {
     _hasText = _controller.document.toPlainText().trim().isNotEmpty;
     _maybeOpenMoodCard();
     _controller.addListener(_onTextChanged);
+    _entriesWorker = ever(journalEntriesList, _onEntriesChanged);
   }
 
   void addListenerToController(QuillController controller) {
