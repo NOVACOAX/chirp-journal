@@ -1,5 +1,5 @@
 import 'package:get/get.dart';
-import 'auto_backup.dart';
+import 'sync/sync_service.dart';
 import 'controllers.dart';
 
 /// The `AuthBinding` class sets up dependencies for `AppDataController` and `UserController` with
@@ -9,6 +9,6 @@ class AuthBinding extends Bindings {
   void dependencies() {
     Get.put<AppDataController>(AppDataController(), permanent: true);
     Get.put<UserController>(UserController(), permanent: true);
-    Get.put<AutoBackupService>(AutoBackupService(), permanent: true);
+    Get.put<SyncService>(SyncService(), permanent: true);
   }
 }

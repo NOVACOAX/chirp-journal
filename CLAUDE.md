@@ -56,7 +56,8 @@ Keep the version in the release commit only, not mixed into feature commits.
 - **Hive** — primary local persistence. `journalBox` (Box<JournalModel>) is opened per user UID on sign-in and closed on sign-out. `appDataBox` (Box<AppData>) is global, keyed as `'user_data'`.
 - **SharedPreferences** — lightweight flags (e.g. `appSecurity` biometric lock).
 - **GetStorage** — used for theme/misc settings.
-- **Cloud Firestore** — user profiles (`users/{uid}`) and feedback. Journal entries are NOT stored in Firestore directly; Google Drive backup is handled separately via `lib/services/backup_restore.dart`.
+- **Cloud Firestore** — user profiles (`users/{uid}`) and feedback. Journal entries are NOT stored in Firestore.
+- **Sync** — `lib/services/sync/`. `SyncEngine` merges the journal with any `SyncBackend` (last writer wins by `updatedAt`, tombstones, media by MD5). Backends: Google Drive `appDataFolder` (`drive_sync_backend.dart`, unencrypted) and the self-hosted server (`server_sync_backend.dart`, end-to-end encrypted by `journal_crypto.dart`; server lives in the sibling `chirp-journal-server` repo). Either or both can be on. `SyncService` triggers runs and holds status; bookkeeping is in the Hive box `sync_state_<uid>`, the server session in `flutter_secure_storage`. Anything that changes an entry outside `JournalEntriesController` must bump `updatedAt` or sync won't send it. The let-go log (`lib/services/let_go_log.dart`) syncs as one extra record, `stats-letgo`, merged as a set union of times; older app versions skip it.
 
 **Firebase region**: Cloud Functions are configured for `europe-west1` (`lib/services/auth.dart`).
 
@@ -73,7 +74,31 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/services/routes.dart` | All named routes + `AuthMiddleware` that guards authenticated/unauthenticated routes |
 | `lib/screens/top_level_wrapper.dart` | Main shell after auth — `PageView` (Home/Media/Calendar) with `BottomNavigationBar` (mobile) or `NavigationRail` (≥600px wide). Uses `TwoPaneScaffold` for tablet two-pane layout. |
 | `lib/widgets/two_pane_scaffold.dart` | Adaptive scaffold that shows a detail pane alongside the list pane above a width threshold |
+| `lib/services/account.dart` | `AccountService`: Firebase or server account, server profile, linking a server to a Chirp account, moving off Firebase |
 | `lib/services/functions.dart` | `AppFunctions` utility class — file I/O, media handling, theme builders, date formatting, Hive box lifecycle |
+| `lib/services/moods.dart` | Mood score and feeling tables: names, colours per brightness, Nib faces, text-colour helper |
+| `lib/services/mood_stats.dart` | Pure-Dart maths for the mood analytics screen (daily and weekly averages, feeling counts, label and place links) |
+| `lib/screens/moods/` | Mood analytics screen (`/moods`): calendar, trend chart, feeling bars, label and place links |
+| `lib/screens/journal/journal_page.dart` | `openEntry(id)` opens the editor on top of any screen through the standalone `/journal` route |
+| `lib/widgets/mood/` | Mood UI: `MoodFace` (Nib on a tinted chip), `MoodPicker` (faces + feeling chips), `showMoodSheet`, the new-entry prompt (`maybeAskForMood`, `shouldAskForMood`) and the two-pane `MoodInlineCard` |
+| `lib/services/new_entries.dart` | `NewEntries`: in-memory ids of entries made this session, so leaving one asks for a mood once; cleared when the editor closes |
+| `lib/services/backgrounds.dart` | `moodScene(entry, settingOn:)`: which mood background an entry gets, or none (`backgroundId == 'none'` switches it off) |
+| `lib/services/draft_entries.dart` | `DraftEntries`: a rant lives here in memory until the writer picks Keep it, Keep it private or Let it go. Tracks media added during the rant so Let it go can delete it. `JournalEntriesController.saveEntriesToLocalStorage` sends draft ids here, never to Hive. |
+| `lib/services/entry_lookup.dart` | `findEntry(id)`: finds an entry by id, drafts first, then every live entry including private ones. Use it instead of searching `journalEntriesList`. |
+| `lib/services/let_go_log.dart` | `LetGoLog`: the times rants were let go, nothing else. Hive box `letgo_<uid>`; feeds the "Let go N times" line on `/moods`. |
+| `lib/services/tea.dart` | Tea entries: Add update heading, people names, the Keep it / Keep it private sheet. |
+| `lib/services/private_auth.dart` | `authenticatePrivate()`: fingerprint or device PIN for the Private screen (never `exit`s). |
+| `lib/services/nib_rhymes.dart` | The rhymes Nib says after a let-go. CC BY-NC-SA. |
+| `lib/screens/rant/` | `RantPage` (`/rant`): the editor in draft mode, full screen over any layout. |
+| `lib/screens/private/` | `PrivateScreen` (`/private`): unlocks, then lists private entries. |
+| `lib/widgets/rant/` | Let it go: crumple painter and animation (CC BY-NC-SA), and the Keep it / Let it go sheet. |
+| `lib/widgets/new_entry_sheet.dart` | The Entry / Rant / Tea sheet behind the + button, and `startEntry`. |
+| `lib/widgets/people_chips.dart` | People chips on tea and rant entries. |
+| `lib/widgets/backgrounds/` | Mood background doodles, the repeating-tile layout and `MoodBackground`, stacked under the editor body. CC BY-NC-SA like Nib |
+| `lib/services/prompt_library.dart` | The writing prompts (`prompts`, `PromptTopic`, `promptById`). CC BY-NC-SA like Nib |
+| `lib/services/prompts.dart` | Today's prompt: `moodLean` (silent lean from the latest mood), `promptForDay` (from the date, skips prompts used in 90 days), `shuffleOrder` |
+| `lib/widgets/prompts/` | Home's `DailyPromptCard`, the blank-page `PromptSuggestion` and the `PromptHeader` above an entry |
+| `lib/screens/prompts/` | Prompt library screen (`/prompts`, drawer item "Prompts"); tapping one calls `AppActions.startEntryFromPrompt` |
 
 ### Navigation flow
 
@@ -81,10 +106,16 @@ Keep the version in the release commit only, not mixed into feature commits.
 MainWrapper
   ├─ unauthenticated → Welcome → Login / Register
   └─ authenticated   → TopLevelWrapper (Home | Media | Calendar)
-                          └─ detail pane → Journal (entry editor)
+                          ├─ detail pane → Journal (entry editor)
+                          ├─ + button → Entry | Rant (/rant, full screen) | Tea
+                          ├─ drawer → /private (PrivateScreen, after unlock)
+                          └─ drawer → /moods (MoodsScreen) or /prompts (PromptsScreen)
+                                        └─ /journal (JournalPage, via openEntry) → Journal
 ```
 
-`UserController.onReady()` binds to `FirebaseAuth.authStateChanges()`. On sign-in it opens the user's Hive journal box and puts `JournalEntriesController`. On sign-out it closes the box and navigates to `Welcome`.
+`openEntry(id)` pushes `/journal` over any screen; if `id` is the wrapper's selected entry it clears the selection first, so the pane's editor saves and closes before the route's editor loads.
+
+`AccountService` (`lib/services/account.dart`, started in `main()`) says who is signed in: a Chirp (Firebase) account or an account on the user's own server, as `AppAccount(kind, uid, email)`. Read `AccountService.instance.uid`, never `FirebaseAuth.currentUser`, so server accounts work. `UserController.onReady()` follows `account`: on sign-in it opens the Hive journal box for `uid` and puts `JournalEntriesController`; on sign-out it closes the box and navigates to `Welcome`. Firebase-only features (Firestore profile, feedback, Storage photos) must check `AccountService.instance.isServer`.
 
 ### Models and code generation
 

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:chirp_journal/screens/settings/sync_settings.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -272,6 +273,16 @@ class _RegisterState extends State<Register> {
                           ),
                         ],
                       ),
+                    TextButton.icon(
+                      onPressed: () => Get.to(
+                        () => const ServerConnectScreen(
+                          forAccount: true,
+                          startCreating: true,
+                        ),
+                      ),
+                      icon: const Icon(Icons.dns_outlined),
+                      label: const Text('Use your own server instead'),
+                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [

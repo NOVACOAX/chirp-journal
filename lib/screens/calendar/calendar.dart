@@ -1,4 +1,3 @@
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
@@ -10,6 +9,7 @@ import 'package:chirp_journal/screens/other/entry_list.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/local_thumbnail.dart';
 import 'package:scrollable_clean_calendar/controllers/clean_calendar_controller.dart';
@@ -67,6 +67,7 @@ class _CalendarState extends State<Calendar> {
                       DateTime.now().minute,
                     ),
                   );
+                  NewEntries.mark(newEntry.id!);
                   await JournalEntriesController.instance
                       .saveEntriesToLocalStorage(newEntry);
                   Navigator.of(Get.overlayContext!).pop();

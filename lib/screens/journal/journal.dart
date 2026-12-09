@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -14,25 +15,50 @@ import 'package:chirp_journal/screens/journal/journal_text_edit_toolbar.dart';
 import 'package:chirp_journal/screens/other/feedback.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
+import 'package:chirp_journal/services/draft_entries.dart';
+import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/home_rows.dart';
+import 'package:chirp_journal/services/moods.dart';
+import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:path/path.dart' as path;
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:chirp_journal/widgets/favorite_icon_button.dart';
+import 'package:chirp_journal/widgets/mood/mood_face.dart';
+import 'package:chirp_journal/widgets/mood/mood_inline_card.dart';
+import 'package:chirp_journal/widgets/mood/mood_prompt.dart';
+import 'package:chirp_journal/widgets/mood/mood_sheet.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:chirp_journal/services/backgrounds.dart';
+import 'package:chirp_journal/widgets/backgrounds/mood_background.dart';
+import 'package:chirp_journal/widgets/prompts/prompt_suggestion.dart';
+import 'package:chirp_journal/widgets/prompts/prompt_header.dart';
+import 'package:chirp_journal/services/prompts.dart';
+import 'package:chirp_journal/services/prompt_library.dart';
+import 'package:chirp_journal/services/entry_lookup.dart';
+import 'package:chirp_journal/services/tea.dart';
+import 'package:chirp_journal/widgets/people_chips.dart';
 
 class Journal extends StatefulWidget {
   final String entryId;
   final bool isTwoPane;
-  final SearchController searchController;
+
+  /// Null when hosted outside the wrapper (see `JournalPage`): a label tap
+  /// then does nothing, as there is no search to open.
+  final SearchController? searchController;
+
+  /// Shows **Done** in the top bar and calls this when it's tapped, after
+  /// saving the text. The rant page uses it to offer keep or let go.
+  final VoidCallback? onDone;
 
   const Journal({
     super.key,
     required this.entryId,
-    required this.searchController,
+    this.searchController,
     this.isTwoPane = false,
+    this.onDone,
   });
 
   @override
@@ -52,9 +78,275 @@ class _JournalState extends State<Journal> {
   var keyboardVisibilityController = KeyboardVisibilityController();
   RxBool showTextFormat = false.obs;
 
+  /// Whether the editor holds any text. Tracked so the entry is saved the
+  /// moment that changes: the mood prompt reads the saved text, and new
+  /// entries otherwise only save when the editor closes.
+  bool _hasText = false;
+
+  /// Document length when [_hasText] was last worked out. Text can only
+  /// appear or vanish when the length changes, so other notifications
+  /// (selection, formatting) skip the plain-text pass.
+  int _lastLength = 0;
+
+  /// Two-pane only: the new-entry mood card is up. It stays up while the
+  /// user picks, until closed, rather than vanishing at the first tap.
+  /// The state is per entry: the wrapper keys [Journal] by entry id.
+  bool _moodCardOpen = false;
+
+  /// Opened on an unsaved draft (a rant). Its page decides what becomes of
+  /// it, so the editor never throws it away, and once the page has taken
+  /// it (kept or let go) the editor saves nothing more. Set once: a kept
+  /// rant stays open under the mood sheet before the page closes.
+  bool _draft = false;
+
+  bool get _draftTaken => _draft && !DraftEntries.isDraft(widget.entryId);
+
+  /// Blank-page prompts, in shuffle order, built the first time one shows.
+  List<Prompt>? _shuffle;
+  int _shuffleIndex = 0;
+
+  /// A prompt is suggested on a blank entry made this session (picking a
+  /// mood first doesn't count as writing), unless that day already has
+  /// another entry.
+  bool _showSuggestion() {
+    final current = entry.value;
+    if (current?.id == null || current!.promptId != null) return false;
+    if (!NewEntries.isCreated(current.id!)) return false;
+    if (_hasText || mediaCount.value > 0) return false;
+    return !_dayHasOtherEntry(current);
+  }
+
+  bool _dayHasOtherEntry(JournalModel current) {
+    final day = current.timestamp ?? DateTime.now();
+    for (final e in journalEntriesList) {
+      final at = e.timestamp;
+      if (e.id == current.id || e.isDeleted || at == null) continue;
+      if (at.year == day.year && at.month == day.month && at.day == day.day) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// A new entry left with nothing in it (a prompt alone doesn't count) is
+  /// thrown away as the editor closes. Not while it is still selected (the
+  /// pane rebuilt for a layout change) or being moved into a route.
+  void _discardIfBlank() {
+    if (_draft) return;
+    final current = entry.value;
+    final id = current?.id;
+    if (id == null || current!.isDeleted) return;
+    if (NewEntries.takeReopening(id)) return;
+    if (!NewEntries.isCreated(id) || selectedEntryId.value == id) return;
+    if (!isBlankEntry(current)) return;
+    JournalEntriesController.instance.deleteEntry(id: id);
+  }
+
+  Prompt _suggested() {
+    _shuffle ??= () {
+      final now = DateTime.now();
+      final lean = moodLean(journalEntriesList, now);
+      final first = promptForDay(now, lean: lean, entries: journalEntriesList);
+      return shuffleOrder(first, lean);
+    }();
+    return _shuffle![_shuffleIndex % _shuffle!.length];
+  }
+
+  Future<void> _setPrompt(String? id) async {
+    final current = entry.value;
+    if (current == null) return;
+    current.promptId = id;
+    await JournalEntriesController.instance.saveEntriesToLocalStorage(current);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _removePrompt() async {
+    final removed = entry.value?.promptId;
+    if (removed == null) return;
+    await _setPrompt(null);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Prompt removed'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => _setPrompt(removed),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _promptArea() {
+    if (_draft) return const [];
+    final prompt = promptById(entry.value?.promptId);
+    if (prompt != null) {
+      return [PromptHeader(prompt: prompt, onRemove: _removePrompt)];
+    }
+    if (!_showSuggestion()) return const [];
+    final suggested = _suggested();
+    return [
+      PromptSuggestion(
+        prompt: suggested,
+        onShuffle: () => setState(() => _shuffleIndex++),
+        onUse: () => _setPrompt(suggested.id),
+      ),
+    ];
+  }
+
+  void _onTextChanged() {
+    final length = _controller.document.length;
+    if (length == _lastLength) return;
+    _lastLength = length;
+    final has = _controller.document.toPlainText().trim().isNotEmpty;
+    if (has == _hasText) return;
+    _hasText = has;
+    saveJournal();
+    _maybeOpenMoodCard();
+    if (mounted) setState(() {});
+  }
+
+  /// A draft's text is kept current in memory on every document change
+  /// (not on cursor moves), so its page can tell at any back press whether
+  /// there is anything to lose, and keeps the latest text. Memory only:
+  /// nothing is stored.
+  String? _draftJson;
+  StreamSubscription<DocChange>? _draftChanges;
+
+  void _keepDraftText() {
+    if (!_draft) return;
+    final draft = DraftEntries.get(widget.entryId);
+    if (draft == null) return;
+    final json = jsonEncode(_controller.document.toDelta().toJson());
+    if (json == _draftJson) return;
+    _draftJson = json;
+    draft.json = json;
+    entry.value?.json = json;
+  }
+
+  Future<void> _openMoodSheet() async {
+    final current = entry.value;
+    if (current == null || current.isDeleted) return;
+    // * Opening it by hand counts as the prompt having been shown.
+    NewEntries.clear(current.id!);
+    await showMoodSheet(context, current);
+    if (mounted) setState(() {});
+  }
+
+  /// Two-pane only: leaving an entry doesn't pop there, so the new-entry
+  /// prompt is a card at the bottom of the editor instead. Opened once the
+  /// entry has something in it; called on load and when text appears.
+  void _maybeOpenMoodCard() {
+    final current = entry.value;
+    if (_moodCardOpen || !widget.isTwoPane || current?.id == null) return;
+    _moodCardOpen = shouldAskForMood(
+      current!,
+      settingOn: appData.value.askMoodOnNewEntry,
+      isNew: NewEntries.isNew(current.id!),
+    );
+  }
+
+  bool _showMoodCard() =>
+      widget.isTwoPane &&
+      _moodCardOpen &&
+      !_showTeaCard() &&
+      NewEntries.isNew(entry.value?.id ?? '');
+
+  /// Two-pane only: a new tea entry asks **Keep it** / **Keep it private**
+  /// in a card, before the mood card, as leaving doesn't pop there.
+  bool _showTeaCard() {
+    final current = entry.value;
+    return widget.isTwoPane &&
+        current != null &&
+        shouldAskToKeepTea(
+          current,
+          alwaysPrivate: appData.value.alwaysPrivateTea,
+        );
+  }
+
+  Future<void> _answerTea({required bool keep}) async {
+    final current = entry.value;
+    if (current?.id == null) return;
+    markTeaAnswered(current!.id!);
+    if (keep) await keepTea(current);
+    if (mounted) setState(() {});
+  }
+
+  Widget _teaCard() {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      color: theme.colorScheme.surfaceContainerLow,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Tea starts out private.', style: theme.textTheme.titleMedium),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton.icon(
+                  onPressed: () => _answerTea(keep: false),
+                  icon: const Icon(Icons.lock_outline),
+                  label: const Text('Keep it private'),
+                ),
+                TextButton.icon(
+                  onPressed: () => _answerTea(keep: true),
+                  icon: const Icon(Icons.check),
+                  label: const Text('Keep it'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Tea only: a dated heading at the end, cursor under it.
+  void _addTeaUpdate() {
+    addTeaUpdate(
+      _controller,
+      now: DateTime.now(),
+      lastUpdate: lastTeaUpdate(_controller.document),
+    );
+    saveJournal();
+    _quillFocusNode.requestFocus();
+  }
+
+  /// Every save bumps [entryRevision]; media added from the FAB or
+  /// by pasting can be what makes a new entry worth asking about.
+  Worker? _entriesWorker;
+
+  void _onEntriesChanged(int _) {
+    if (_moodCardOpen || !widget.isTwoPane || !mounted) return;
+    _maybeOpenMoodCard();
+    if (_moodCardOpen) setState(() {});
+  }
+
+  void _closeMoodCard() {
+    final id = entry.value?.id;
+    if (id != null) NewEntries.clear(id);
+    setState(() => _moodCardOpen = false);
+  }
+
   @override
   void dispose() {
+    _entriesWorker?.dispose();
+    _draftChanges?.cancel();
     saveJournal();
+    _discardIfBlank();
+    // * Leaving an entry spends its new-entry prompt, as the phone's back
+    // * does: otherwise the two-pane card would come back on re-opening.
+    // * The phone and JournalPage ask before this runs.
+    final id = entry.value?.id;
+    if (id != null) NewEntries.clear(id);
     _controller.dispose();
     labelController.dispose();
     _quillFocusNode.dispose();
@@ -74,6 +366,9 @@ class _JournalState extends State<Journal> {
     if (AppFunctions().isImageFile(media.path)) {
       String name =
           'MA_IMG-${DateTime.now().microsecondsSinceEpoch.toString()}${path.extension(media.path)}';
+      // * Before the copy, so a kill in between can't leave an untracked
+      // * file behind a rant.
+      await DraftEntries.trackIfDraft(entry.value, Filetype.image, [name]);
       var results = await AppFunctions().saveFile(
         isOnline: false,
         file: File(media.path),
@@ -104,9 +399,8 @@ class _JournalState extends State<Journal> {
       ),
     );
     if (widget.entryId.isNotEmpty) {
-      entry.value = journalEntriesList.firstWhere(
-        (element) => element.id == widget.entryId,
-      );
+      _draft = DraftEntries.isDraft(widget.entryId);
+      entry.value = findEntry(widget.entryId);
 
       String jsonString = entry.value?.json ?? '';
       if (jsonString.isNotEmpty) {
@@ -114,6 +408,16 @@ class _JournalState extends State<Journal> {
         addListenerToController(_controller);
       }
     }
+    _lastLength = _controller.document.length;
+    _hasText = _controller.document.toPlainText().trim().isNotEmpty;
+    _maybeOpenMoodCard();
+    _controller.addListener(_onTextChanged);
+    if (_draft) {
+      _draftChanges = _controller.document.changes.listen(
+        (_) => _keepDraftText(),
+      );
+    }
+    _entriesWorker = ever(entryRevision, _onEntriesChanged);
   }
 
   void addListenerToController(QuillController controller) {
@@ -136,7 +440,12 @@ class _JournalState extends State<Journal> {
     // * After a delete, the entry is a tombstone: writing the editor's text
     // * back into it would keep deleted content on disk and in backups.
     if (entry.value == null || entry.value!.isDeleted) return;
+    if (_draftTaken) return;
     final jsonString = jsonEncode(_controller.document.toDelta().toJson());
+    // * Unchanged: saving would only bump updatedAt, and sync would then send
+    // * an entry nobody edited (and older app versions drop fields they
+    // * don't know, such as feelings, when they write it back).
+    if (jsonString == entry.value!.json) return;
     entry.value!.json = jsonString;
     JournalEntriesController.instance.saveEntriesToLocalStorage(entry.value);
   }
@@ -176,211 +485,336 @@ class _JournalState extends State<Journal> {
                 : null,
             floatingActionButtonLocation:
                 FloatingActionButtonLocation.endContained,
-            body: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (mediaCount >= 1)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8.0),
-                          child: JournalCarousel(
-                            journalId: widget.entryId,
-                            isTwoPane: widget.isTwoPane,
-                            title: title,
-                          ),
-                        ),
-                      if (mediaCount >= 1)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 4.0),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              TextButton(
-                                onPressed: () {
-                                  Get.toNamed(
-                                    RouteClass.journalGrid,
-                                    arguments: {
-                                      'entryId': widget.entryId,
-                                      'title': title,
-                                      'isTwoPane': widget.isTwoPane,
-                                    },
-                                  );
-                                },
-                                child: const Text('Show all'),
-                              ),
-                            ],
-                          ),
-                        ),
+            body: Stack(
+              children: [
+                // * Sits outside the scroll view, so scrolling doesn't
+                // * repaint it.
+                Positioned.fill(child: MoodBackground(entry: entry.value!)),
+                Column(
+                  children: [
+                    Expanded(child: _editorBody(title, isKeyboardVisible)),
+                    if (_showTeaCard()) _teaCard(),
+                    if (_showMoodCard())
                       ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: mediaCount >= 1
-                              ? constraints.maxHeight < 250
-                                    ? 0
-                                    : constraints.maxHeight - 256.0
-                              : constraints.maxHeight,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: mediaCount >= 1 ? 200 : 400,
-                                maxHeight: double.infinity,
-                              ),
-                              child: QuillEditor.basic(
-                                controller: _controller,
-                                focusNode: _quillFocusNode,
-                                config: const QuillEditorConfig(
-                                  scrollPhysics: NeverScrollableScrollPhysics(),
-                                  scrollable: false,
-                                  expands: false,
-                                  placeholder: 'How was your day?',
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 12,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (!isKeyboardVisible)
-                                  Padding(
-                                    padding: const EdgeInsets.all(8.0),
-                                    child: SizedBox(
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            AppFunctions()
-                                                .formatFirebaseTimestamp(
-                                                  Timestamp.fromDate(
-                                                    entry.value!.timestamp!,
-                                                  ),
-                                                  TimeFormatType.time,
-                                                ),
-                                            style: Get
-                                                .theme
-                                                .textTheme
-                                                .labelLarge!
-                                                .copyWith(
-                                                  color: Get
-                                                      .theme
-                                                      .colorScheme
-                                                      .outline,
-                                                ),
-                                          ),
-                                          if (entry
-                                                  .value
-                                                  ?.address
-                                                  ?.isNotEmpty ??
-                                              false)
-                                            Text(
-                                              '  .',
-                                              style: Get
-                                                  .theme
-                                                  .textTheme
-                                                  .labelLarge!
-                                                  .copyWith(
-                                                    color: Get
-                                                        .theme
-                                                        .colorScheme
-                                                        .outline,
-                                                  ),
-                                            ),
-                                          if (entry
-                                                  .value
-                                                  ?.address
-                                                  ?.isNotEmpty ??
-                                              false)
-                                            Expanded(
-                                              child: Padding(
-                                                padding: const EdgeInsets.only(
-                                                  left: 8.0,
-                                                ),
-                                                child: Text(
-                                                  '${entry.value?.address}',
-                                                  // overflow: TextOverflow.ellipsis,
-                                                  style: Get
-                                                      .theme
-                                                      .textTheme
-                                                      .labelLarge!
-                                                      .copyWith(
-                                                        color: Get
-                                                            .theme
-                                                            .colorScheme
-                                                            .outline,
-                                                      ),
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                if ((entry.value?.labels?.isNotEmpty ??
-                                        false) &&
-                                    !isKeyboardVisible)
-                                  Padding(
-                                    padding: const EdgeInsets.all(8.0),
-                                    child: Wrap(
-                                      alignment: WrapAlignment.start,
-                                      spacing: 4.0,
-                                      runSpacing: 4.0,
-                                      children: entry.value!.labels!.map((
-                                        label,
-                                      ) {
-                                        return InkWell(
-                                          onTap: () {
-                                            if (!widget.isTwoPane) {
-                                              Navigator.of(context).maybePop();
-                                            }
-                                            widget.searchController.text =
-                                                'tags > $label';
-                                            widget.searchController.openView();
-                                          },
-                                          child: Chip(
-                                            label: Text(label),
-                                            backgroundColor: Get
-                                                .theme
-                                                .colorScheme
-                                                .secondaryContainer,
-                                            labelStyle: Get
-                                                .theme
-                                                .textTheme
-                                                .labelMedium
-                                                ?.copyWith(
-                                                  color: Get
-                                                      .theme
-                                                      .colorScheme
-                                                      .onSecondaryContainer,
-                                                ),
-                                          ),
-                                        );
-                                      }).toList(),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
+                        constraints: const BoxConstraints(maxHeight: 360),
+                        child: MoodInlineCard(
+                          key: ValueKey(entry.value!.id),
+                          entry: entry.value!,
+                          onClose: _closeMoodCard,
+                          onChanged: () => setState(() {}),
                         ),
                       ),
-                    ],
-                  ),
-                );
-              },
+                  ],
+                ),
+              ],
             ),
           );
         },
       );
     });
   }
+
+  Widget _editorBody(String title, bool isKeyboardVisible) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ..._promptArea(),
+              if (mediaCount >= 1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8.0),
+                  child: JournalCarousel(
+                    journalId: widget.entryId,
+                    isTwoPane: widget.isTwoPane,
+                    title: title,
+                  ),
+                ),
+              if (mediaCount >= 1)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () {
+                          Get.toNamed(
+                            RouteClass.journalGrid,
+                            arguments: {
+                              'entryId': widget.entryId,
+                              'title': title,
+                              'isTwoPane': widget.isTwoPane,
+                            },
+                          );
+                        },
+                        child: const Text('Show all'),
+                      ),
+                    ],
+                  ),
+                ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: mediaCount >= 1
+                      ? constraints.maxHeight < 250
+                            ? 0
+                            : constraints.maxHeight - 256.0
+                      : constraints.maxHeight,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: mediaCount >= 1 ? 200 : 400,
+                        maxHeight: double.infinity,
+                      ),
+                      child: QuillEditor.basic(
+                        controller: _controller,
+                        focusNode: _quillFocusNode,
+                        config: const QuillEditorConfig(
+                          scrollPhysics: NeverScrollableScrollPhysics(),
+                          scrollable: false,
+                          expands: false,
+                          placeholder: 'How was your day?',
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 12,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (!isKeyboardVisible)
+                          Padding(
+                            padding: const EdgeInsets.all(8.0),
+                            child: SizedBox(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    AppFunctions().formatFirebaseTimestamp(
+                                      Timestamp.fromDate(
+                                        entry.value!.timestamp!,
+                                      ),
+                                      TimeFormatType.time,
+                                    ),
+                                    style: Get.theme.textTheme.labelLarge!
+                                        .copyWith(
+                                          color: Get.theme.colorScheme.outline,
+                                        ),
+                                  ),
+                                  if (entry.value?.address?.isNotEmpty ?? false)
+                                    Text(
+                                      '  .',
+                                      style: Get.theme.textTheme.labelLarge!
+                                          .copyWith(
+                                            color:
+                                                Get.theme.colorScheme.outline,
+                                          ),
+                                    ),
+                                  if (entry.value?.address?.isNotEmpty ?? false)
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          left: 8.0,
+                                        ),
+                                        child: Text(
+                                          '${entry.value?.address}',
+                                          // overflow: TextOverflow.ellipsis,
+                                          style: Get.theme.textTheme.labelLarge!
+                                              .copyWith(
+                                                color: Get
+                                                    .theme
+                                                    .colorScheme
+                                                    .outline,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if ((entry.value?.labels?.isNotEmpty ?? false) &&
+                            !isKeyboardVisible)
+                          Padding(
+                            padding: const EdgeInsets.all(8.0),
+                            child: Wrap(
+                              alignment: WrapAlignment.start,
+                              spacing: 4.0,
+                              runSpacing: 4.0,
+                              children: entry.value!.labels!.map((label) {
+                                return InkWell(
+                                  onTap: () {
+                                    final search = widget.searchController;
+                                    if (search == null) return;
+                                    if (!widget.isTwoPane) {
+                                      Navigator.of(context).maybePop();
+                                    }
+                                    search.text = 'tags > $label';
+                                    search.openView();
+                                  },
+                                  child: Chip(
+                                    label: Text(label),
+                                    backgroundColor: Get
+                                        .theme
+                                        .colorScheme
+                                        .secondaryContainer,
+                                    labelStyle: Get.theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: Get
+                                              .theme
+                                              .colorScheme
+                                              .onSecondaryContainer,
+                                        ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        if ((entry.value?.isTea ?? false) ||
+                            (entry.value?.isRant ?? false))
+                          PeopleChips(
+                            key: ValueKey('people-${entry.value!.id}'),
+                            entry: entry.value!,
+                          ),
+                        _moodRow(),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// "Mood: Good", or the first feeling's name when there is no score.
+  String? _moodLabel() {
+    final current = entry.value;
+    if (current == null) return null;
+    final word = moodWord(current);
+    return word == null ? null : 'Mood: $word';
+  }
+
+  /// Top bar: an outlined face to add a mood, Nib's face once scored, or a
+  /// soft circle in the first feeling's colour when there are only feelings.
+  Widget _moodButton() {
+    final current = entry.value;
+    if (current == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final label = _moodLabel();
+    final Widget icon;
+    if (moodScore(current.mood) != null) {
+      icon = MoodFace(score: current.mood!, size: 30, surface: _appBarColor());
+    } else if (label != null) {
+      final color = moodColor(current, theme.brightness)!;
+      icon = Container(
+        width: 26,
+        height: 26,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: moodTint(color, _appBarColor()),
+          border: Border.all(color: color, width: 1.5),
+        ),
+      );
+    } else {
+      icon = const Icon(Icons.add_reaction_outlined);
+    }
+    return IconButton(
+      tooltip: label ?? 'Add a mood',
+      onPressed: _openMoodSheet,
+      icon: icon,
+    );
+  }
+
+  /// "Mood: Good. Calm, Tired", or "Mood: Calm" with only feelings.
+  static String _moodRowLabel(MoodScore? score, List<Feeling> picked) {
+    final names = picked.map((f) => f.label).join(', ');
+    if (score == null) return 'Mood: $names';
+    return picked.isEmpty
+        ? 'Mood: ${score.word}'
+        : 'Mood: ${score.word}. $names';
+  }
+
+  /// Under the labels: the score's face and word and the picked feelings.
+  /// Tapping it opens the mood sheet.
+  Widget _moodRow() {
+    final current = entry.value;
+    if (current == null) return const SizedBox.shrink();
+    final score = moodScore(current.mood);
+    // * No null-aware elements here: build_runner's parser can't read them.
+    final picked = current.feelings
+        .map(feelingById)
+        .whereType<Feeling>()
+        .toList();
+    if (score == null && picked.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final surface = theme.colorScheme.surface;
+    final textStyle = theme.textTheme.labelMedium?.copyWith(
+      color: theme.colorScheme.onSurface,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: Semantics(
+        button: true,
+        excludeSemantics: true,
+        label: _moodRowLabel(score, picked),
+        onTap: _openMoodSheet,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _openMoodSheet,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (score != null) ...[
+                  MoodFace(score: score.value, size: 28),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(score.word, style: theme.textTheme.labelLarge),
+                  ),
+                ],
+                for (final f in picked)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: moodTint(
+                        moodScore(f.score)!.color(theme.brightness),
+                        surface,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(f.label, style: textStyle),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _appBarColor() => widget.isTwoPane
+      ? Color.lerp(
+          Get.theme.colorScheme.surfaceContainerHighest,
+          Get.theme.colorScheme.surface,
+          0.5,
+        )!
+      : Get.theme.colorScheme.surfaceContainerHighest;
 
   AppBar _journalTopAppBar(String title) {
     return AppBar(
@@ -402,49 +836,83 @@ class _JournalState extends State<Journal> {
         child: Text(title),
       ),
       centerTitle: false,
-      backgroundColor: widget.isTwoPane
-          ? Color.lerp(
-              Get.theme.colorScheme.surfaceContainerHighest,
-              Get.theme.colorScheme.surface,
-              0.5,
-            )
-          : Get.theme.colorScheme.surfaceContainerHighest,
+      backgroundColor: _appBarColor(),
       elevation: widget.isTwoPane ? 0 : 1,
       actions: [
+        if ((entry.value?.isTea ?? false) && !_draft)
+          IconButton(
+            tooltip: 'Add update',
+            onPressed: _addTeaUpdate,
+            icon: const Icon(Icons.more_time),
+          ),
+        _moodButton(),
+        if (widget.onDone != null)
+          TextButton(
+            onPressed: () {
+              saveJournal();
+              widget.onDone!();
+            },
+            child: const Text('Done'),
+          ),
         SizedBox(
           width: 41,
           child: PopupMenuButton(
             padding: const EdgeInsets.all(6),
             itemBuilder: (BuildContext context) {
+              // * A draft is kept, kept private or let go from Done.
+              final draft = _draft;
               return [
-                PopupMenuItem(
-                  value: 'pin',
-                  child: Text(
-                    (entry.value?.pinned ?? false) ? 'Unpin' : 'Pin to top',
+                if (!draft)
+                  PopupMenuItem(
+                    value: 'pin',
+                    child: Text(
+                      (entry.value?.pinned ?? false) ? 'Unpin' : 'Pin to top',
+                    ),
                   ),
-                ),
-                const PopupMenuItem(value: 'share', child: Text('Share')),
+                if (!draft)
+                  PopupMenuItem(
+                    value: 'private',
+                    child: Text(
+                      (entry.value?.isPrivate ?? false)
+                          ? 'Make not private'
+                          : 'Make private',
+                    ),
+                  ),
+                if (appData.value.moodBackgrounds)
+                  PopupMenuItem(
+                    value: 'background',
+                    child: Text(
+                      entry.value?.backgroundId == backgroundNone
+                          ? 'Show background'
+                          : 'Hide background',
+                    ),
+                  ),
+                if (!draft)
+                  const PopupMenuItem(value: 'share', child: Text('Share')),
                 const PopupMenuItem(value: 'date', child: Text('Change date')),
-                const PopupMenuItem(
-                  value: 'feedback',
-                  child: Text('Give feedback'),
-                ),
-                PopupMenuItem(
-                  value: 'Delete',
-                  child: Text(
-                    'Delete entry',
-                    style: TextStyle(color: Get.theme.colorScheme.primary),
+                if (!draft)
+                  const PopupMenuItem(
+                    value: 'feedback',
+                    child: Text('Give feedback'),
                   ),
-                ),
+                if (!draft)
+                  PopupMenuItem(
+                    value: 'Delete',
+                    child: Text(
+                      'Delete entry',
+                      style: TextStyle(color: Get.theme.colorScheme.primary),
+                    ),
+                  ),
               ];
             },
             onSelected: (value) async {
               if (value == 'pin') {
                 final current = entry.value;
                 if (current == null) return;
-                if (!current.pinned && !canPinAnother(journalEntriesList)) {
+                if (!current.pinned && !canPinAnother(allJournalEntries)) {
                   DialogHelper.infoSnackBar(
-                    body: 'You can pin up to $maxPinned entries. '
+                    body:
+                        'You can pin up to $maxPinned entries. '
                         'Unpin one first.',
                   );
                   return;
@@ -454,10 +922,36 @@ class _JournalState extends State<Journal> {
                     .saveEntriesToLocalStorage(current);
                 setState(() {});
                 DialogHelper.successSnackBar(
-                  body: current.pinned
-                      ? 'Pinned to Home'
-                      : 'Unpinned',
+                  body: current.pinned ? 'Pinned to Home' : 'Unpinned',
                 );
+              } else if (value == 'private') {
+                final current = entry.value;
+                if (current == null) return;
+                final makePrivate = !current.isPrivate;
+                current.privacyLevel = makePrivate ? 1 : 0;
+                await JournalEntriesController.instance
+                    .saveEntriesToLocalStorage(current);
+                if (makePrivate && widget.isTwoPane) {
+                  // * Home no longer lists it; close the pane's editor.
+                  selectedEntryId.value = '';
+                  return;
+                }
+                if (!mounted) return;
+                setState(() {});
+                DialogHelper.successSnackBar(
+                  body: makePrivate
+                      ? 'Moved to Private'
+                      : 'Back in your journal',
+                );
+              } else if (value == 'background') {
+                final current = entry.value;
+                if (current == null) return;
+                current.backgroundId = current.backgroundId == backgroundNone
+                    ? null
+                    : backgroundNone;
+                await JournalEntriesController.instance
+                    .saveEntriesToLocalStorage(current);
+                setState(() {});
               } else if (value == 'share') {
                 saveJournal();
                 String text = _controller.document.toPlainText();
@@ -473,9 +967,11 @@ class _JournalState extends State<Journal> {
                           title: const Text('Share text'),
                           onTap: () async {
                             Navigator.of(Get.overlayContext!).pop();
-                            final result = await Share.share(
-                              text,
-                              subject: 'Journal Entry: $title',
+                            final result = await ExternalActivity.run(
+                              () => Share.share(
+                                text,
+                                subject: 'Journal Entry: $title',
+                              ),
                             );
                             if (result.status != ShareResultStatus.dismissed) {
                               Analytics.logShare(
@@ -525,9 +1021,11 @@ class _JournalState extends State<Journal> {
                                   ),
                                 );
                               }
-                              final result = await Share.shareXFiles(
-                                mediaPaths,
-                                subject: 'Journal Entry: $title',
+                              final result = await ExternalActivity.run(
+                                () => Share.shareXFiles(
+                                  mediaPaths,
+                                  subject: 'Journal Entry: $title',
+                                ),
                               );
                               if (result.status !=
                                   ShareResultStatus.dismissed) {

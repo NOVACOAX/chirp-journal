@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/sync/sync_service.dart';
 
 /// The `ThumbnailWidget` class is a stateful widget that displays a thumbnail image generated
 /// from a video file path with loading indicators and error handling.
@@ -26,11 +27,25 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
   File? _thumbnailFile;
   bool _isLoading = true;
   bool _hasError = false;
+  Worker? _mediaWorker;
 
   @override
   void initState() {
     super.initState();
     _generateThumbnail();
+    // A synced entry can show up before its video has downloaded. Try again
+    // once sync says new media has arrived.
+    if (Get.isRegistered<SyncService>()) {
+      _mediaWorker = ever(SyncService.instance.mediaVersion, (_) {
+        if (_thumbnailFile == null) _generateThumbnail();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _mediaWorker?.dispose();
+    super.dispose();
   }
 
   Future<void> _generateThumbnail() async {
@@ -43,6 +58,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       if (mounted) {
         setState(() {
           _thumbnailFile = thumbnail;
+          _hasError = false;
           _isLoading = false;
         });
       }
@@ -73,10 +89,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
         ),
       );
     } else {
-      return Image.file(
-        _thumbnailFile!,
-        fit: BoxFit.cover,
-      );
+      return Image.file(_thumbnailFile!, fit: BoxFit.cover);
     }
   }
 }

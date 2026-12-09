@@ -1,6 +1,6 @@
 # Chirp Journal roadmap
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 
 This is the list of what still needs to be built, in order. Each phase builds on
 the one before it, so finish a phase before starting the next unless a task says
@@ -8,8 +8,8 @@ it can run in parallel.
 
 - [Decisions already made](#decisions-already-made)
 - [Phase 0: stabilize (done)](#phase-0-stabilize-done)
-- [Phase 1: foundations](#phase-1-foundations)
-- [Phase 2: sync, self-hosted server, open source](#phase-2-sync-self-hosted-server-open-source)
+- [Phase 1: foundations (done)](#phase-1-foundations-done)
+- [Phase 2: sync, self-hosted server, open source (done)](#phase-2-sync-self-hosted-server-open-source-done)
 - [Phase 3: moods, look and feel, habits](#phase-3-moods-look-and-feel-habits)
 - [Phase 4: capture anywhere](#phase-4-capture-anywhere)
 - [Phase 5: the vault](#phase-5-the-vault)
@@ -31,7 +31,7 @@ it can run in parallel.
 | Local AI | Model download no larger than **1.2 GB**. Turned off on devices that can't run it. The self-hosted server can act as the fallback. The user can switch AI off entirely. |
 | Vault | Two levels. Level 1 hides nothing. Level 2 hides and encrypts the entries the user picks, and even the server API needs a special scope to read them. Unlock with biometrics, PIN or TOTP. Once unlocked, hidden entries show up in the list, search and AI. |
 | Illustrations | Original background illustrations, designed for this app. |
-| Rant mode | The user will describe it before work starts. Ask first. |
+| Rant mode | Done in Phase 3.4: rant and tea entry kinds, let it go, private entries. |
 | People personas | Always ask the user before creating a persona for someone mentioned in an entry. |
 
 ---
@@ -48,15 +48,15 @@ Merged to `main` on 2026-12-07.
 - One 512 px JPEG thumbnail per photo, made in the background at most two at a time. The home list builds lazily by month.
 - CI (`.github/workflows/ci.yml`) runs analyze, tests and a generated-code check on every PR. The Play Store workflow runs tests first and gives each build a unique version code.
 
-Still to check on a real phone: a launch on an install that used to crash, a Chirp ZIP import, a Drive restore, and fast scrolling.
+Checked on an Android phone on 2026-12-08.
 
 ---
 
-## Phase 1: foundations
+## Phase 1: foundations (done)
 
 Goal: the data model and settings everything else needs, plus the quick wins.
 
-### 1.1 Data model migration (done, not yet tested on a phone)
+### 1.1 Data model migration (done, tested on Android)
 
 Fields 13–19 added. Records from before the migration get `updatedAt` from
 `timestamp` (or the epoch). A deleted entry becomes a tombstone that keeps only
@@ -77,11 +77,12 @@ Add one batch of Hive fields to `JournalModel`, starting at field 13. Never reus
 | `backgroundId` | `String?` | per-entry background |
 | `promptId` | `String?` | prompted journals |
 | `privacyLevel` | `int` (default `0`) | the vault |
+| `feelings` | `List<String>` (default `[]`), HiveField 20 | moods (added in 3.1) |
 
 - Give every new field a `defaultValue` and extend `test/hive_migration_test.dart` with a record written by the current version.
 - Set `updatedAt` on every save. Deleting an entry sets `deletedAt` instead of removing it; lists, calendar, media and export ignore tombstoned entries. Purge tombstones older than 60 days once every device has synced.
 
-### 1.2 Drive reliability (done, not yet tested on a phone)
+### 1.2 Drive reliability (done, tested on Android)
 
 All Drive calls go through `lib/services/drive_client.dart`. Interrupted
 uploads resume from the byte Drive reports. A backup reports which media
@@ -94,21 +95,21 @@ queued for upload again.
 - Apply the same retry policy to uploads.
 - Show which files failed after a restore instead of a single generic error.
 
-### 1.3 Search (done, not yet tested on a phone)
+### 1.3 Search (done, tested on Android)
 
 Index and matching live in `lib/services/search_index.dart`. Results and
-filter chips are in `lib/widgets/search_results.dart`. The mood filter will be
-added in Phase 3.
+filter chips are in `lib/widgets/search_results.dart`. The mood filter (score
+and feelings) came with Phase 3.1.
 
 The current search only filters by favorite, label and place.
 
 - Full-text search over entry text (Quill delta flattened to plain text), labels and address.
-- Filters: date range, has photo/video/audio, favorite, pinned, mood (after Phase 3).
+- Filters: date range, has photo/video/audio, favorite, pinned, mood (added in 3.1).
 - Keep a small in-memory index rebuilt in an isolate when the journal changes, so typing stays smooth on large journals.
 - Highlight the match in the results.
 - AI search ("day at the beach") is in [Phase 6](#64-smart-search).
 
-### 1.4 Notifications (done, not yet tested on a phone)
+### 1.4 Notifications (done, tested on Android)
 
 Planning is in `lib/services/notification_planner.dart` and scheduling is in
 `lib/services/notifications.dart`. Notifications are planned 14 days ahead,
@@ -126,17 +127,19 @@ One notification service on `flutter_local_notifications`, with a settings scree
 - **Streak alert**: in the evening if today's entry is missing and the streak is at least 2 days.
 - Request permission on first enable (Android 13+ and iOS). Reschedule after reboot and time-zone changes.
 
-### 1.5 Theme (done, not yet tested on a phone)
+### 1.5 Theme (done, tested on Android)
 
 Settings → Appearance (it wasn't linked from anywhere before) offers System,
 Light or Dark, "Use your phone's colors", the three presets, and a custom
 color picker (swatches plus a hue slider). `AppData` fields 18–20 store the
 choices. The old `isDarkMode` field was never applied and is now unused.
+The next `AppData` field, 21 (`askMoodOnNewEntry`, default on), came with
+moods (3.1).
 
 - Follow the phone's colors (Material You `dynamic_color` on Android 12+), with the existing presets as fallback.
 - A custom seed color picker. Light, dark or follow system.
 
-### 1.6 Pinned entries (done, not yet tested on a phone)
+### 1.6 Pinned entries (done, tested on Android)
 
 Pinned entries also stay in their month, so the timeline has no gaps. The
 vertical Pinned list was replaced by the Pinned row in 1.10.
@@ -185,7 +188,7 @@ Needs an Apple developer account ($99 a year):
 - Get the iOS build compiling and running in the simulator with every plugin.
 - Note what can't be done without a developer account: installing on a device, push notifications, iCloud and TestFlight.
 
-### 1.9 Clean-up (done, not yet tested on a phone)
+### 1.9 Clean-up (done, tested on Android)
 
 `flutter analyze` reports no issues, and CI now fails on any warning or info.
 Long-pressing the app icon shows four shortcuts: New entry, Take a photo, Add
@@ -196,13 +199,11 @@ the Phase 4 widgets.
 - Fix the analyzer warnings so CI can switch to fatal warnings.
 - Wire up the quick actions that `main.dart` already registers (their handlers do nothing yet). Full widgets come in Phase 4.
 
-### 1.10 Home: On This Day and pinned rows (done, not yet tested on a phone)
+### 1.10 Home: On This Day and pinned rows (done, tested on Android)
 
 The widgets are in `lib/screens/home/home_rows.dart`. The rules (the On This
 Day query, the pin limit, the "1 year ago" labels) are in
-`lib/services/home_rows.dart` and shared with the notification. The cards
-haven't been looked at on a screen yet, because Home needs a signed-in
-account.
+`lib/services/home_rows.dart` and shared with the notification.
 
 One horizontal row at the top of Home, above the month timeline, to save
 vertical space: On This Day cards first, then pinned cards, with a thin
@@ -211,7 +212,7 @@ entry that is both shows once, in its On This Day spot. The header is the On
 This Day header, or "Pinned" when there's nothing on this date. Today the pinned section in
 `lib/screens/home/home.dart` is a vertical list.
 
-- **Card**: tall with rounded corners. If the entry has a photo, the first photo fills the card under a dark scrim. If not, the card uses a solid color from the theme (the mood color after Phase 3). The first few lines of text sit at the top in white, cut off with an ellipsis. A label at the bottom left shows when it was written ("1 year ago"). Tapping the card opens the entry.
+- **Card**: tall with rounded corners. If the entry has a photo, the first photo fills the card under a dark scrim. If not, the card uses a solid color from the theme, or a soft tint of the entry's mood color when it has one (3.1). The first few lines of text sit at the top in white, cut off with an ellipsis. A label at the bottom left shows when it was written ("1 year ago"). Tapping the card opens the entry.
 - **Row**: scrolls sideways. The next card peeks in from the right edge so it's clear there is more.
 - **On This Day**: a header with the title, a chip with today's date ("Jun 11") and a "See more" link. Cards show entries written on this date in past years, newest first. "See more" opens a list of every entry on this date. Leave these cards out when there are none. Uses the same query as the On This Day notification (1.4).
 - **Pinned**: at most 5 pinned entries. Pinning a sixth shows a message asking the user to unpin one first. A journal that already has more than 5 keeps them, but can't pin more until it's under 5. Leave these cards out when nothing is pinned; the row hides when both are empty. Pinned entries also stay in their month (1.6).
@@ -220,45 +221,180 @@ This Day header, or "Pinned" when there's nothing on this date. Today the pinned
 
 ---
 
-## Phase 2: sync, self-hosted server, open source
+## Phase 2: sync, self-hosted server, open source (done)
 
-### 2.1 Sync engine
+Tested by hand on an Android phone on 2026-12-08: Drive sync, server sync,
+sign-in and account linking. Not yet run on the iPhone simulator past the
+Welcome screen. The items left below don't block Phase 3.
 
-- A `SyncBackend` interface (list changes since a cursor, push changes, upload and download media) so Drive, the self-hosted server and later iCloud share one engine.
-- Last-writer-wins per entry using `updatedAt`, tombstones for deletes, and media stored by content hash so the same photo is never uploaded twice.
-- Sync on app start, after each save (debounced) and periodically in the background.
-- Show sync status and the last sync time in settings.
+### 2.1 Sync engine (done, tested on Android)
 
-### 2.2 Drive sync v2
+`lib/services/sync/sync_engine.dart` merges the journal with any
+`SyncBackend` (`sync_backend.dart`). Each entry travels as one record: the
+entry plus the MD5 of each media file it lists. Last writer wins by
+`updatedAt`; deletes travel as tombstones. A tombstone is removed everywhere
+once it is 60 days old and every device seen in the last 90 days has synced
+since the delete. Media is stored once per content hash; media no entry uses
+is deleted from the backend after a week. An entry is never pushed before
+its media, so other phones never see a photo that isn't there yet.
 
-- Replace "one big JSON plus media" backups with one small file per entry plus media in `appDataFolder`, so two phones can sync without overwriting each other.
-- Migrate existing Drive backups the first time v2 runs.
+The journal can sync to Google Drive, the user's own server, or both. Each
+target keeps its own cursor and sync marks (in a Hive box per user,
+`sync_state_<uid>`); a change pulled from one is pushed to the other.
+`SyncService` (`sync_service.dart`) runs while the app is open: when the
+journal opens, on resume, 5 seconds after a change and every 15 minutes.
+Settings → Sync shows status, last sync time and files that didn't
+transfer. Background sync with the app closed is left for later: it needs
+Google sign-in to work silently in the background, which can only be tested
+on a phone.
 
-### 2.3 Self-hosted server (new repository)
+Decided 2026-12-08: Drive data is not encrypted (the app folder is private
+to the app; the vault in Phase 5 encrypts hidden entries).
 
-- Dart (`shelf` or `dart_frog`), PostgreSQL or SQLite, Docker image and `docker-compose.yml`.
-- Single-user and multi-user modes.
-- Its own accounts and auth (no Firebase), so the app needs a "Use my own server" sign-in path that skips Firebase entirely.
-- End-to-end encryption: the app encrypts entries and media with a key the server never sees.
-- API keys with scopes, for example read entries, read moods, write entries. A key gets a wrapped copy of the data key so it can decrypt only what its scope allows. Level 2 vault entries need a separate scope.
-- OpenAPI spec plus written docs for third-party developers.
-- Optional: host the AI fallback model (Phase 6).
+### 2.2 Drive sync v2 (done, tested on Android)
+
+`lib/services/sync/drive_sync_backend.dart`. In `appDataFolder`:
+`entry-<id>.json` per entry, `media-<md5>` per media file and
+`device-<id>.json` per phone. Each sync reads only Drive's change feed since
+the last one. The old single-file backup (2.2.x and older) is merged on the
+first sync: its JSON is read and its media renamed on Drive to `media-<md5>`
+(Drive already knows each file's MD5), so nothing is downloaded or uploaded
+again. Then the old files are removed. A phone still on 2.2.x that writes the
+old backup again gets merged again, but its own restores no longer find
+media. Replaces `backup_restore.dart` and `auto_backup.dart`; Google tokens
+are no longer stored in `AppData`.
+
+### 2.3 Self-hosted server (done, tested on Android)
+
+Separate public repository, [`NOVACOAX/chirp-journal-server`](https://github.com/NOVACOAX/chirp-journal-server):
+Dart, `shelf`, SQLite, a scratch Docker image (CI builds, smoke-tests and
+publishes it to GHCR on tags), `docker-compose.yml` with Caddy for HTTPS, a
+CasaOS app, `openapi.yaml`, AGPL-3.0. Single- or multi-user (`CHIRP_MODE`).
+Rate-limited sign-in.
+
+End-to-end encryption (`lib/services/sync/journal_crypto.dart`): the
+password goes through PBKDF2-SHA256 (310,000 iterations) and HKDF into an
+auth key (the only thing sent to the server) and an unlock key that wraps a
+random journal key. Entries and media are AES-256-GCM (media in 1 MiB
+chunks). Entry and media ids on the server are HMACs, so it doesn't learn
+creation times or content hashes.
+
+The server serves a web page at `/`: signed-in devices, password change,
+API keys, and for admins (the first account) users and the sign-up policy.
+API keys are `cjk_<id>.<auth>.<unlock>`, scoped, each with its own wrapped
+copy of the journal key.
+
+**Accounts** (`lib/services/account.dart`, `AccountService`). The app is
+signed in with either a Chirp (Firebase) account or a server account; the
+rest of the app only sees `uid`, which names the journal box.
+- Login and Register link to "Use your own server instead": email and
+  password only (Google sign-in is Firebase-only). The profile (name, photo,
+  Drive switch) lives on the server, sealed with the journal key.
+- Settings → Sync → Your server → "My Chirp account" copies the Chirp
+  sign-in: the password is checked with Firebase, then the server account
+  with the same email is signed in to or created. Firebase stays in charge:
+  after a Firebase sign-in or password change, the app compares the password
+  with the auth key it kept and re-keys the server if it changed (including
+  a reset by email). Google-only accounts are asked to set a password first.
+- The linked server's address and username are saved on the Firestore user
+  doc (`server`), and the server profile records the Chirp uid (`chirpUid`).
+  Signing in either way signs in to both: a Chirp email/password sign-in
+  also signs in to the saved server; a "Use your own server" sign-in to a
+  linked account also signs in to Chirp, which stays in charge. Google
+  sign-ins get a "Reconnect" row in Sync settings, filled in. After signing
+  out of a server account the phone remembers its address and email.
+- Settings → Account → "Use only my server" (password accounts with a
+  matching linked server): syncs, moves the profile to the server, deletes
+  the Firebase account, and carries on with the same journal box.
+- In server mode, feedback (Firestore) is unavailable and the email can't
+  change.
+
+Tested on Android on 2026-12-08: server sign-in, encrypted sync, linking
+to a Chirp account and "Use only my server". Not yet run on the iPhone.
+
+Still to do:
+- PBKDF2 at 310,000 iterations takes about 5 s on a mid-range Android
+  phone (1 s on a Mac), because it runs in Dart on a background isolate
+  where plugins aren't available. cryptography_flutter's native PBKDF2
+  would be far faster on Android's main isolate: switch once the non-ASCII
+  vector in `test/journal_crypto_test.dart` passes on an Android phone
+  (Java must encode passwords as UTF-8 like Dart).
+- Done: a linked server that signed the phone out after the Chirp password
+  changed is re-keyed with the auth key the phone kept (on Chirp sign-in,
+  and from "Sign in again").
+- Vault entries need their own API-key scope (Phase 5).
+- Optional AI fallback model (Phase 6).
 
 ### 2.4 Open source
 
-- Licenses: AGPL-3.0 for the server, so hosted copies must share changes. The app is GPL-3.0-or-later with an app-store permission (decided 2026-12-07, see `LICENSE` and `NOTICE.md`). Nib's art and the illustrations under CC BY-NC-SA 4.0 or kept proprietary.
-- Move Firebase config files out of the repo and supply them through CI secrets. Add example files with placeholders.
-- Scan the whole git history for secrets (`gitleaks`). Rotate anything found before the repo goes public.
-- Add `CONTRIBUTING.md`, a code of conduct, issue templates and a short architecture guide.
+- Licenses: AGPL-3.0 for the server, so hosted copies must share changes. The app is GPL-3.0-or-later with an app-store permission (decided 2026-12-07, see `LICENSE` and `NOTICE.md`). Nib (`mascot/` and the drawing code in `lib/widgets/nib/`) and the AI-generated welcome-screen images (`BG1`–`BG4.webp`) are CC BY-NC-SA 4.0, to block commercial use (decided 2026-12-08). A section 7 permission in `NOTICE.md` lets the GPL app include them; a commercial fork must remove them. The names "Chirp Journal", "MAgPIE" and "Nib", the icon and the logos stay trademarks. The other backgrounds are Unsplash photos under the Unsplash License.
+- Decided 2026-12-08: the Firebase client config stays in the repo. It identifies the project but isn't a secret (data is protected by the security rules and API key restrictions), and it's already in the public history. Contributors use their own project with `flutterfire configure` (see CONTRIBUTING.md).
+- Done 2026-12-08: gitleaks over the full history of both repos. The server is clean; the app's only findings are the Firebase client keys and CocoaPods checksums, recorded in `.gitleaksignore`. GitHub private vulnerability reporting is on for both repos.
+- Done: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue
+  templates and `docs/ARCHITECTURE.md` in both repos (the server's without
+  an architecture guide; its CONTRIBUTING.md covers the layout).
 
 ---
 
 ## Phase 3: moods, look and feel, habits
 
-- **Moods**: pick a mood when writing. Analytics screen with a mood calendar, weekly and monthly trends, and correlations with labels and places.
-- **Backgrounds**: a set of original doodle-style illustrations (like a chat wallpaper) tinted by the entry's mood. Choose a background per entry or for the whole journal.
-- **Prompts**: a library of writing prompts. Start an entry from a prompt and record which prompt was used.
-- **Rant mode** ("spilling the tea"): ask the user to specify it before starting.
+### 3.1 Moods (done, tested on the Pixel_8 emulator, not yet on a phone)
+
+Spec: `docs/superpowers/specs/2026-12-08-moods-design.md`. The score and feeling tables, colours and faces are in `lib/services/moods.dart`. The maths for the analytics screen is in `lib/services/mood_stats.dart`.
+
+- **Data**: an entry has an optional score (1 to 5, the old `mood` field 15) and any number of feelings from a fixed list of 17 (`feelings`, HiveField 20). The app setting `AppData.askMoodOnNewEntry` is HiveField 21, on by default. Feelings sync, import and export with the entry.
+- **Picker**: a mood button in the editor's top bar opens a sheet with five Nib faces and the feeling chips. Changes save as they are made. The chosen mood also shows in a small row under the labels.
+- **New-entry prompt**: when the user leaves a new entry that has text or media and no mood, the sheet opens with Skip and Done. It never shows on an entry that is re-opened. The off switch is in Settings, Appearance.
+- **Search**: a Mood filter chip for score and feelings. An entry matches a feeling filter if it has at least one of the chosen feelings.
+- **Home and lists**: Home cards with no photo are filled with the mood colour. List rows show a mark before the time: Nib's face on a tinted chip for a scored entry, or a small dot in the feeling's colour when the entry only has feelings. Colour fills are a soft 30% tint, not the full colour (decided 2026-12-08: "it shouldn't be shouting"). Full colour stays on small marks: the feelings-only dot, the trend line, the feeling bars.
+- **Analytics** (`/moods`, drawer item "Moods", `lib/screens/moods/`): Month or Year range with back and forward arrows, a mood calendar, a trend line chart, feeling bars, and "Brighter days" and "Harder days" lists for labels and places. In the Year view, tapping a month switches to that month. Uses `fl_chart` (new dependency).
+- **Standalone editor route**: `/journal`, opened with `openEntry(id)` in `lib/screens/journal/journal_page.dart`. It shows an entry on top of any screen, so back returns to the same place. Analytics uses it. The map (3.6) and the PDF preview can reuse it.
+- Only entries with `privacyLevel == 0` are counted until the vault (Phase 5) exists.
+- Next: try it on a phone, then fix what turns up.
+
+### 3.2 Mood backgrounds (done, tested on the Pixel_8 emulator, not yet on a phone)
+
+Spec: `docs/superpowers/specs/2026-12-08-mood-backgrounds-design.md`. The
+choosing logic is in `lib/services/backgrounds.dart`; the doodles, layout and
+painter are in `lib/widgets/backgrounds/` (CC BY-NC-SA like Nib).
+
+- **What it shows**: the mood picks the background, so it shows how the writer felt. A dense, faint wallpaper of thin line doodles behind the editor, like a chat wallpaper, in the mood's colour. Nib's collection (gem, key, button, feather, letter, pencil, journal) appears on every mood; each score adds its own doodles (great: balloons, suns, party hats; awful: storm clouds, inside-out umbrellas, crumpled pages); each of the entry's feelings adds one doodle. No mood, no background.
+- **Layout**: one 360 px square, packed largest first and repeated, so it stays still when the keyboard opens. Same entry, same pattern every time (seeded from the entry id).
+- **Controls**: Settings, Appearance, "Mood backgrounds" (`AppData.moodBackgrounds`, HiveField 22, on by default). Per entry, the editor menu's "Hide background" sets `backgroundId` to `'none'`, which syncs.
+- Body text keeps at least 7:1 contrast over the doodles (tested). Nothing is drawn with high contrast on.
+
+### 3.3 Writing prompts (done, tested on the Pixel_8 emulator, not yet on a phone)
+
+Spec: `docs/superpowers/specs/2026-12-09-prompts-design.md`. The prompts are in
+`lib/services/prompt_library.dart` (99 prompts, 11 in each of 9 topics, CC
+BY-NC-SA like Nib). Picking today's prompt is in `lib/services/prompts.dart`.
+
+- **Why**: to help with the blank page and to build a writing habit.
+- **Data**: an entry stores only `promptId`, which syncs. The prompt shows as a header above the entry, not as text in it. The header has a remove button, with Undo.
+- **Today's prompt**: one per day, worked out from the date (never stored), so it is the same all day on every device. It leans on the latest mood from the last 3 days without saying so. After a hard day (score 1 or 2) it picks from gratitude, small joys and comfort. After an okay day it picks from noticing, curiosity and people. After a good day it picks from savouring, looking ahead and people. Prompts used in the last 90 days are skipped.
+- **Where it shows**: a card at the top of Home (hidden once there is an entry today, or with Settings, Appearance, "Daily prompt" off, `AppData.showDailyPrompt`, HiveField 23). It is also the daily reminder's text: tapping the reminder opens a new entry with that prompt.
+- **Blank page**: a new, empty entry suggests today's prompt, with shuffle ("Another prompt") and "Use this", unless that day already has an entry. Typing or adding media hides it; picking a mood doesn't.
+- **Empty entries**: a new entry left with nothing in it, or only a prompt, is thrown away when the editor closes. A mood or feelings alone are enough to keep it.
+- **Library**: drawer item "Prompts" (`/prompts`), every prompt by topic. Tapping one starts an entry from it.
+
+### 3.4 Rant mode and tea (done, tested on the Pixel_8 emulator, not yet on a phone)
+
+Spec: `docs/superpowers/specs/2026-12-09-rant-and-tea-design.md`. Drafts are in `lib/services/draft_entries.dart`, the let-go log in `lib/services/let_go_log.dart`, tea in `lib/services/tea.dart`, the rant page in `lib/screens/rant/`, the crumple in `lib/widgets/rant/` (CC BY-NC-SA like Nib).
+
+- **Why**: some things are better said and thrown away. Other things you want to keep track of as they develop.
+- **Starting**: the + button (and the Rant and Tea app shortcuts) offers Entry, Rant or Tea.
+- **Rant**: a full-screen editor with everything but the prompt (photos, video, voice notes, labels, people, mood, location). Nothing is saved until the writer picks Keep it, Keep it private or Let it go. Let it go crumples the page into a ball, tosses it away, and Nib says a short rhyme. Nothing is written to Hive or synced, and only the time is logged. Media added during a rant is deleted on Let it go, and anything left after the app was killed is swept on the next start.
+- **Let-go log**: only the times. It syncs as one record (`stats-letgo`, merged as a union, locked on the server) and shows as "Let go N times" on the Moods screen for the month or year shown, when N is more than 0. Older app versions skip the record.
+- **Tea**: an entry kind written in the normal editor. It starts private; closing a new one asks Keep it or Keep it private. "Add update" in the top bar adds a dated heading.
+- **People**: tea and rant entries hold any number of names (chips with "Add", suggesting names used before). The app never asks who it is about.
+- **Private**: any entry can be made private from the editor menu. Private entries are hidden from Home, Media, Calendar, search, On This Day, prompts, notifications and the mood charts. The drawer item "Private" unlocks with fingerprint or device PIN and lists them. This hides, it does not encrypt; the vault (Phase 5) takes over. Settings, Appearance has "Always keep rants private" and "Always keep tea private".
+- **Marks and search**: Home rows and cards show a flame for a rant and a cup for tea, after the mood mark. Search has Rant, Tea and People filters (People matches an entry with any chosen name).
+- **Data**: `kind` (HiveField 21, `'rant'` or `'tea'`, null for a normal entry) and `people` (HiveField 22) on the entry; `alwaysPrivateRants` and `alwaysPrivateTea` (HiveFields 24 and 25) in `AppData`. They sync, import and export with the entry.
+- Older app versions on another phone don't hide private entries and drop `kind` and `people` when they edit an entry. Accepted: updating your own phones closes the gap.
+- Next: try it on a phone, then fix what turns up.
+
+Rest of Phase 3, in this order (3.5 to 3.7):
+
 - **PDF**: share one entry as a PDF and export a date range or the whole journal as one PDF, with photos. `lib/services/pdf_create.dart` is the starting point.
 - **Map**: a full-screen map of every entry that has a location. `lib/screens/map/map.dart` is a placeholder today.
   - Do this first: right now only imported entries have coordinates, because the editor never saves a location and the app has no location package. Add `geolocator` (plus `geocoding` to fill `address`). Save the current location when a new entry is created, behind a setting that is off until the user allows location access. Let the user change or remove an entry's place from the editor.
@@ -287,6 +423,7 @@ This Day header, or "Pinned" when there's nothing on this date. Today the pinned
 - Level 2: the user picks entries to hide. They are encrypted on the device with a vault key, and their media is encrypted too.
 - Unlock with biometrics, PIN or TOTP. Lock again after a timeout or when the app goes to the background.
 - After unlocking, hidden entries appear in the list, search and AI. Before unlocking, they don't exist anywhere in the UI, notifications or widgets.
+- Decided 2026-12-08: once unlocked (after MFA), hidden entries also appear on Home, Media, Calendar and the mood analytics, each with a small lock icon. A button at the top of the main screen locks or unlocks the vault.
 - Sync stays end-to-end encrypted, and the server API needs the special vault scope to read hidden entries.
 - PIN or TOTP recovery that doesn't let anyone bypass the vault. Explain clearly to the user that a lost vault key means lost entries.
 
@@ -335,5 +472,4 @@ Rank the combined results and show why each one matched (text, photo or place). 
 
 ## Open questions
 
-1. **Rant mode**: what it should look and feel like (asked before Phase 3 work starts).
-2. **Nib and illustration art license**: open (CC BY-NC-SA) or kept proprietary?
+1. **Rant mode**: resolved in Phase 3.4 (see the spec).

@@ -101,6 +101,10 @@ dependencies:
   flutter_timezone: ^5.1.1
   timezone: ^0.10.1
   dynamic_color: 1.8.1 # 1.9+ needs Android Gradle Plugin 9
+  cryptography: ^2.9.0
+  cryptography_flutter: ^2.3.4
+  flutter_secure_storage: ^9.2.4
+  fl_chart: ^1.3.2
 
 flutter_native_splash:
   color: "#fdfcfb"
@@ -130,6 +134,8 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^3.0.0
+  integration_test:
+    sdk: flutter
 
 flutter_launcher_icons:
   android: true

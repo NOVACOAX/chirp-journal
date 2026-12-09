@@ -58,10 +58,11 @@ class Storage {
   ///   The `uploadFile` function returns a `Future<String?>`. This means that it returns a Future that
   /// will eventually resolve to a String or null. The String value that is returned is the download URL
   /// of the uploaded file, or null if there was an error during the upload process.
-  Future<String?> uploadFile(
-      {required String location,
-      required String name,
-      required File file}) async {
+  Future<String?> uploadFile({
+    required String location,
+    required String name,
+    required File file,
+  }) async {
     try {
       final String path = '$location/$name';
       if (kDebugMode) {

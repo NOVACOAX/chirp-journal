@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:chirp_journal/widgets/profile_image.dart';
+import 'package:chirp_journal/services/account.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -23,7 +23,6 @@ class UpdateUserWidget extends StatefulWidget {
 }
 
 class _UpdateUserWidgetState extends State<UpdateUserWidget> {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
   final GlobalKey<FormState> _uFormKey = GlobalKey<FormState>();
   final TextEditingController _uNameController = TextEditingController();
   final TextEditingController _uEmailController = TextEditingController();
@@ -59,17 +58,10 @@ class _UpdateUserWidgetState extends State<UpdateUserWidget> {
 
   @override
   Widget build(BuildContext context) {
-    for (var provider in _auth.currentUser!.providerData) {
-      if (provider.providerId == 'google.com') {
-        setState(() {
-          googleProvider = true;
-        });
-      } else if (provider.providerId == 'password') {
-        setState(() {
-          passwordProvider = true;
-        });
-      }
-    }
+    // * Server accounts always have a password, and no Firebase user.
+    final accounts = AccountService.instance;
+    passwordProvider = accounts.isServer || accounts.firebaseHasPassword;
+    googleProvider = accounts.isFirebase && accounts.firebaseHasGoogle;
     return Padding(
       padding: EdgeInsets.only(
         left: 16.0,
@@ -125,11 +117,9 @@ class _UpdateUserWidgetState extends State<UpdateUserWidget> {
                                 ? ClipRRect(
                                     borderRadius: BorderRadius.circular(300),
                                     child: ClipOval(
-                                      child: CachedNetworkImage(
-                                        imageUrl: picUrl!,
-                                        placeholder: (context, url) =>
-                                            const CircularProgressIndicator(),
-                                        errorWidget: (context, url, error) =>
+                                      child: Image(
+                                        image: profileImageProvider(picUrl)!,
+                                        errorBuilder: (context, error, _) =>
                                             const Icon(Icons.error),
                                         fit: BoxFit.fill,
                                         height: 100,
@@ -187,10 +177,12 @@ class _UpdateUserWidgetState extends State<UpdateUserWidget> {
                           controller: _uNameController,
                           label: 'Username*',
                         ),
-                        emailFormField(
-                          controller: _uEmailController,
-                          label: 'Email*',
-                        ),
+                        // * A server account's email is its username there.
+                        if (!accounts.isServer)
+                          emailFormField(
+                            controller: _uEmailController,
+                            label: 'Email*',
+                          ),
                         ExpansionTile(
                           title: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,

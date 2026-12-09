@@ -20,8 +20,9 @@ class _FavoriteIconButtonState extends State<FavoriteIconButton> {
         setState(() {
           widget.entry.value!.favorite = !widget.entry.value!.favorite;
         });
-        JournalEntriesController.instance
-            .saveEntriesToLocalStorage(widget.entry.value);
+        JournalEntriesController.instance.saveEntriesToLocalStorage(
+          widget.entry.value,
+        );
       },
       icon: AnimatedSwitcher(
         duration: const Duration(milliseconds: 300),

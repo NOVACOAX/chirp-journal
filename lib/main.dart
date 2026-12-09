@@ -20,6 +20,7 @@ import 'package:chirp_journal/config/firebase_options.dart';
 import 'package:chirp_journal/config/quick_actions.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/screens/main_wrapper.dart';
 import 'package:chirp_journal/services/binding.dart';
@@ -87,6 +88,8 @@ Future<void> main() async {
   Hive.registerAdapter(JournalModelAdapter());
 
   sharedPreferences = await SharedPreferences.getInstance();
+  // * Before any screen or controller asks who is signed in.
+  await Get.putAsync(() => AccountService().init(), permanent: true);
   // * Apply the saved theme on the first frame instead of after a flash.
   themeSettings.value = ThemeSettings.fromAppData(
     appDataBox.get('user_data') ?? AppData(),

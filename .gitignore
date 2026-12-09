@@ -58,3 +58,6 @@ macos/Runner/GoogleService-Info.plist
 # Local tool output (graphify, Claude Code hooks with local paths)
 graphify-out/
 .claude/settings.json
+
+# Local test credentials
+.env

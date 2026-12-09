@@ -4,11 +4,15 @@ import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/entry_media.dart';
 import 'package:chirp_journal/services/home_rows.dart';
+import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/notification_planner.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/screens/journal/journal_page.dart';
+import 'package:chirp_journal/services/prompt_library.dart';
+import 'package:chirp_journal/widgets/new_entry_sheet.dart';
 
 /// Actions started from outside the app's own screens: notification taps
 /// and home-screen quick actions.
@@ -55,6 +59,18 @@ class AppActions {
   }
 
   static Future<void> _run(String action) async {
+    final promptId = promptIdFromPayload(action);
+    if (promptId != null) {
+      if (promptById(promptId) != null) {
+        await startEntryFromPrompt(
+          promptId,
+          button: NewEntryButtonType.notification,
+        );
+      } else {
+        await newEntry(button: NewEntryButtonType.notification);
+      }
+      return;
+    }
     switch (action) {
       case newEntryPayload:
         await newEntry(button: NewEntryButtonType.notification);
@@ -68,6 +84,16 @@ class AppActions {
         await newMediaEntry(FileSelectType.video);
       case quickNewVoiceEntry:
         await newMediaEntry(FileSelectType.audioCapture);
+      case quickNewRant:
+        await startEntry(
+          NewEntryKind.rant,
+          button: NewEntryButtonType.quickAction,
+        );
+      case quickNewTea:
+        await startEntry(
+          NewEntryKind.tea,
+          button: NewEntryButtonType.quickAction,
+        );
     }
   }
 
@@ -81,6 +107,7 @@ class AppActions {
       timestamp: DateTime.now(),
     );
     attachMedia(entry, media);
+    NewEntries.mark(entry.id!);
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
     selectedEntryId.value = entry.id!;
     Analytics.logEntryCreate(
@@ -97,8 +124,37 @@ class AppActions {
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       timestamp: DateTime.now(),
     );
+    NewEntries.mark(entry.id!);
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
     selectedEntryId.value = entry.id!;
+    Analytics.logEntryCreate(
+      page: NewEntryPageType.home,
+      buttonClicked: button,
+    );
+    return entry;
+  }
+
+  /// Creates an entry that starts from prompt [promptId] and opens it.
+  /// With [overCurrentScreen] it opens on top of the current screen (for
+  /// screens pushed over Home, like the prompt library); otherwise it opens
+  /// the way the + button does.
+  static Future<JournalModel> startEntryFromPrompt(
+    String promptId, {
+    required NewEntryButtonType button,
+    bool overCurrentScreen = false,
+  }) async {
+    final entry = JournalModel(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      timestamp: DateTime.now(),
+      promptId: promptId,
+    );
+    NewEntries.mark(entry.id!);
+    await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
+    if (overCurrentScreen) {
+      openEntry(entry.id!);
+    } else {
+      selectedEntryId.value = entry.id!;
+    }
     Analytics.logEntryCreate(
       page: NewEntryPageType.home,
       buttonClicked: button,

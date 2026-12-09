@@ -30,6 +30,9 @@ class AppData extends HiveObject {
   @HiveField(8, defaultValue: false)
   bool security = false;
 
+  // * Fields 9, 10 and 12-17 belonged to the single-file Drive backup and
+  // * are unused since sync (Phase 2). They stay so old records still read;
+  // * never reuse their numbers.
   @HiveField(9)
   String? gAccessToken;
 
@@ -69,4 +72,24 @@ class AppData extends HiveObject {
   /// ARGB seed used when [colorScheme] is 'custom'.
   @HiveField(20)
   int? customSeedColor;
+
+  /// Show the mood sheet when a new entry is started.
+  @HiveField(21, defaultValue: true)
+  bool askMoodOnNewEntry = true;
+
+  /// Draw mood doodles behind entries.
+  @HiveField(22, defaultValue: true)
+  bool moodBackgrounds = true;
+
+  /// Show today's writing prompt at the top of Home.
+  @HiveField(23, defaultValue: true)
+  bool showDailyPrompt = true;
+
+  /// Make every new rant private.
+  @HiveField(24, defaultValue: false)
+  bool alwaysPrivateRants = false;
+
+  /// Make every new tea entry private.
+  @HiveField(25, defaultValue: false)
+  bool alwaysPrivateTea = false;
 }

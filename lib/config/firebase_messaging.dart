@@ -9,9 +9,9 @@ import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-// * If you're going to use other Firebase services in the background, such as Firestore,
-// * make sure you call `initializeApp` before using other Firebase services.
-// await Firebase.initializeApp();
+  // * If you're going to use other Firebase services in the background, such as Firestore,
+  // * make sure you call `initializeApp` before using other Firebase services.
+  // await Firebase.initializeApp();
   if (kDebugMode) {
     print("Got a message whilst in the background!");
   }
@@ -44,18 +44,19 @@ class FirebaseMessagingService {
     //     IOSInitializationSettings();
     const InitializationSettings initializationSettings =
         InitializationSettings(
-      android: initializationSettingsAndroid,
-      // iOS: initializationSettingsIOS,
-    );
+          android: initializationSettingsAndroid,
+          // iOS: initializationSettingsIOS,
+        );
     // await flutterLocalNotificationsPlugin.initialize(initializationSettings,
     //     onSelectNotification: (payload) async {
     //   final message = RemoteMessage.fromMap(jsonDecode(payload!));
     //   _handleNotification(message);
     //   return;
     // });
-    final platform =
-        flutterLocalNotificationsPlugin.resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
+    final platform = flutterLocalNotificationsPlugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     await platform?.createNotificationChannel(_androidChannel);
     await _messaging.setForegroundNotificationPresentationOptions(
       alert: true,
@@ -110,12 +111,13 @@ class FirebaseMessagingService {
       if (notification != null) {
         AndroidNotificationDetails androidPlatformChannelSpecifics =
             AndroidNotificationDetails(
-          _androidChannel.id, _androidChannel.name,
-          importance: _androidChannel.importance,
-          priority: Priority.high,
-          playSound: true,
-          //sound: RawResourceAndroidNotificationSound ('notification'),
-        );
+              _androidChannel.id,
+              _androidChannel.name,
+              importance: _androidChannel.importance,
+              priority: Priority.high,
+              playSound: true,
+              //sound: RawResourceAndroidNotificationSound ('notification'),
+            );
 
         if (showNotification) {
           flutterLocalNotificationsPlugin.show(

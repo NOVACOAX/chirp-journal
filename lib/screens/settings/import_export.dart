@@ -33,12 +33,11 @@ class _ImportExportScreenState extends State<ImportExportScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 8.0, vertical: 12.0),
-              child: Text(
-                'Export',
-                style: Get.theme.textTheme.titleMedium,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 8.0,
+                vertical: 12.0,
               ),
+              child: Text('Export', style: Get.theme.textTheme.titleMedium),
             ),
             ListTile(
               title: Text(
@@ -67,12 +66,11 @@ class _ImportExportScreenState extends State<ImportExportScreen> {
             // ),
             const Divider(),
             Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 8.0, vertical: 12.0),
-              child: Text(
-                'Import',
-                style: Get.theme.textTheme.titleMedium,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 8.0,
+                vertical: 12.0,
               ),
+              child: Text('Import', style: Get.theme.textTheme.titleMedium),
             ),
             ListTile(
               title: Text(
@@ -80,8 +78,9 @@ class _ImportExportScreenState extends State<ImportExportScreen> {
                 style: Get.theme.textTheme.bodyLarge,
               ),
               onTap: () async {
-                await AppFunctions()
-                    .importJournal(importType: JournalImportType.chirpJournal);
+                await AppFunctions().importJournal(
+                  importType: JournalImportType.chirpJournal,
+                );
                 setState(() {});
               },
             ),
@@ -91,8 +90,9 @@ class _ImportExportScreenState extends State<ImportExportScreen> {
                 style: Get.theme.textTheme.bodyLarge,
               ),
               onTap: () async {
-                await AppFunctions()
-                    .importJournal(importType: JournalImportType.dayOneJournal);
+                await AppFunctions().importJournal(
+                  importType: JournalImportType.dayOneJournal,
+                );
                 setState(() {});
               },
             ),

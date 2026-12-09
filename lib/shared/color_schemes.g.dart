@@ -19,8 +19,9 @@ import 'package:chirp_journal/shared/variables.dart';
 /// color values are defined for each color scheme option (blue, red, default) within the switch
 /// statement.
 ColorScheme lightColorScheme({ColorSchemes? selected}) {
-  selected ??=
-      AppFunctions().getColorSchemeFromString(appData.value.colorScheme);
+  selected ??= AppFunctions().getColorSchemeFromString(
+    appData.value.colorScheme,
+  );
   if (kDebugMode) {
     print('Color Scheme: $selected');
   }
@@ -138,8 +139,9 @@ ColorScheme lightColorScheme({ColorSchemes? selected}) {
 /// color values are defined for each color scheme option (blue, red, default) within the switch
 /// statement.
 ColorScheme darkColorScheme({ColorSchemes? selected}) {
-  selected ??=
-      AppFunctions().getColorSchemeFromString(appData.value.colorScheme);
+  selected ??= AppFunctions().getColorSchemeFromString(
+    appData.value.colorScheme,
+  );
   if (kDebugMode) {
     print('Color Scheme: $selected');
   }

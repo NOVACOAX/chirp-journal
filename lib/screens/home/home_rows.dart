@@ -2,6 +2,7 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/other/entry_list.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/home_rows.dart';
+import 'package:chirp_journal/services/moods.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/local_thumbnail.dart';
@@ -150,19 +151,28 @@ class EntryCard extends StatelessWidget {
             name: entry.images!.first,
           )
         : null;
-    // * A color dark enough for white text in both themes.
-    // TODO(phase-3): use the mood color when the entry has a mood.
-    final background = theme.brightness == Brightness.dark
+    // * A card with a mood and no photo is a soft tint of the mood colour with
+    // * normal text on it. Otherwise it is a color dark enough for white text
+    // * in both themes (a photo sits under a dark scrim, so it stays white).
+    final mood = moodColor(entry, theme.brightness);
+    final tinted = photo == null && mood != null;
+    final background = tinted
+        ? moodTint(mood, scheme.surface)
+        : theme.brightness == Brightness.dark
         ? scheme.primaryContainer
         : scheme.primary;
+    final ink = tinted ? scheme.onSurface : Colors.white;
+    final moodLabel = moodWord(entry);
     final text = plainTextFromDelta(entry.json).trim();
     final written = entry.timestamp;
-    const white = Colors.white;
 
     return Semantics(
       button: true,
       label: [
         if (showPin) 'Pinned',
+        if (moodLabel != null) 'Mood: $moodLabel',
+        if (entry.isRant) 'Rant',
+        if (entry.isTea) 'Tea',
         if (written != null) writtenAgoLabel(written, today),
         if (text.isNotEmpty) text,
       ].join('. '),
@@ -199,7 +209,7 @@ class EntryCard extends StatelessWidget {
                   child: Icon(
                     Icons.push_pin,
                     size: 16,
-                    color: white.withValues(alpha: 0.85),
+                    color: ink.withValues(alpha: 0.85),
                   ),
                 ),
               Padding(
@@ -214,21 +224,32 @@ class EntryCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: text.isEmpty
-                              ? white.withValues(alpha: 0.7)
-                              : white,
+                              ? ink.withValues(alpha: 0.7)
+                              : ink,
                           fontWeight: FontWeight.w500,
                           height: 1.3,
                         ),
                       ),
                     ),
                     if (written != null)
-                      Text(
-                        writtenAgoLabel(written, today),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: white.withValues(alpha: 0.85),
-                        ),
+                      Row(
+                        children: [
+                          EntryKindMark(
+                            entry: entry,
+                            size: 16,
+                            color: ink.withValues(alpha: 0.85),
+                          ),
+                          Expanded(
+                            child: Text(
+                              writtenAgoLabel(written, today),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: ink.withValues(alpha: 0.85),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                   ],
                 ),

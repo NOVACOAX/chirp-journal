@@ -89,6 +89,28 @@ class _PrePhase1JournalAdapter extends TypeAdapter<JournalModel> {
   }
 }
 
+/// Writes a `JournalModel` record as builds did before field 20 (`feelings`)
+/// existed: it has a mood and a privacy level but no feelings.
+class _Pre20JournalAdapter extends TypeAdapter<JournalModel> {
+  @override
+  final int typeId = 0;
+
+  @override
+  JournalModel read(BinaryReader reader) => throw UnimplementedError();
+
+  @override
+  void write(BinaryWriter writer, JournalModel obj) {
+    writer
+      ..writeByte(3)
+      ..writeByte(0)
+      ..write(obj.id)
+      ..writeByte(15)
+      ..write(obj.mood)
+      ..writeByte(19)
+      ..write(obj.privacyLevel);
+  }
+}
+
 void main() {
   late Directory tempDir;
 
@@ -102,8 +124,126 @@ void main() {
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
   });
 
-  test('AppData written before fields 14-17 existed loads with defaults',
-      () async {
+  test(
+    'AppData written before fields 14-17 existed loads with defaults',
+    () async {
+      Hive.init(tempDir.path);
+      Hive.registerAdapter(_LegacyAppDataAdapter(), override: true);
+      final legacyBox = await Hive.openBox<AppData>('AppData');
+      await legacyBox.put('user_data', AppData());
+      await legacyBox.close();
+
+      Hive.registerAdapter(AppDataAdapter(), override: true);
+      final box = await Hive.openBox<AppData>('AppData');
+      final data = box.get('user_data')!;
+
+      expect(data.directory, '/legacy/dir');
+      expect(data.streak, 4);
+      expect(data.lastLocalUpdate, DateTime(2024, 1, 1));
+      expect(data.deletedMedia, isEmpty);
+      expect(data.addedMedia, isEmpty);
+      expect(data.performingBackup, isFalse);
+      expect(data.performingRestore, isFalse);
+      expect(data.security, isFalse);
+      expect(data.isDarkMode, isTrue);
+      expect(data.colorScheme, 'ColorSchemes.green');
+      expect(data.themeMode, 'system');
+      expect(data.followSystemColors, isTrue);
+      expect(data.customSeedColor, isNull);
+      expect(data.askMoodOnNewEntry, isTrue);
+
+      // The defaulted lists must be growable so later code can add to them.
+      data.addedMedia.add('a.png');
+      expect(data.addedMedia, ['a.png']);
+    },
+  );
+
+  test(
+    'JournalModel written without favorite loads with favorite=false',
+    () async {
+      Hive.init(tempDir.path);
+      Hive.registerAdapter(_LegacyJournalAdapter(), override: true);
+      final legacyBox = await Hive.openBox<JournalModel>('journal');
+      await legacyBox.put(
+        'e1',
+        JournalModel(id: 'e1', timestamp: DateTime(2024, 2, 2)),
+      );
+      await legacyBox.close();
+
+      Hive.registerAdapter(JournalModelAdapter(), override: true);
+      final box = await Hive.openBox<JournalModel>('journal');
+      final entry = box.get('e1')!;
+
+      expect(entry.id, 'e1');
+      expect(entry.timestamp, DateTime(2024, 2, 2));
+      expect(entry.favorite, isFalse);
+    },
+  );
+
+  test(
+    'JournalModel written before fields 13-19 existed loads with defaults',
+    () async {
+      Hive.init(tempDir.path);
+      Hive.registerAdapter(_PrePhase1JournalAdapter(), override: true);
+      final legacyBox = await Hive.openBox<JournalModel>('journal');
+      await legacyBox.put(
+        'e1',
+        JournalModel(
+          id: 'e1',
+          json: '[{"insert":"hi\\n"}]',
+          images: ['a.jpg'],
+          labels: ['trip'],
+          latitude: 1.5,
+          longitude: 2.5,
+          address: 'Somewhere',
+          timestamp: DateTime(2024, 3, 3),
+          favorite: true,
+        ),
+      );
+      await legacyBox.close();
+
+      Hive.registerAdapter(JournalModelAdapter(), override: true);
+      final box = await Hive.openBox<JournalModel>('journal');
+      final entry = box.get('e1')!;
+
+      expect(entry.images, ['a.jpg']);
+      expect(entry.labels, ['trip']);
+      expect(entry.favorite, isTrue);
+      expect(entry.updatedAt, DateTime(2024, 3, 3));
+      expect(entry.deletedAt, isNull);
+      expect(entry.isDeleted, isFalse);
+      expect(entry.mood, isNull);
+      expect(entry.pinned, isFalse);
+      expect(entry.backgroundId, isNull);
+      expect(entry.promptId, isNull);
+      expect(entry.privacyLevel, 0);
+      expect(entry.feelings, isEmpty);
+    },
+  );
+
+  test(
+    'JournalModel written without field 20 reads back with empty feelings',
+    () async {
+      Hive.init(tempDir.path);
+      Hive.registerAdapter(_Pre20JournalAdapter(), override: true);
+      final legacyBox = await Hive.openBox<JournalModel>('journal');
+      await legacyBox.put('e1', JournalModel(id: 'e1', mood: 4));
+      await legacyBox.close();
+
+      Hive.registerAdapter(JournalModelAdapter(), override: true);
+      final box = await Hive.openBox<JournalModel>('journal');
+      final entry = box.get('e1')!;
+
+      expect(entry.mood, 4);
+      expect(entry.feelings, isEmpty);
+
+      // The defaulted list must be growable so later code can add to it.
+      entry.feelings.add('calm');
+      expect(entry.feelings, ['calm']);
+    },
+  );
+
+  test('AppData without field 21 reads askMoodOnNewEntry as true', () async {
     Hive.init(tempDir.path);
     Hive.registerAdapter(_LegacyAppDataAdapter(), override: true);
     final legacyBox = await Hive.openBox<AppData>('AppData');
@@ -112,83 +252,31 @@ void main() {
 
     Hive.registerAdapter(AppDataAdapter(), override: true);
     final box = await Hive.openBox<AppData>('AppData');
-    final data = box.get('user_data')!;
-
-    expect(data.directory, '/legacy/dir');
-    expect(data.streak, 4);
-    expect(data.lastLocalUpdate, DateTime(2024, 1, 1));
-    expect(data.deletedMedia, isEmpty);
-    expect(data.addedMedia, isEmpty);
-    expect(data.performingBackup, isFalse);
-    expect(data.performingRestore, isFalse);
-    expect(data.security, isFalse);
-    expect(data.isDarkMode, isTrue);
-    expect(data.colorScheme, 'ColorSchemes.green');
-    expect(data.themeMode, 'system');
-    expect(data.followSystemColors, isTrue);
-    expect(data.customSeedColor, isNull);
-
-    // The defaulted lists must be growable so later code can add to them.
-    data.addedMedia.add('a.png');
-    expect(data.addedMedia, ['a.png']);
+    expect(box.get('user_data')!.askMoodOnNewEntry, isTrue);
   });
 
-  test('JournalModel written without favorite loads with favorite=false',
-      () async {
+  test('AppData without field 22 reads moodBackgrounds as true', () async {
     Hive.init(tempDir.path);
-    Hive.registerAdapter(_LegacyJournalAdapter(), override: true);
-    final legacyBox = await Hive.openBox<JournalModel>('journal');
-    await legacyBox.put(
-      'e1',
-      JournalModel(id: 'e1', timestamp: DateTime(2024, 2, 2)),
-    );
+    Hive.registerAdapter(_LegacyAppDataAdapter(), override: true);
+    final legacyBox = await Hive.openBox<AppData>('AppData');
+    await legacyBox.put('user_data', AppData());
     await legacyBox.close();
 
-    Hive.registerAdapter(JournalModelAdapter(), override: true);
-    final box = await Hive.openBox<JournalModel>('journal');
-    final entry = box.get('e1')!;
-
-    expect(entry.id, 'e1');
-    expect(entry.timestamp, DateTime(2024, 2, 2));
-    expect(entry.favorite, isFalse);
+    Hive.registerAdapter(AppDataAdapter(), override: true);
+    final box = await Hive.openBox<AppData>('AppData');
+    expect(box.get('user_data')!.moodBackgrounds, isTrue);
   });
 
-  test('JournalModel written before fields 13-19 existed loads with defaults',
-      () async {
+  test('AppData without field 23 reads showDailyPrompt as true', () async {
     Hive.init(tempDir.path);
-    Hive.registerAdapter(_PrePhase1JournalAdapter(), override: true);
-    final legacyBox = await Hive.openBox<JournalModel>('journal');
-    await legacyBox.put(
-      'e1',
-      JournalModel(
-        id: 'e1',
-        json: '[{"insert":"hi\\n"}]',
-        images: ['a.jpg'],
-        labels: ['trip'],
-        latitude: 1.5,
-        longitude: 2.5,
-        address: 'Somewhere',
-        timestamp: DateTime(2024, 3, 3),
-        favorite: true,
-      ),
-    );
+    Hive.registerAdapter(_LegacyAppDataAdapter(), override: true);
+    final legacyBox = await Hive.openBox<AppData>('AppData');
+    await legacyBox.put('user_data', AppData());
     await legacyBox.close();
 
-    Hive.registerAdapter(JournalModelAdapter(), override: true);
-    final box = await Hive.openBox<JournalModel>('journal');
-    final entry = box.get('e1')!;
-
-    expect(entry.images, ['a.jpg']);
-    expect(entry.labels, ['trip']);
-    expect(entry.favorite, isTrue);
-    expect(entry.updatedAt, DateTime(2024, 3, 3));
-    expect(entry.deletedAt, isNull);
-    expect(entry.isDeleted, isFalse);
-    expect(entry.mood, isNull);
-    expect(entry.pinned, isFalse);
-    expect(entry.backgroundId, isNull);
-    expect(entry.promptId, isNull);
-    expect(entry.privacyLevel, 0);
+    Hive.registerAdapter(AppDataAdapter(), override: true);
+    final box = await Hive.openBox<AppData>('AppData');
+    expect(box.get('user_data')!.showDailyPrompt, isTrue);
   });
 
   test('JournalModel with no timestamp gets an epoch updatedAt', () async {
@@ -206,7 +294,63 @@ void main() {
     );
   });
 
-  test('JournalModel fields 13-19 survive a write and read', () async {
+  test(
+    'JournalModel written before fields 21-22 reads as a normal entry',
+    () async {
+      Hive.init(tempDir.path);
+      Hive.registerAdapter(_Pre20JournalAdapter(), override: true);
+      final legacyBox = await Hive.openBox<JournalModel>('journal');
+      await legacyBox.put('e1', JournalModel(id: 'e1', mood: 4));
+      await legacyBox.close();
+
+      Hive.registerAdapter(JournalModelAdapter(), override: true);
+      final box = await Hive.openBox<JournalModel>('journal');
+      final entry = box.get('e1')!;
+
+      expect(entry.kind, isNull);
+      expect(entry.isRant, isFalse);
+      expect(entry.people, isEmpty);
+      expect(entry.isPrivate, isFalse);
+
+      // The defaulted list must be growable so later code can add to it.
+      entry.people.add('Sam');
+      expect(entry.people, ['Sam']);
+    },
+  );
+
+  test('AppData without fields 24-25 reads the private settings off', () async {
+    Hive.init(tempDir.path);
+    Hive.registerAdapter(_LegacyAppDataAdapter(), override: true);
+    final legacyBox = await Hive.openBox<AppData>('AppData');
+    await legacyBox.put('user_data', AppData());
+    await legacyBox.close();
+
+    Hive.registerAdapter(AppDataAdapter(), override: true);
+    final box = await Hive.openBox<AppData>('AppData');
+    final data = box.get('user_data')!;
+    expect(data.alwaysPrivateRants, isFalse);
+    expect(data.alwaysPrivateTea, isFalse);
+  });
+
+  test('AppData private settings survive a write and read', () async {
+    Hive.init(tempDir.path);
+    Hive.registerAdapter(AppDataAdapter(), override: true);
+    final box = await Hive.openBox<AppData>('AppData');
+    await box.put(
+      'user_data',
+      AppData()
+        ..alwaysPrivateRants = true
+        ..alwaysPrivateTea = true,
+    );
+    await box.close();
+
+    final reopened = await Hive.openBox<AppData>('AppData');
+    final data = reopened.get('user_data')!;
+    expect(data.alwaysPrivateRants, isTrue);
+    expect(data.alwaysPrivateTea, isTrue);
+  });
+
+  test('JournalModel fields 13-22 survive a write and read', () async {
     Hive.init(tempDir.path);
     Hive.registerAdapter(JournalModelAdapter(), override: true);
     final box = await Hive.openBox<JournalModel>('journal');
@@ -222,8 +366,12 @@ void main() {
         backgroundId: 'bg-1',
         promptId: 'prompt-1',
         privacyLevel: 2,
+        feelings: ['calm', 'tired'],
+        kind: 'rant',
+        people: ['Sam'],
       ),
     );
+    await box.put('e2', JournalModel(id: 'e2', kind: 'diary'));
     await box.close();
 
     final reopened = await Hive.openBox<JournalModel>('journal');
@@ -235,5 +383,11 @@ void main() {
     expect(entry.backgroundId, 'bg-1');
     expect(entry.promptId, 'prompt-1');
     expect(entry.privacyLevel, 2);
+    expect(entry.feelings, ['calm', 'tired']);
+    expect(entry.kind, 'rant');
+    expect(entry.isRant, isTrue);
+    expect(entry.people, ['Sam']);
+    // A kind this build doesn't know is kept as it was.
+    expect(reopened.get('e2')!.kind, 'diary');
   });
 }

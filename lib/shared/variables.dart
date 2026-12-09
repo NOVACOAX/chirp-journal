@@ -18,8 +18,21 @@ late SharedPreferences sharedPreferences;
 // late Box<UserModel> userDataBox;
 
 ClientInformation? clientInformation;
-// * List of JournalModel objects, wrapped in an Rx (reactive) list
+// * Every live entry, private ones included, newest first. Use it for
+// * lookups by id, export and the streak.
+final RxList<JournalModel> allJournalEntries = <JournalModel>[].obs;
+
+// * Live entries that aren't private (privacyLevel == 0), newest first.
+// * Home, Media, Calendar and search read this, so private entries stay
+// * out of them.
 final RxList<JournalModel> journalEntriesList = <JournalModel>[].obs;
+
+// * Live private entries (privacyLevel > 0), newest first.
+final RxList<JournalModel> privateEntriesList = <JournalModel>[].obs;
+
+// * Bumped whenever the entry lists are rebuilt or a draft changes. Watch
+// * this instead of one list when any entry, private or draft, may matter.
+final RxInt entryRevision = 0.obs;
 
 // * List of Maps with String keys and dynamic values, wrapped in an Rx list
 final RxList<Map<String, dynamic>> compiledJournalEntriesList =
@@ -75,8 +88,7 @@ enum JournalImportType {
   chirpJournal,
   dayOneJournal,
   journeyJournal,
-  diaroJournal,
-  ;
+  diaroJournal;
 
   String get name => toString().split('.').last;
 }
@@ -123,7 +135,8 @@ enum NewEntryButtonType {
   floatingActionButton,
   calendarDateButton,
   notification,
-  quickAction;
+  quickAction,
+  prompt;
 
   String get name => toString().split('.').last;
 }

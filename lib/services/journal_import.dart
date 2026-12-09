@@ -11,6 +11,7 @@ class JournalZipImportResult {
     required this.entries,
     required this.mediaPaths,
     required this.skippedEntries,
+    this.letGo = const [],
   });
 
   final List<JournalModel> entries;
@@ -20,7 +21,19 @@ class JournalZipImportResult {
 
   /// Entries that could not be parsed and were left out.
   final int skippedEntries;
+
+  /// Let-go times (UTC milliseconds) in the export.
+  final List<int> letGo;
 }
+
+/// The file in a Chirp export holding the let-go log, next to
+/// `journal_entries.json`, which stays a plain list so older versions can
+/// still import the export (they skip this file).
+const letGoExportName = 'let_go.json';
+
+/// The contents of [letGoExportName]: `{"letGo": [...]}`.
+String letGoExportJson(Iterable<int> times) =>
+    jsonEncode({'letGo': times.toList()..sort()});
 
 /// Matches thumbnails cached next to the originals: current
 /// `<name>_512_resized.jpg` (plus its `.partial` while being written) and
@@ -70,7 +83,8 @@ JournalModel? chirpEntryFromJson(Object? raw, {DateTime? fallbackTimestamp}) {
     latitude: _toDouble(json['latitude']),
     longitude: _toDouble(json['longitude']),
     address: json['address'] is String ? json['address'] as String : null,
-    timestamp: _toDateTime(json['timestamp']) ??
+    timestamp:
+        _toDateTime(json['timestamp']) ??
         _toDateTime(json['lastBackup']) ??
         fallbackTimestamp ??
         DateTime.now(),
@@ -83,11 +97,14 @@ JournalModel? chirpEntryFromJson(Object? raw, {DateTime? fallbackTimestamp}) {
     deletedAt: _toDateTime(json['deletedAt']),
     mood: json['mood'] is int ? json['mood'] as int : null,
     pinned: json['pinned'] == true,
-    backgroundId:
-        json['backgroundId'] is String ? json['backgroundId'] as String : null,
+    backgroundId: json['backgroundId'] is String
+        ? json['backgroundId'] as String
+        : null,
     promptId: json['promptId'] is String ? json['promptId'] as String : null,
-    privacyLevel:
-        json['privacyLevel'] is int ? json['privacyLevel'] as int : 0,
+    privacyLevel: json['privacyLevel'] is int ? json['privacyLevel'] as int : 0,
+    feelings: _toStringList(json['feelings']),
+    kind: json['kind'] is String ? json['kind'] as String : null,
+    people: _toStringList(json['people']),
   );
 }
 
@@ -108,10 +125,10 @@ JournalModel? dayOneEntryFromJson(
 
   List<String> mediaNames(Object? list, String extKey) => list is List
       ? list
-          .whereType<Map>()
-          .where((m) => m['md5'] != null && m[extKey] != null)
-          .map((m) => '${m['md5']}.${m[extKey]}')
-          .toList()
+            .whereType<Map>()
+            .where((m) => m['md5'] != null && m[extKey] != null)
+            .map((m) => '${m['md5']}.${m[extKey]}')
+            .toList()
       : <String>[];
 
   final location = entry['location'] is Map ? entry['location'] as Map : null;
@@ -129,7 +146,8 @@ JournalModel? dayOneEntryFromJson(
     address: location?['address'] is String
         ? location!['address'] as String
         : null,
-    timestamp: _toDateTime(entry['creationDate'])?.toLocal() ??
+    timestamp:
+        _toDateTime(entry['creationDate'])?.toLocal() ??
         _toDateTime(entry['modifiedDate'])?.toLocal() ??
         DateTime.now(),
     favorite: entry['starred'] == true,
@@ -154,6 +172,7 @@ JournalZipImportResult processJournalZip({
   final input = InputFileStream(zipPath);
   final entries = <JournalModel>[];
   final mediaPaths = <String>[];
+  final letGo = <int>[];
   var skipped = 0;
 
   try {
@@ -176,6 +195,17 @@ JournalZipImportResult processJournalZip({
         continue;
       }
 
+      if (format == JournalZipFormat.chirp && name == letGoExportName) {
+        try {
+          final decoded = jsonDecode(utf8.decode(file.content as List<int>));
+          final times = decoded is Map ? decoded['letGo'] : null;
+          if (times is List) letGo.addAll(times.whereType<int>());
+        } on FormatException {
+          // * Damaged: the entries still import.
+        }
+        continue;
+      }
+
       if (format == JournalZipFormat.dayOne && name == 'Journal.json') {
         final decoded = jsonDecode(utf8.decode(file.content as List<int>));
         final list = decoded is Map ? decoded['entries'] : null;
@@ -191,8 +221,9 @@ JournalZipImportResult processJournalZip({
       }
 
       final String? relativeTarget = switch (format) {
-        JournalZipFormat.chirp when name.startsWith('media/') =>
-          name.substring('media/'.length),
+        JournalZipFormat.chirp when name.startsWith('media/') => name.substring(
+          'media/'.length,
+        ),
         JournalZipFormat.dayOne when name.startsWith('photos/') =>
           'images/${name.substring('photos/'.length)}',
         JournalZipFormat.dayOne when name.startsWith('videos/') =>
@@ -228,6 +259,7 @@ JournalZipImportResult processJournalZip({
     entries: entries,
     mediaPaths: mediaPaths,
     skippedEntries: skipped,
+    letGo: letGo,
   );
 }
 

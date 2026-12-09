@@ -12,6 +12,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:get/get.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:chirp_journal/services/prompts.dart';
 
 /// Schedules the daily reminder, On This Day and streak notifications.
 ///
@@ -189,6 +190,8 @@ class NotificationService with WidgetsBindingObserver {
         return;
       }
 
+      final now = DateTime.now();
+      final lean = moodLean(journalEntriesList, now);
       final plan = planNotifications(
         prefs: current,
         entryTimes: [
@@ -196,7 +199,9 @@ class NotificationService with WidgetsBindingObserver {
             if (entry.timestamp != null && entry.privacyLevel == 0)
               entry.timestamp!,
         ],
-        now: DateTime.now(),
+        now: now,
+        dailyPrompt: (day) =>
+            promptForDay(day, lean: lean, entries: journalEntriesList),
       );
 
       var mode = AndroidScheduleMode.inexactAllowWhileIdle;

@@ -34,14 +34,30 @@ class AppDrawers {
               trailing: Text(string, style: Get.theme.textTheme.titleMedium),
             );
           }),
-          // ListTile(
-          //   leading: const Icon(Icons.analytics_outlined),
-          //   title: Text(
-          //     'Analytics',
-          //     style: Get.theme.textTheme.titleMedium,
-          //   ),
-          //   onTap: () {},
-          // ),
+          ListTile(
+            leading: const Icon(Icons.insights),
+            title: Text('Moods', style: Get.theme.textTheme.titleMedium),
+            onTap: () {
+              Navigator.of(Get.overlayContext!).pop();
+              Get.toNamed(RouteClass.moods);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.lightbulb_outline),
+            title: Text('Prompts', style: Get.theme.textTheme.titleMedium),
+            onTap: () {
+              Navigator.of(Get.overlayContext!).pop();
+              Get.toNamed(RouteClass.prompts);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.lock_outline),
+            title: Text('Private', style: Get.theme.textTheme.titleMedium),
+            onTap: () {
+              Navigator.of(Get.overlayContext!).pop();
+              Get.toNamed(RouteClass.private);
+            },
+          ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.favorite_outline),

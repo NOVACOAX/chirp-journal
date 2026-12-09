@@ -1,3 +1,6 @@
+// Nib the magpie. Licensed under CC BY-NC-SA 4.0, not the GPL: no
+// commercial use. See NOTICE.md.
+
 part of '../nib_mascot.dart';
 
 /// One animation: a function from progress `t` (0…1) to a [NibFrame].
@@ -36,22 +39,60 @@ class _Clip {
 const Duration _ambientPeriod = Duration(milliseconds: 3000);
 
 final Map<NibAnimation, _Clip> _clips = {
-  NibAnimation.idle: const _Clip(duration: Duration(milliseconds: 6000), frame: _idle),
-  NibAnimation.hello: const _Clip(duration: Duration(milliseconds: 2400), frame: _hello, repeat: false, rest: .5),
-  NibAnimation.writing: const _Clip(duration: Duration(milliseconds: 3600), frame: _writing, rest: .7),
-  NibAnimation.saved: const _Clip(duration: Duration(milliseconds: 1600), frame: _saved, repeat: false, rest: 1),
-  NibAnimation.shiny: const _Clip(duration: Duration(milliseconds: 2800), frame: _shiny),
+  NibAnimation.idle: const _Clip(
+    duration: Duration(milliseconds: 6000),
+    frame: _idle,
+  ),
+  NibAnimation.hello: const _Clip(
+    duration: Duration(milliseconds: 2400),
+    frame: _hello,
+    repeat: false,
+    rest: .5,
+  ),
+  NibAnimation.writing: const _Clip(
+    duration: Duration(milliseconds: 3600),
+    frame: _writing,
+    rest: .7,
+  ),
+  NibAnimation.saved: const _Clip(
+    duration: Duration(milliseconds: 1600),
+    frame: _saved,
+    repeat: false,
+    rest: 1,
+  ),
+  NibAnimation.shiny: const _Clip(
+    duration: Duration(milliseconds: 2800),
+    frame: _shiny,
+  ),
   NibAnimation.celebrate: const _Clip(
     duration: Duration(milliseconds: 2200),
     frame: _celebrate,
     repeat: false,
     rest: 1,
   ),
-  NibAnimation.thinking: const _Clip(duration: Duration(milliseconds: 2400), frame: _thinking),
-  NibAnimation.flying: const _Clip(duration: Duration(milliseconds: 800), frame: _flying, ambient: false),
-  NibAnimation.love: const _Clip(duration: Duration(milliseconds: 1600), frame: _love),
-  NibAnimation.sleeping: const _Clip(duration: Duration(milliseconds: 4000), frame: _sleeping, ambient: false),
-  NibAnimation.oops: const _Clip(duration: Duration(milliseconds: 2400), frame: _oops, rest: .5),
+  NibAnimation.thinking: const _Clip(
+    duration: Duration(milliseconds: 2400),
+    frame: _thinking,
+  ),
+  NibAnimation.flying: const _Clip(
+    duration: Duration(milliseconds: 800),
+    frame: _flying,
+    ambient: false,
+  ),
+  NibAnimation.love: const _Clip(
+    duration: Duration(milliseconds: 1600),
+    frame: _love,
+  ),
+  NibAnimation.sleeping: const _Clip(
+    duration: Duration(milliseconds: 4000),
+    frame: _sleeping,
+    ambient: false,
+  ),
+  NibAnimation.oops: const _Clip(
+    duration: Duration(milliseconds: 2400),
+    frame: _oops,
+    rest: .5,
+  ),
   NibAnimation.peek: const _Clip(
     duration: Duration(milliseconds: 3200),
     frame: _peek,
@@ -62,12 +103,15 @@ final Map<NibAnimation, _Clip> _clips = {
 };
 
 // ── timing helpers ──────────────────────────────────────────────────────────
-double _seg(double t, double a, double b) => ((t - a) / (b - a)).clamp(0.0, 1.0);
+double _seg(double t, double a, double b) =>
+    ((t - a) / (b - a)).clamp(0.0, 1.0);
 double _ease(double t) => Curves.easeInOut.transform(t.clamp(0.0, 1.0));
 double _lerp(double a, double b, double t) => a + (b - a) * t;
 double _frac(double x) => x - x.floorToDouble();
-double _wave(double t, [double cycles = 1, double phase = 0]) => math.sin(2 * math.pi * (t * cycles + phase));
-double _pulse(double t, double a, double b) => (t <= a || t >= b) ? 0 : math.sin(math.pi * (t - a) / (b - a));
+double _wave(double t, [double cycles = 1, double phase = 0]) =>
+    math.sin(2 * math.pi * (t * cycles + phase));
+double _pulse(double t, double a, double b) =>
+    (t <= a || t >= b) ? 0 : math.sin(math.pi * (t - a) / (b - a));
 
 /// Piecewise keyframes `(time, value)`, eased between each pair.
 double _kf(double t, List<(double, double)> keys) {
@@ -102,7 +146,10 @@ NibFrame _withAmbient(NibFrame f, double a) {
 // ── clips ───────────────────────────────────────────────────────────────────
 NibFrame _idle(double t) {
   // centre → glance right → glance left → centre
-  final lx = .45 * _ease(_seg(t, .30, .38)) - .85 * _ease(_seg(t, .55, .63)) + .4 * _ease(_seg(t, .80, .88));
+  final lx =
+      .45 * _ease(_seg(t, .30, .38)) -
+      .85 * _ease(_seg(t, .55, .63)) +
+      .4 * _ease(_seg(t, .80, .88));
   return NibFrame(
     look: Offset(lx, .05),
     tilt: lx * 3,
@@ -129,7 +176,13 @@ NibFrame _hello(double t) {
     tuft: 6 * _pulse(t, .05, .3),
     fx: [
       (c) => _sparkle(c, tip.dx + 44, tip.dy - 26, 14 * pop, rot: 90 * t),
-      (c) => _sparkle(c, tip.dx + 66, tip.dy + 18, 9 * _pulse(t, .32, .85), rot: -90 * t),
+      (c) => _sparkle(
+        c,
+        tip.dx + 66,
+        tip.dy + 18,
+        9 * _pulse(t, .32, .85),
+        rot: -90 * t,
+      ),
     ],
   );
 }
@@ -139,7 +192,9 @@ NibFrame _writing(double t) {
   final line = math.min((t * 3).floor(), 2);
   final lt = t * 3 - line;
   final write = _seg(lt, .05, .80);
-  final ink = [for (var i = 0; i < 3; i++) i < line ? 1.0 : (i == line ? write : 0.0)];
+  final ink = [
+    for (var i = 0; i < 3; i++) i < line ? 1.0 : (i == line ? write : 0.0),
+  ];
   final metric = _scribbles[line].computeMetrics().first;
   Offset tipLocal;
   if (lt <= .80) {
@@ -149,7 +204,8 @@ NibFrame _writing(double t) {
     final nextMetric = _scribbles[(line + 1) % 3].computeMetrics().first;
     final next = nextMetric.getTangentForOffset(0)!.position;
     final k = _ease(_seg(lt, .80, 1));
-    tipLocal = Offset.lerp(end, next, k)! + Offset(0, -12 * math.sin(math.pi * k));
+    tipLocal =
+        Offset.lerp(end, next, k)! + Offset(0, -12 * math.sin(math.pi * k));
   }
   final tip = book + tipLocal;
   final across = ((tip.dx - 272) / 64).clamp(0.0, 1.0);
@@ -161,7 +217,13 @@ NibFrame _writing(double t) {
     tuft: 2 * _wave(t, 6),
     over: [
       (c) {
-        _openBook(c, book.dx, book.dy, ink: ink, inkOpacity: 1 - _seg(t, .95, 1));
+        _openBook(
+          c,
+          book.dx,
+          book.dy,
+          ink: ink,
+          inkOpacity: 1 - _seg(t, .95, 1),
+        );
         _grip(c, 162, 372, 70);
         _pen(c, tip);
         _grip(c, tip.dx + 42, tip.dy - 56, 118);
@@ -221,7 +283,9 @@ NibFrame _shiny(double t) {
     wingR: wr,
     wingL: -10,
     tuft: 3 * _wave(t, 2),
-    over: [(c) => _coin(c, coin.dx, coin.dy, 32, spin: math.cos(2 * math.pi * t))],
+    over: [
+      (c) => _coin(c, coin.dx, coin.dy, 32, spin: math.cos(2 * math.pi * t)),
+    ],
     fx: [
       (c) => _sparkle(c, coin.dx + 52, coin.dy - 40, 15 * tw(0), rot: 45 * t),
       (c) => _sparkle(c, coin.dx - 52, coin.dy - 46, 10 * tw(.35)),
@@ -239,7 +303,13 @@ class _Confetto {
 
 final List<_Confetto> _confetti = () {
   final r = math.Random(7);
-  const colors = [NibColors.gold, NibColors.rose, NibColors.sheen, NibColors.olive, NibColors.cheek];
+  const colors = [
+    NibColors.gold,
+    NibColors.rose,
+    NibColors.sheen,
+    NibColors.olive,
+    NibColors.cheek,
+  ];
   return [
     for (var i = 0; i < 28; i++)
       _Confetto(
@@ -383,9 +453,15 @@ NibFrame _love(double t) {
     ],
     fx: [
       (c) {
-        for (final (ph, x, y, s) in const [(0.0, 404.0, 150.0, 1.4), (.5, 104.0, 176.0, 1.0)]) {
+        for (final (ph, x, y, s) in const [
+          (0.0, 404.0, 150.0, 1.4),
+          (.5, 104.0, 176.0, 1.0),
+        ]) {
           final p = _frac(t + ph);
-          c.drawPath(_heart(x - 8 * p, y - 70 * p, s * (1 - .3 * p)), _fill(NibColors.rose, math.sin(math.pi * p)));
+          c.drawPath(
+            _heart(x - 8 * p, y - 70 * p, s * (1 - .3 * p)),
+            _fill(NibColors.rose, math.sin(math.pi * p)),
+          );
         }
       },
     ],
@@ -412,7 +488,13 @@ NibFrame _sleeping(double t) {
       (c) {
         for (var i = 0; i < 3; i++) {
           final p = _frac(t + i / 3);
-          _letterZ(c, 344 + 34 * p, 150 - 84 * p, 22 + 16 * p, math.sin(math.pi * p));
+          _letterZ(
+            c,
+            344 + 34 * p,
+            150 - 84 * p,
+            22 + 16 * p,
+            math.sin(math.pi * p),
+          );
         }
       },
     ],
@@ -428,14 +510,24 @@ NibFrame _oops(double t) {
     beakO: true,
     wingL: 62 + 10 * _pulse(t, 0, .2),
     wingR: 62 + 10 * _pulse(t, 0, .2),
-    shift: Offset(t > .05 && t < .4 ? 7 * math.sin(2 * math.pi * 6 * shake) * (1 - shake) : 0, 0),
+    shift: Offset(
+      t > .05 && t < .4
+          ? 7 * math.sin(2 * math.pi * 6 * shake) * (1 - shake)
+          : 0,
+      0,
+    ),
     fx: [(c) => _drop(c, 372, 118 + 52 * p, 1.4, math.sin(math.pi * p))],
   );
 }
 
 const Rect _peekClip = Rect.fromLTRB(-8, -8, 520, 392);
 
-NibFrame _peekFrame({required double dy, required double lx, required double grips, required double t}) => NibFrame(
+NibFrame _peekFrame({
+  required double dy,
+  required double lx,
+  required double grips,
+  required double t,
+}) => NibFrame(
   look: Offset(lx, -.3),
   shift: Offset(0, dy),
   clip: _peekClip,
@@ -454,12 +546,24 @@ NibFrame _peekFrame({required double dy, required double lx, required double gri
   ],
 );
 
-NibFrame _peekIntro(double t) =>
-    _peekFrame(dy: _lerp(340, 128, Curves.easeOutBack.transform(t)), lx: 0, grips: _ease(_seg(t, .55, .85)), t: t);
+NibFrame _peekIntro(double t) => _peekFrame(
+  dy: _lerp(340, 128, Curves.easeOutBack.transform(t)),
+  lx: 0,
+  grips: _ease(_seg(t, .55, .85)),
+  t: t,
+);
 
 NibFrame _peek(double t) => _peekFrame(
   dy: 128,
-  lx: _kf(t, const [(0, 0), (.12, -.6), (.35, -.6), (.47, .6), (.7, .6), (.82, 0), (1, 0)]),
+  lx: _kf(t, const [
+    (0, 0),
+    (.12, -.6),
+    (.35, -.6),
+    (.47, .6),
+    (.7, .6),
+    (.82, 0),
+    (1, 0),
+  ]),
   grips: 1,
   t: t,
 );

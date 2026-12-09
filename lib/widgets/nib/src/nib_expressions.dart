@@ -1,11 +1,20 @@
+// Nib the magpie. Licensed under CC BY-NC-SA 4.0, not the GPL: no
+// commercial use. See NOTICE.md.
+
 part of '../nib_mascot.dart';
 
 // Animated versions of the 12 facial expressions (mascot/svg/expressions),
 // full body: wings and tail join in the body language. `closeUp` crops to the head.
 
 final Map<NibExpression, _Clip> _faceClips = {
-  NibExpression.happy: const _Clip(duration: Duration(milliseconds: 2400), frame: _happy),
-  NibExpression.joyful: const _Clip(duration: Duration(milliseconds: 1200), frame: _joyful),
+  NibExpression.happy: const _Clip(
+    duration: Duration(milliseconds: 2400),
+    frame: _happy,
+  ),
+  NibExpression.joyful: const _Clip(
+    duration: Duration(milliseconds: 1200),
+    frame: _joyful,
+  ),
   NibExpression.curious: const _Clip(
     duration: Duration(milliseconds: 2800),
     frame: _curious,
@@ -18,14 +27,42 @@ final Map<NibExpression, _Clip> _faceClips = {
     intro: Duration(milliseconds: 500),
     introFrame: _surprisedIntro,
   ),
-  NibExpression.starstruck: const _Clip(duration: Duration(milliseconds: 1600), frame: _starstruck),
-  NibExpression.love: const _Clip(duration: Duration(milliseconds: 1400), frame: _inLove),
-  NibExpression.wink: const _Clip(duration: Duration(milliseconds: 2400), frame: _wink, rest: .5),
-  NibExpression.proud: const _Clip(duration: Duration(milliseconds: 3000), frame: _proud),
-  NibExpression.shy: const _Clip(duration: Duration(milliseconds: 3200), frame: _shy),
-  NibExpression.sleepy: const _Clip(duration: Duration(milliseconds: 4400), frame: _sleepy, ambient: false, rest: .4),
-  NibExpression.sad: const _Clip(duration: Duration(milliseconds: 3600), frame: _sad, rest: .5),
-  NibExpression.determined: const _Clip(duration: Duration(milliseconds: 2000), frame: _determined),
+  NibExpression.starstruck: const _Clip(
+    duration: Duration(milliseconds: 1600),
+    frame: _starstruck,
+  ),
+  NibExpression.love: const _Clip(
+    duration: Duration(milliseconds: 1400),
+    frame: _inLove,
+  ),
+  NibExpression.wink: const _Clip(
+    duration: Duration(milliseconds: 2400),
+    frame: _wink,
+    rest: .5,
+  ),
+  NibExpression.proud: const _Clip(
+    duration: Duration(milliseconds: 3000),
+    frame: _proud,
+  ),
+  NibExpression.shy: const _Clip(
+    duration: Duration(milliseconds: 3200),
+    frame: _shy,
+  ),
+  NibExpression.sleepy: const _Clip(
+    duration: Duration(milliseconds: 4400),
+    frame: _sleepy,
+    ambient: false,
+    rest: .4,
+  ),
+  NibExpression.sad: const _Clip(
+    duration: Duration(milliseconds: 3600),
+    frame: _sad,
+    rest: .5,
+  ),
+  NibExpression.determined: const _Clip(
+    duration: Duration(milliseconds: 2000),
+    frame: _determined,
+  ),
 };
 
 NibFrame _expr({
@@ -120,16 +157,29 @@ NibFrame _curiousIntro(double t) {
     wingL: 8 * k,
     wingR: -20 * k,
     tail: 6 * k,
-    fx: [(c) => _curiousMark(c, 0, Curves.easeOutBack.transform(_seg(t, .3, 1)))],
+    fx: [
+      (c) => _curiousMark(c, 0, Curves.easeOutBack.transform(_seg(t, .3, 1))),
+    ],
   );
 }
 
 NibFrame _curious(double t) {
-  final dart = _kf(t, const [(0, 0), (.3, 0), (.36, 1), (.6, 1), (.66, 0), (1, 0)]);
+  final dart = _kf(t, const [
+    (0, 0),
+    (.3, 0),
+    (.36, 1),
+    (.6, 1),
+    (.66, 0),
+    (1, 0),
+  ]);
   return _expr(
     look: Offset.lerp(const Offset(.5, -.4), const Offset(-.2, -.5), dart)!,
     rightEyes: NibEyes.wide,
-    rightLook: Offset.lerp(const Offset(.4, -.2), const Offset(-.3, -.3), dart)!,
+    rightLook: Offset.lerp(
+      const Offset(.4, -.2),
+      const Offset(-.3, -.3),
+      dart,
+    )!,
     beakOpen: .35,
     tilt: -9 + 2 * _wave(t),
     tuft: 3 * _wave(t, 2),
@@ -155,7 +205,9 @@ NibFrame _surprisedIntro(double t) => _expr(
   wingL: 55 * Curves.easeOutBack.transform(_seg(t, .05, .4)),
   wingR: 55 * Curves.easeOutBack.transform(_seg(t, .05, .4)),
   tail: 12 * _ease(_seg(t, 0, .3)),
-  fx: [(c) => _surpriseMarks(c, 0, Curves.easeOutBack.transform(_seg(t, .15, .8)))],
+  fx: [
+    (c) => _surpriseMarks(c, 0, Curves.easeOutBack.transform(_seg(t, .15, .8))),
+  ],
 );
 
 NibFrame _surprised(double t) => _expr(
@@ -202,7 +254,10 @@ NibFrame _inLove(double t) {
     tail: 4 * _wave(t),
     fx: [
       (c) {
-        for (final (ph, x, y, s) in const [(0.0, 392.0, 110.0, 1.5), (.5, 122.0, 126.0, 1.0)]) {
+        for (final (ph, x, y, s) in const [
+          (0.0, 392.0, 110.0, 1.5),
+          (.5, 122.0, 126.0, 1.0),
+        ]) {
           final p = _frac(t + ph);
           c.drawPath(
             _heart(x + 6 * _wave(p), y - 60 * p, s * (1 - .3 * p)),
@@ -239,12 +294,22 @@ NibFrame _proud(double t) => _expr(
   wingL: 30,
   wingR: 30,
   tail: 8 + 3 * _wave(t),
-  fx: [(c) => _sparkle(c, 392, 104, 14 * (.4 + .6 * _wave(t, 2).abs()), rot: 60 * t)],
+  fx: [
+    (c) =>
+        _sparkle(c, 392, 104, 14 * (.4 + .6 * _wave(t, 2).abs()), rot: 60 * t),
+  ],
 );
 
 /// Looks down and away, sneaks a glance up at you, looks away again.
 NibFrame _shy(double t) {
-  final peek = _kf(t, const [(0, 0), (.45, 0), (.52, 1), (.62, 1), (.68, 0), (1, 0)]);
+  final peek = _kf(t, const [
+    (0, 0),
+    (.45, 0),
+    (.52, 1),
+    (.62, 1),
+    (.68, 0),
+    (1, 0),
+  ]);
   return _expr(
     look: Offset.lerp(const Offset(-.5, .6), const Offset(.1, -.05), peek)!,
     cheeks: NibCheeks.blush,
@@ -275,7 +340,13 @@ NibFrame _sleepy(double t) {
       (c) {
         for (var i = 0; i < 2; i++) {
           final p = _frac(t * 2 + i / 2);
-          _letterZ(c, 338 + 24 * p, 120 - 56 * p, 16 + 10 * p, math.sin(math.pi * p) * drift);
+          _letterZ(
+            c,
+            338 + 24 * p,
+            120 - 56 * p,
+            16 + 10 * p,
+            math.sin(math.pi * p) * drift,
+          );
         }
       },
     ],

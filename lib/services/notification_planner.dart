@@ -3,6 +3,7 @@
 library;
 
 import 'package:chirp_journal/services/home_rows.dart';
+import 'package:chirp_journal/services/prompt_library.dart';
 
 /// The user's notification settings.
 class NotificationPrefs {
@@ -41,6 +42,19 @@ enum NotificationKind { daily, onThisDay, streak }
 
 /// Payloads, also used by [AppActions] when a notification is tapped.
 const String newEntryPayload = 'reminder_new_entry';
+
+/// The daily reminder's payload when it carries a prompt: tapping it starts
+/// an entry from that prompt.
+String promptPayload(String promptId) => '$newEntryPayload:$promptId';
+
+/// The prompt id in a [promptPayload], or null for any other payload.
+String? promptIdFromPayload(String payload) {
+  const prefix = '$newEntryPayload:';
+  if (!payload.startsWith(prefix)) return null;
+  final id = payload.substring(prefix.length);
+  return id.isEmpty ? null : id;
+}
+
 const String onThisDayPayload = 'on_this_day';
 
 class PlannedNotification {
@@ -106,6 +120,7 @@ List<PlannedNotification> planNotifications({
   required NotificationPrefs prefs,
   required Iterable<DateTime> entryTimes,
   required DateTime now,
+  Prompt Function(DateTime day)? dailyPrompt,
 }) {
   if (!prefs.anyEnabled) return [];
 
@@ -132,14 +147,17 @@ List<PlannedNotification> planNotifications({
         prefs.dailyMinute,
       );
       if (at.isAfter(now)) {
+        final prompt = dailyPrompt?.call(day);
         plan.add(
           PlannedNotification(
             id: _dailyIdBase + i,
             kind: NotificationKind.daily,
             at: at,
-            title: 'Time to write',
-            body: 'How was today? A few lines is enough.',
-            payload: newEntryPayload,
+            title: prompt == null ? 'Time to write' : "Today's prompt",
+            body: prompt?.text ?? 'How was today? A few lines is enough.',
+            payload: prompt == null
+                ? newEntryPayload
+                : promptPayload(prompt.id),
           ),
         );
       }

@@ -8,10 +8,7 @@ import 'package:chirp_journal/shared/variables.dart';
 
 class JournalFAB extends StatelessWidget {
   final JournalModel entry;
-  const JournalFAB({
-    super.key,
-    required this.entry,
-  });
+  const JournalFAB({super.key, required this.entry});
 
   @override
   Widget build(BuildContext context) {
@@ -21,8 +18,9 @@ class JournalFAB extends StatelessWidget {
       tooltip: 'Add media',
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       backgroundColor: Get.theme.colorScheme.tertiaryContainer,
-      iconTheme:
-          IconThemeData(color: Get.theme.colorScheme.onTertiaryContainer),
+      iconTheme: IconThemeData(
+        color: Get.theme.colorScheme.onTertiaryContainer,
+      ),
       overlayOpacity: 0.5,
       spaceBetweenChildren: 8,
       spacing: 12,
@@ -85,7 +83,8 @@ class JournalFAB extends StatelessWidget {
   }
 
   Future<void> _add(FileSelectType source) async {
-    final media = await captureMedia(source);
+    // * A draft's (a rant's) files are tracked as they are saved.
+    final media = await captureMedia(source, entry: entry);
     if (media.isEmpty) return;
     attachMedia(entry, media);
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);

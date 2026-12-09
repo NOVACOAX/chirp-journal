@@ -1,4 +1,4 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:chirp_journal/services/account.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 import 'package:chirp_journal/screens/auth/login.dart';
@@ -7,15 +7,19 @@ import 'package:chirp_journal/screens/calendar/calendar.dart';
 import 'package:chirp_journal/screens/journal/journal_grid.dart';
 import 'package:chirp_journal/screens/journal/journal_media_carousel.dart';
 import 'package:chirp_journal/screens/home/home.dart';
-// import 'package:chirp_journal/screens/journal/journal.dart';
+import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/screens/main_wrapper.dart';
+import 'package:chirp_journal/screens/moods/moods_screen.dart';
+import 'package:chirp_journal/screens/private/private_screen.dart';
+import 'package:chirp_journal/screens/prompts/prompts_screen.dart';
+import 'package:chirp_journal/screens/rant/rant_page.dart';
 // import 'package:chirp_journal/screens/media/media.dart';
 import 'package:chirp_journal/screens/map/map.dart';
 import 'package:chirp_journal/screens/other/image_generation.dart';
 import 'package:chirp_journal/screens/auth/welcome.dart';
 import 'package:chirp_journal/screens/settings/info.dart';
 import 'package:chirp_journal/screens/settings/appearance.dart';
-import 'package:chirp_journal/screens/settings/backup_restore.dart';
+import 'package:chirp_journal/screens/settings/sync_settings.dart';
 import 'package:chirp_journal/screens/settings/import_export.dart';
 import 'package:chirp_journal/screens/settings/notifications.dart';
 import 'package:chirp_journal/screens/settings/settings.dart';
@@ -34,7 +38,7 @@ class RouteClass {
   static String imageShareScreen = '/imageShareScreen';
 
   // static String media = '/media';
-  // static String journal = '/journal';
+  static String journal = '/journal';
   static String home = '/home';
   static String journalGrid = '/journalGrid';
   static String calendar = '/calendar';
@@ -46,6 +50,10 @@ class RouteClass {
   static String notification = '/notification';
   static String importExport = '/importExport';
   static String info = '/info';
+  static String moods = '/moods';
+  static String prompts = '/prompts';
+  static String private = '/private';
+  static String rant = '/rant';
 
   static String getWrapperRoute() => wrapper;
   static String getTopLevelWrapperRoute() => topLevelWrapper;
@@ -68,12 +76,10 @@ class RouteClass {
   static String getNotificationRoute() => notification;
   static String getImportExportRoute() => importExport;
   static String getInfoRoute() => info;
+  static String getMoodsRoute() => moods;
 
   static List<GetPage> routes = [
-    GetPage(
-      name: wrapper,
-      page: () => const MainWrapper(),
-    ),
+    GetPage(name: wrapper, page: () => const MainWrapper()),
     GetPage(
       name: topLevelWrapper,
       page: () => const TopLevelWrapper(),
@@ -108,9 +114,7 @@ class RouteClass {
     ),
     GetPage(
       name: settings,
-      page: () => SettingsWidget(
-        selectedPage: Get.arguments?['selectedPage'],
-      ),
+      page: () => SettingsWidget(selectedPage: Get.arguments?['selectedPage']),
       middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.leftToRight,
     ),
@@ -125,12 +129,12 @@ class RouteClass {
       transition: Transition.zoom,
     ),
 
-    // GetPage(
-    //   name: journal,
-    //   page: () => const Journal(),
-    //   middlewares: [AuthMiddleware(requiresAuth: true)],
-    //   transition: Transition.fadeIn,
-    // ),
+    GetPage(
+      name: journal,
+      page: () => const JournalPage(),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.fadeIn,
+    ),
     // GetPage(
     //   name: media,
     //   page: () => const Media(),
@@ -154,6 +158,30 @@ class RouteClass {
       transition: Transition.rightToLeft,
     ),
     GetPage(
+      name: moods,
+      page: () => const MoodsScreen(),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.rightToLeft,
+    ),
+    GetPage(
+      name: prompts,
+      page: () => const PromptsScreen(),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.rightToLeft,
+    ),
+    GetPage(
+      name: private,
+      page: () => const PrivateScreen(),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.rightToLeft,
+    ),
+    GetPage(
+      name: rant,
+      page: () => RantPage(entryId: Get.arguments as String? ?? ''),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.fadeIn,
+    ),
+    GetPage(
       name: calendar,
       page: () => const Calendar(),
       middlewares: [AuthMiddleware(requiresAuth: true)],
@@ -174,7 +202,7 @@ class RouteClass {
     ),
     GetPage(
       name: backup,
-      page: () => const BackupRestoreScreen(),
+      page: () => const SyncSettingsScreen(),
       middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.leftToRight,
     ),
@@ -207,13 +235,11 @@ class RouteClass {
 /// status before accessing a route handler function.
 class AuthMiddleware extends GetMiddleware {
   final bool requiresAuth;
-  AuthMiddleware({
-    this.requiresAuth = false,
-  });
+  AuthMiddleware({this.requiresAuth = false});
   // * The smaller the more important
   @override
   int? get priority => 1;
-  late String? id = FirebaseAuth.instance.currentUser?.uid;
+  String? get id => AccountService.instance.uid;
   // * Function to run before the route's handler function
   @override
   RouteSettings? redirect(String? route) {

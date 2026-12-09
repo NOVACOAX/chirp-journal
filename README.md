@@ -55,11 +55,11 @@ lib/
 ├── models/                     # Hive data models (JournalModel, AppData, UserModel)
 ├── services/
 │   ├── auth.dart               # Firebase auth service (europe-west1 region)
-│   ├── backup_restore.dart     # Google Drive backup/restore logic
-│   ├── binding.dart            # GetX AuthBinding — AppDataController, UserController
+│   ├── binding.dart            # GetX AuthBinding — AppDataController, UserController, SyncService
 │   ├── controllers.dart        # UserController, JournalEntriesController, AppDataController
 │   ├── functions.dart          # AppFunctions utility — file I/O, media, theming, dates
-│   └── routes.dart             # Named routes + AuthMiddleware
+│   ├── routes.dart             # Named routes + AuthMiddleware
+│   └── sync/                   # Sync with Google Drive and/or your own server (end-to-end encrypted)
 ├── screens/
 │   ├── auth/                   # Login, register, welcome screens
 │   ├── home/                   # Home feed
@@ -147,10 +147,11 @@ Planned work and decisions are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/my-feature`)
-3. Commit your changes
-4. Push to your fork and open a pull request with a clear description
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setting
+up your own Firebase project, running the tests and the conventions;
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the app is built.
+Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security
+problems privately as described in [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -164,4 +165,4 @@ Planned work and decisions are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
-The source code is licensed under the [GNU General Public License v3.0 or later](LICENSE), with an extra permission to distribute through app stores. The Chirp Journal and MAgPIE names and logos, Nib the magpie and the background illustrations are not covered by the license. See [NOTICE.md](NOTICE.md) for the details.
+The source code is licensed under the [GNU General Public License v3.0 or later](LICENSE), with an extra permission to distribute through app stores. Nib the magpie (`mascot/` and the code that draws Nib) and the welcome-screen images are licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), so they can't be used commercially; a fork sold or distributed commercially must remove them. The Chirp Journal, MAgPIE and Nib names, the app icon and the logos are trademarks and aren't licensed, and the Unsplash photos belong to their photographers. See [NOTICE.md](NOTICE.md) for the details.

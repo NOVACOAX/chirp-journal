@@ -1,11 +1,12 @@
+import 'package:chirp_journal/widgets/profile_image.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/widgets/search_results.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/calendar/calendar.dart';
 import 'package:chirp_journal/screens/home/home.dart';
@@ -18,6 +19,8 @@ import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:chirp_journal/widgets/drawers_widget.dart';
+import 'package:chirp_journal/services/tea.dart';
+import 'package:chirp_journal/widgets/new_entry_sheet.dart';
 import 'package:chirp_journal/widgets/two_pane_scaffold.dart';
 
 /// The `TopLevelWrapper` class is a StatefulWidget that manages a PageView with a
@@ -152,9 +155,14 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                                         twoPaneConstraints,
                                       ) {
                                         return Journal(
+                                          // * Fresh state per entry: the
+                                          // * mood card is per entry.
+                                          key: ValueKey(selectedEntryId.value),
                                           entryId: selectedEntryId.value,
+                                          // * Matches TwoPaneScaffold, which
+                                          // * is single-pane up to minWidth.
                                           isTwoPane:
-                                              twoPaneConstraints.maxWidth >=
+                                              twoPaneConstraints.maxWidth >
                                               minWidth,
                                           searchController: _searchController,
                                         );
@@ -179,6 +187,12 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                                   setShowDetail: (bool value) {
                                     selectedEntryId.value = '';
                                   },
+                                  // * Phone: on the way out of a new entry, ask
+                                  // * about tea, then for a mood.
+                                  beforeCloseDetail: () => askOnLeavingNewEntry(
+                                    context,
+                                    selectedEntryId.value,
+                                  ),
                                 ),
                               ),
                             ),
@@ -430,9 +444,8 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
-                          // * Progress indicator (shown when performingBackup is true)
-                          if (appData.value.performingBackup ||
-                              appData.value.performingRestore)
+                          // * Progress ring while sync runs.
+                          if (SyncService.instance.syncing.value)
                             SizedBox(
                               width: 40,
                               height: 40,
@@ -445,32 +458,25 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                             ),
                           // * CircleAvatar with reduced radius
                           CircleAvatar(
-                            radius:
-                                appData.value.performingBackup ||
-                                    appData.value.performingRestore
+                            radius: SyncService.instance.syncing.value
                                 ? 19
                                 : 20,
                             foregroundImage:
                                 userData.value.displayPicture != null
-                                ? CachedNetworkImageProvider(
-                                        userData.value.displayPicture ??
-                                            'https://images.unsplash.com/photo-1591382386627-349b692688ff?q=80&w=1974&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D',
-                                      )
-                                      as ImageProvider<Object>
+                                ? profileImageProvider(
+                                    userData.value.displayPicture,
+                                  )!
                                 : const AssetImage(
                                         '.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.webp',
                                       )
                                       as ImageProvider<Object>,
                           ),
-                          if (appData.value.performingBackup ||
-                              appData.value.performingRestore)
+                          if (SyncService.instance.syncing.value)
                             Positioned(
                               bottom: -2,
                               right: 0,
                               child: Icon(
-                                appData.value.performingRestore
-                                    ? Icons.restore
-                                    : Icons.backup,
+                                Icons.sync,
                                 size: 18,
                                 color: Get.theme.colorScheme.primaryContainer,
                               ),
@@ -761,18 +767,8 @@ class JournalCreationFloatingAction extends StatelessWidget {
       message: 'Create a new entry',
       child: FloatingActionButton(
         onPressed: () async {
-          var newEntry = JournalModel(
-            id: DateTime.now().microsecondsSinceEpoch.toString(),
-            timestamp: DateTime.now(),
-          );
-          await JournalEntriesController.instance.saveEntriesToLocalStorage(
-            newEntry,
-          );
-          selectedEntryId.value = newEntry.id!;
-          Analytics.logEntryCreate(
-            page: pageType ?? NewEntryPageType.home,
-            buttonClicked: NewEntryButtonType.floatingActionButton,
-          );
+          final kind = await showNewEntrySheet(context);
+          if (kind != null) await startEntry(kind, page: pageType);
         },
         backgroundColor: Get.theme.colorScheme.tertiaryContainer,
         child: Icon(

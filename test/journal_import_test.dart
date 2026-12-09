@@ -42,8 +42,9 @@ void main() {
 
     test('fills a missing timestamp instead of returning null', () {
       final fallback = DateTime(2020);
-      final entry =
-          chirpEntryFromJson({'id': 'a'}, fallbackTimestamp: fallback)!;
+      final entry = chirpEntryFromJson({
+        'id': 'a',
+      }, fallbackTimestamp: fallback)!;
       expect(entry.timestamp, fallback);
       expect(entry.images, isEmpty);
       expect(entry.favorite, isFalse);
@@ -52,6 +53,72 @@ void main() {
     test('rejects entries without an id', () {
       expect(chirpEntryFromJson({'json': 'x'}), isNull);
       expect(chirpEntryFromJson('not a map'), isNull);
+    });
+
+    test('keeps feelings, including unknown ids', () {
+      final entry = chirpEntryFromJson({
+        'id': 'a',
+        'feelings': ['calm', 'future-feeling'],
+      })!;
+      expect(entry.feelings, ['calm', 'future-feeling']);
+    });
+
+    test('reads a missing feelings key as empty', () {
+      expect(chirpEntryFromJson({'id': 'a'})!.feelings, isEmpty);
+    });
+
+    test('toJson round trip keeps mood and feelings', () {
+      final original = JournalModel(
+        id: 'e1',
+        timestamp: DateTime(2024, 5, 6),
+        mood: 4,
+        feelings: ['calm', 'tired'],
+      );
+      final parsed = chirpEntryFromJson(
+        jsonDecode(jsonEncode(original.toJson())),
+      )!;
+      expect(parsed.mood, 4);
+      expect(parsed.feelings, ['calm', 'tired']);
+    });
+
+    test('toJson round trip keeps kind, people and privacy', () {
+      final original = JournalModel(
+        id: 'e1',
+        timestamp: DateTime(2024, 5, 6),
+        kind: 'tea',
+        people: ['Sam', 'Alex'],
+        privacyLevel: 1,
+      );
+      final parsed = chirpEntryFromJson(
+        jsonDecode(jsonEncode(original.toJson())),
+      )!;
+      expect(parsed.kind, 'tea');
+      expect(parsed.isTea, isTrue);
+      expect(parsed.people, ['Sam', 'Alex']);
+      expect(parsed.privacyLevel, 1);
+    });
+
+    test('keeps a kind this build does not know', () {
+      final entry = chirpEntryFromJson({'id': 'a', 'kind': 'diary'})!;
+      expect(entry.kind, 'diary');
+      expect(entry.isRant, isFalse);
+      expect(entry.isTea, isFalse);
+    });
+
+    test('reads missing kind and people as normal and empty', () {
+      final entry = chirpEntryFromJson({'id': 'a'})!;
+      expect(entry.kind, isNull);
+      expect(entry.people, isEmpty);
+    });
+
+    test('ignores a kind or people of the wrong type', () {
+      final entry = chirpEntryFromJson({
+        'id': 'a',
+        'kind': 7,
+        'people': ['Sam', 3],
+      })!;
+      expect(entry.kind, isNull);
+      expect(entry.people, ['Sam']);
     });
 
     test('round-trips JournalModel.toJson', () {
@@ -76,11 +143,13 @@ void main() {
   group('processJournalZip (Chirp format)', () {
     test('imports entries and media, skips thumbnails and zip-slip paths', () {
       final zipPath = writeZip({
-        'journal_entries.json': utf8.encode(jsonEncode([
-          {'id': 'e1', 'timestamp': '2024-01-01T00:00:00.000', 'latitude': 3},
-          {'json': 'no id'},
-          {'id': 'e2'},
-        ])),
+        'journal_entries.json': utf8.encode(
+          jsonEncode([
+            {'id': 'e1', 'timestamp': '2024-01-01T00:00:00.000', 'latitude': 3},
+            {'json': 'no id'},
+            {'id': 'e2'},
+          ]),
+        ),
         'media/images/photo.png': [1, 2, 3],
         'media/images/photo.png_150_resized.png': [9],
         'media/../../escaped.txt': [6, 6, 6],
@@ -101,8 +170,9 @@ void main() {
       expect(photo.readAsBytesSync(), [1, 2, 3]);
       expect(result.mediaPaths, [photo.path]);
       expect(
-        File(p.join(appDir.path, 'media/images/photo.png_150_resized.png'))
-            .existsSync(),
+        File(
+          p.join(appDir.path, 'media/images/photo.png_150_resized.png'),
+        ).existsSync(),
         isFalse,
       );
       expect(File(p.join(tmp.path, 'escaped.txt')).existsSync(), isFalse);
@@ -121,26 +191,90 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('reads the let-go times written next to the entries', () {
+      final zipPath = writeZip({
+        'journal_entries.json': utf8.encode(jsonEncode([])),
+        letGoExportName: utf8.encode(letGoExportJson([5])),
+      });
+
+      final result = processJournalZip(
+        zipPath: zipPath,
+        appDirectory: appDir.path,
+        format: JournalZipFormat.chirp,
+      );
+
+      expect(jsonDecode(letGoExportJson([5])), {
+        'letGo': [5],
+      });
+      expect(result.letGo, [5]);
+      // * Not media: nothing is written to the app's folders.
+      expect(result.mediaPaths, isEmpty);
+    });
+
+    test('an export without let-go times reads as none', () {
+      final zipPath = writeZip({
+        'journal_entries.json': utf8.encode(jsonEncode([])),
+      });
+      final result = processJournalZip(
+        zipPath: zipPath,
+        appDirectory: appDir.path,
+        format: JournalZipFormat.chirp,
+      );
+      expect(result.letGo, isEmpty);
+    });
+
+    test('a damaged let-go file is skipped, not the whole import', () {
+      final zipPath = writeZip({
+        'journal_entries.json': utf8.encode(
+          jsonEncode([
+            {'id': 'e1'},
+          ]),
+        ),
+        letGoExportName: utf8.encode('{"letGo": [1, "x", 2.5, 3]'),
+      });
+      final result = processJournalZip(
+        zipPath: zipPath,
+        appDirectory: appDir.path,
+        format: JournalZipFormat.chirp,
+      );
+      expect(result.entries.single.id, 'e1');
+      expect(result.letGo, isEmpty);
+    });
+
+    test('keeps only whole-number let-go times', () {
+      final zipPath = writeZip({
+        letGoExportName: utf8.encode('{"letGo": [1, "x", 2.5, 3]}'),
+      });
+      final result = processJournalZip(
+        zipPath: zipPath,
+        appDirectory: appDir.path,
+        format: JournalZipFormat.chirp,
+      );
+      expect(result.letGo, [1, 3]);
+    });
   });
 
   group('processJournalZip (Day One format)', () {
     test('maps entries and media folders', () {
       final zipPath = writeZip({
-        'Journal.json': utf8.encode(jsonEncode({
-          'entries': [
-            {
-              'uuid': 'd1',
-              'text': 'Hello',
-              'creationDate': '2023-06-01T12:00:00Z',
-              'starred': true,
-              'location': {'latitude': 10, 'longitude': 20.5},
-              'photos': [
-                {'md5': 'abc', 'type': 'jpeg'},
-              ],
-            },
-            {'uuid': 'd2'},
-          ],
-        })),
+        'Journal.json': utf8.encode(
+          jsonEncode({
+            'entries': [
+              {
+                'uuid': 'd1',
+                'text': 'Hello',
+                'creationDate': '2023-06-01T12:00:00Z',
+                'starred': true,
+                'location': {'latitude': 10, 'longitude': 20.5},
+                'photos': [
+                  {'md5': 'abc', 'type': 'jpeg'},
+                ],
+              },
+              {'uuid': 'd2'},
+            ],
+          }),
+        ),
         'photos/abc.jpeg': [7],
       });
 

@@ -65,6 +65,21 @@ class JournalModel extends HiveObject {
   @HiveField(19, defaultValue: 0)
   int privacyLevel = 0;
 
+  /// Ids of the feelings picked for this entry, such as `calm`. Ids this
+  /// build doesn't know are kept, so a newer version's feelings survive a
+  /// round trip. Never null.
+  @HiveField(20, defaultValue: <String>[])
+  List<String> feelings = [];
+
+  /// What kind of entry this is: null for a normal entry, `'rant'` or
+  /// `'tea'`. Values this build doesn't know are kept and treated as normal.
+  @HiveField(21)
+  String? kind;
+
+  /// People named in a tea entry. Never null.
+  @HiveField(22, defaultValue: <String>[])
+  List<String> people = [];
+
   static final DateTime _epoch = DateTime.fromMillisecondsSinceEpoch(
     0,
     isUtc: true,
@@ -74,6 +89,13 @@ class JournalModel extends HiveObject {
   static const Duration tombstoneLifetime = Duration(days: 60);
 
   bool get isDeleted => deletedAt != null;
+
+  bool get isRant => kind == 'rant';
+
+  bool get isTea => kind == 'tea';
+
+  /// Private entries are kept out of Home, Media, Calendar and search.
+  bool get isPrivate => privacyLevel > 0;
 
   JournalModel({
     this.id,
@@ -96,8 +118,13 @@ class JournalModel extends HiveObject {
     this.backgroundId,
     this.promptId,
     this.privacyLevel = 0,
+    List<String> feelings = const [],
+    this.kind,
+    List<String> people = const [],
   }) {
     this.updatedAt = updatedAt ?? timestamp ?? _epoch;
+    this.feelings = List<String>.of(feelings);
+    this.people = List<String>.of(people);
   }
 
   /// Turns this entry into a tombstone: keeps the id and dates, drops the
@@ -117,12 +144,15 @@ class JournalModel extends HiveObject {
     favorite = false;
     pinned = false;
     mood = null;
+    feelings = [];
+    kind = null;
+    people = [];
     backgroundId = null;
     promptId = null;
   }
 
   /// The `toMap` function in Dart returns a map containing various properties of an object.
-  /// 
+  ///
   /// Returns:
   ///   A Map<String, dynamic> is being returned. The keys in the map are `id`, `json`, `images`,
   /// `videos`, `audio`, `labels`, `latitude`, `longitude`, `address`, `timestamp`, `lastBackup`,
@@ -149,12 +179,15 @@ class JournalModel extends HiveObject {
       'backgroundId': backgroundId,
       'promptId': promptId,
       'privacyLevel': privacyLevel,
+      'feelings': feelings,
+      'kind': kind,
+      'people': people,
     };
   }
 
   // * Convert a JournalModel instance to JSON
   /// The function `toJson()` converts object properties to a map with string keys and dynamic values.
-  /// 
+  ///
   /// Returns:
   ///   A Map<String, dynamic> is being returned. It contains key-value pairs for various properties
   /// such as `id`, `json`, `images`, `videos`, `audio`, `labels`, `latitude`, `longitude`, `address`,
@@ -182,18 +215,21 @@ class JournalModel extends HiveObject {
       'backgroundId': backgroundId,
       'promptId': promptId,
       'privacyLevel': privacyLevel,
+      'feelings': feelings,
+      'kind': kind,
+      'people': people,
     };
   }
 
   // * Create a JournalModel instance from JSON
   /// This factory method parses a JSON map into a JournalModel object in Dart, handling various data
   /// types and default values.
-  /// 
+  ///
   /// Args:
   ///   json (Map<String, dynamic>): The `fromJson` factory method you provided is used to create a
   /// `JournalModel` object from a JSON map. Here's a breakdown of the parameters being used in the
   /// method:
-  /// 
+  ///
   /// Returns:
   ///   A `JournalModel` object is being returned with the properties initialized using the values from
   /// the provided `json` map.
@@ -208,8 +244,9 @@ class JournalModel extends HiveObject {
       latitude: json['latitude'],
       longitude: json['longitude'],
       address: json['address'],
-      timestamp:
-          json['timestamp'] != null ? DateTime.parse(json['timestamp']) : null,
+      timestamp: json['timestamp'] != null
+          ? DateTime.parse(json['timestamp'])
+          : null,
       lastBackup: json['lastBackup'] != null
           ? DateTime.parse(json['lastBackup'])
           : null,
@@ -226,6 +263,9 @@ class JournalModel extends HiveObject {
       backgroundId: json['backgroundId'],
       promptId: json['promptId'],
       privacyLevel: json['privacyLevel'] ?? 0,
+      feelings: List<String>.from(json['feelings'] ?? []),
+      kind: json['kind'],
+      people: List<String>.from(json['people'] ?? []),
     );
   }
 
@@ -252,6 +292,9 @@ class JournalModel extends HiveObject {
     backgroundId = map['backgroundId'];
     promptId = map['promptId'];
     privacyLevel = map['privacyLevel'] ?? 0;
+    feelings = List<String>.from(map['feelings'] ?? []);
+    kind = map['kind'];
+    people = List<String>.from(map['people'] ?? []);
   }
 
   /// The `JournalModel.fromDocumentSnapshot` method is a constructor in Dart that takes a Firestore
@@ -261,20 +304,29 @@ class JournalModel extends HiveObject {
     id = doc.id;
     json = doc.get('json');
     images = List<String>.from(
-        doc.data().toString().contains('images') ? doc.get('images') : []);
+      doc.data().toString().contains('images') ? doc.get('images') : [],
+    );
     videos = List<String>.from(
-        doc.data().toString().contains('videos') ? doc.get('videos') : []);
+      doc.data().toString().contains('videos') ? doc.get('videos') : [],
+    );
     audio = List<String>.from(
-        doc.data().toString().contains('audio') ? doc.get('audio') : []);
+      doc.data().toString().contains('audio') ? doc.get('audio') : [],
+    );
     labels = List<String>.from(
-        doc.data().toString().contains('labels') ? doc.get('labels') : []);
-    latitude =
-        doc.data().toString().contains('latitude') ? doc.get('latitude') : null;
+      doc.data().toString().contains('labels') ? doc.get('labels') : [],
+    );
+    feelings = List<String>.from(
+      doc.data().toString().contains('feelings') ? doc.get('feelings') : [],
+    );
+    latitude = doc.data().toString().contains('latitude')
+        ? doc.get('latitude')
+        : null;
     longitude = doc.data().toString().contains('longitude')
         ? doc.get('longitude')
         : null;
-    address =
-        doc.data().toString().contains('address') ? doc.get('address') : null;
+    address = doc.data().toString().contains('address')
+        ? doc.get('address')
+        : null;
     timestamp = doc.get('timestamp') as DateTime?;
     lastBackup = doc.data().toString().contains('lastBackup')
         ? doc.get('lastBackup') as DateTime?

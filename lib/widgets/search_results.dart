@@ -1,5 +1,6 @@
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/shared/variables.dart';
+import 'package:chirp_journal/widgets/mood/mood_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -60,6 +61,7 @@ class SearchFilterBar extends StatelessWidget {
     final f = filters.value;
     final dateFormat = DateFormat.MMMd();
     final hasRange = f.from != null || f.to != null;
+    final moodCount = f.moods.length + f.feelings.length;
 
     Widget toggle(
       String label,
@@ -103,6 +105,49 @@ class SearchFilterBar extends StatelessWidget {
                   : null,
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: InputChip(
+              avatar: const Icon(Icons.mood, size: 18),
+              label: Text(moodCount > 0 ? 'Mood · $moodCount' : 'Mood'),
+              selected: moodCount > 0,
+              showCheckmark: false,
+              onPressed: () => _pickMood(context),
+              onDeleted: moodCount > 0
+                  ? () => filters.value = f.copyWith(
+                      moods: const {},
+                      feelings: const {},
+                    )
+                  : null,
+            ),
+          ),
+          toggle(
+            'Rant',
+            Icons.local_fire_department_outlined,
+            f.kinds.contains('rant'),
+            (v) => f.copyWith(kinds: _withKind(f.kinds, 'rant', v)),
+          ),
+          toggle(
+            'Tea',
+            Icons.emoji_food_beverage_outlined,
+            f.kinds.contains('tea'),
+            (v) => f.copyWith(kinds: _withKind(f.kinds, 'tea', v)),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: InputChip(
+              avatar: const Icon(Icons.people_outline, size: 18),
+              label: Text(
+                f.people.isNotEmpty ? 'People · ${f.people.length}' : 'People',
+              ),
+              selected: f.people.isNotEmpty,
+              showCheckmark: false,
+              onPressed: () => _pickPeople(context),
+              onDeleted: f.people.isNotEmpty
+                  ? () => filters.value = f.copyWith(people: const {})
+                  : null,
+            ),
+          ),
           toggle(
             'Photo',
             Icons.photo,
@@ -137,6 +182,130 @@ class SearchFilterBar extends StatelessWidget {
       ),
     );
   }
+
+  static Set<String> _withKind(Set<String> kinds, String kind, bool on) => {
+    for (final k in kinds)
+      if (k != kind) k,
+    if (on) kind,
+  };
+
+  Future<void> _pickPeople(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Obx(() {
+          final f = filters.value;
+          // * Chosen names first, so a chip keeps the spelling picked.
+          final known = peopleChoices([
+            ...f.people,
+            for (final doc in searchIndex) ...doc.source.people,
+          ]);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Filter by person',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: f.people.isEmpty
+                        ? null
+                        : () => filters.value = f.copyWith(people: const {}),
+                    child: const Text('Clear'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (known.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Text('No names yet.'),
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final name in known)
+                      FilterChip(
+                        label: Text(name),
+                        selected: hasPerson(f.people, name),
+                        onSelected: (on) => filters.value = f.copyWith(
+                          people: {
+                            for (final p in f.people)
+                              if (!hasPerson([name], p)) p,
+                            if (on) name,
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          );
+        }),
+      ),
+    ),
+  );
+
+  Future<void> _pickMood(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Obx(() {
+          final f = filters.value;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Filter by mood',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: f.moods.isEmpty && f.feelings.isEmpty
+                        ? null
+                        : () => filters.value = f.copyWith(
+                            moods: const {},
+                            feelings: const {},
+                          ),
+                    child: const Text('Clear'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              MoodPicker(
+                multiScore: true,
+                score: null,
+                scores: f.moods,
+                feelings: [...f.feelings],
+                onScore: (_) {},
+                onScores: (value) =>
+                    filters.value = filters.value.copyWith(moods: value),
+                onFeelings: (value) => filters.value = filters.value.copyWith(
+                  feelings: value.toSet(),
+                ),
+              ),
+            ],
+          );
+        }),
+      ),
+    ),
+  );
 
   Future<void> _pickRange(BuildContext context) async {
     final f = filters.value;

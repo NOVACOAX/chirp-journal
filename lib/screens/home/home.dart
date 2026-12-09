@@ -9,6 +9,9 @@ import 'package:collection/collection.dart'; // For groupBy
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/app_actions.dart';
+import 'package:chirp_journal/services/prompts.dart';
+import 'package:chirp_journal/widgets/prompts/daily_prompt_card.dart';
 
 class Home extends StatefulWidget {
   final List<JournalModel>? selectedEntries;
@@ -68,6 +71,12 @@ class _HomeState extends State<Home> {
           // * Use a key that doesn't force a rebuild every time
           key: const PageStorageKey('journalEntries'),
           slivers: [
+            if (showDailyPromptCard(
+              journalEntriesList,
+              now,
+              settingOn: appData.value.showDailyPrompt,
+            ))
+              SliverToBoxAdapter(child: _dailyPrompt(now)),
             if (onThisDay.isNotEmpty || pinned.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
@@ -88,6 +97,21 @@ class _HomeState extends State<Home> {
           ],
         );
       }),
+    );
+  }
+
+  Widget _dailyPrompt(DateTime now) {
+    final prompt = promptForDay(
+      now,
+      lean: moodLean(journalEntriesList, now),
+      entries: journalEntriesList,
+    );
+    return DailyPromptCard(
+      prompt: prompt,
+      onWrite: () => AppActions.startEntryFromPrompt(
+        prompt.id,
+        button: NewEntryButtonType.prompt,
+      ),
     );
   }
 

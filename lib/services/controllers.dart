@@ -1,18 +1,22 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart' as firestore;
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
+import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/app_actions.dart';
+import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/let_go_log.dart';
+import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/services/search_index.dart';
+import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/shared/theme_settings.dart';
 import 'package:chirp_journal/shared/variables.dart';
 
@@ -34,15 +38,20 @@ class UserController extends GetxController {
   StreamSubscription<firestore.DocumentSnapshot<Map<String, dynamic>>>?
   userListener;
 
-  Rxn<User?> user = Rxn<User>();
-  FirebaseAuth auth = FirebaseAuth.instance;
+  AccountService get _accounts => AccountService.instance;
+
+  /// The journal box that's open, so a change of account kind for the
+  /// same journal (disconnecting Firebase) doesn't close and reopen it.
+  String? _openUid;
 
   @override
   void onReady() {
     super.onReady();
-    user = Rxn<User?>(auth.currentUser);
-    user.bindStream(auth.authStateChanges());
-    ever(user, _initialScreen);
+    ever<AppAccount?>(_accounts.account, _initialScreen);
+    ever<ServerProfile?>(_accounts.serverProfile, (_) {
+      if (_accounts.isServer) _loadServerUser();
+    });
+    _initialScreen(_accounts.account.value);
   }
 
   /// The `_initialScreen` function checks if a user is logged in and navigates to the appropriate
@@ -52,9 +61,11 @@ class UserController extends GetxController {
   ///   user (User): The `user` parameter in the `_initialScreen` function is of type `User?`, which
   /// means it can either be a `User` object or `null`. The function checks if the `user` is `null` and
   /// then navigates to different screens based on that condition.
-  void _initialScreen(User? user) async {
+  void _initialScreen(AppAccount? user) async {
     updateUserData();
+    if (user != null && user.uid == _openUid) return;
     if (user == null) {
+      _openUid = null;
       Get.offAllNamed(RouteClass.welcome);
       // if (Get.isRegistered<JournalEntriesController>()) {
       //   Get.delete<JournalEntriesController>(force: true);
@@ -64,7 +75,9 @@ class UserController extends GetxController {
     } else {
       // * Open the journal box and register the controller before showing
       // * the home screen; its widgets read both immediately.
+      _openUid = user.uid;
       await AppFunctions().initializeJournalBox(user.uid);
+      await LetGoLog.instance.open(user.uid);
       if (!Get.isRegistered<JournalEntriesController>()) {
         Get.put<JournalEntriesController>(
           JournalEntriesController(),
@@ -82,7 +95,12 @@ class UserController extends GetxController {
     // * would point at a random doc id, which the rules (rightly) deny.
     userListener?.cancel();
     userListener = null;
-    final String? id = auth.currentUser?.uid;
+    if (_accounts.isServer) {
+      _loadServerUser();
+      _accounts.refreshServerProfile();
+      return;
+    }
+    final String? id = _accounts.isFirebase ? _accounts.uid : null;
     if (id == null) return;
     userListener = firestore.FirebaseFirestore.instance
         .collection('users')
@@ -96,6 +114,9 @@ class UserController extends GetxController {
               }
               final userModel = UserModel.fromDocumentSnapshot(
                 doc: docSnapshot,
+              );
+              _accounts.linkedServer.value = LinkedServer.fromJson(
+                docSnapshot.data()?['server'],
               );
               userData.value = userModel;
               userData.refresh();
@@ -112,22 +133,32 @@ class UserController extends GetxController {
         );
   }
 
+  Future<void> _loadServerUser() async {
+    final model = await _accounts.serverUserModel();
+    if (!_accounts.isServer || model.id != _accounts.uid) return;
+    userData.value = model;
+    userData.refresh();
+  }
+
   /// The `clear` function resets user data and closes the journal box in a Dart application.
   Future<void> clear() async {
     userListener?.cancel();
+    _accounts.linkedServer.value = null;
     userData.value = UserModel();
     userData.refresh();
 
     AppData initialData = appData.value;
-    initialData.gAccessToken = null;
-    initialData.gIdToken = null;
     initialData.backupEmail = null;
     AppDataController().updateData(initialData);
+    if (Get.isRegistered<SyncService>()) await SyncService.instance.signedOut();
 
     if (Get.isRegistered<JournalEntriesController>()) {
       Get.delete<JournalEntriesController>(force: true);
     }
+    NewEntries.clearAll();
+    await DraftEntries.discardAll();
     await AppFunctions().closeJournalBox();
+    await LetGoLog.instance.close();
   }
 }
 
@@ -154,12 +185,18 @@ class JournalEntriesController extends GetxController {
     // * After the first list build: tombstones are hidden anyway, so this
     // * must not delay startup.
     purgeExpiredTombstones();
+    // * Deletes rant media left behind if the app was killed mid-rant.
+    // * Here, not in main(): it needs the box's entries. Queued before any
+    // * rant a quick action opens below can track new media.
+    DraftEntries.sweepOnStart(journalBox.values);
     // * A notification tap or quick action may be waiting for the journal.
     AppActions.journalReady();
+    _sync?.journalOpened();
   }
 
-  /// The function `updateJournalEntriesList` retrieves journal entries from a box, sorts them by
-  /// timestamp, and updates two lists with the sorted entries.
+  /// Rebuilds the entry lists from the box, newest first: every live entry
+  /// in [allJournalEntries], then split into [journalEntriesList] (not
+  /// private) and [privateEntriesList].
   void updateJournalEntriesList() {
     if (kDebugMode) {
       print('Called updateJournalEntriesList !!!');
@@ -167,7 +204,18 @@ class JournalEntriesController extends GetxController {
     // * Tombstones stay in the box but never reach the UI, search or export.
     final List<JournalModel> entries = liveEntries(journalBox.values);
     entries.sort(compareEntriesNewestFirst);
-    journalEntriesList.value = entries;
+    allJournalEntries.value = entries;
+    journalEntriesList.value = [
+      for (final entry in entries)
+        if (!entry.isPrivate) entry,
+    ];
+    privateEntriesList.value = [
+      for (final entry in entries)
+        if (entry.isPrivate) entry,
+    ];
+    entryRevision.value++;
+    // * Built from journalEntriesList, so private labels and places stay
+    // * out of the drawer.
     compiledJournalEntriesList.value = AppFunctions().compileJournalEntries();
     // * Covers new photos, zip imports and Drive restores: anything that
     // * lands in the box gets its thumbnail made off the scroll path.
@@ -213,6 +261,12 @@ class JournalEntriesController extends GetxController {
   /// Returns:
   ///   The `deleteEntry` function returns a `Future<void>`.
   Future<void> deleteEntry({required String id}) async {
+    // * A draft was never stored: drop it and delete its media.
+    if (DraftEntries.take(id) != null) {
+      await DraftEntries.discardMedia(id);
+      return;
+    }
+
     // * Retrieve the entry to get the media lists
     final entry = journalBox.get(id);
     if (entry == null || entry.isDeleted) return;
@@ -236,9 +290,10 @@ class JournalEntriesController extends GetxController {
     // * sync can't bring the entry back.
     entry.markDeleted(DateTime.now());
     await journalBox.put(id, entry);
+    _sync?.scheduleSoon();
 
     updateJournalEntriesList();
-    AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
+    AppFunctions().getConsecutiveDaysWithEntries(allJournalEntries);
 
     return;
   }
@@ -248,9 +303,13 @@ class JournalEntriesController extends GetxController {
   Set<String?> get allEntryIds =>
       journalBox.values.map((entry) => entry.id).toSet();
 
-  /// Drops tombstones older than [JournalModel.tombstoneLifetime].
-  // TODO(phase-2): only purge once every synced device has seen the tombstone.
+  SyncService? get _sync =>
+      Get.isRegistered<SyncService>() ? SyncService.instance : null;
+
+  /// Drops tombstones older than [JournalModel.tombstoneLifetime]. With sync
+  /// on, the sync engine does this instead, once every device has seen them.
   Future<void> purgeExpiredTombstones() async {
+    if (_sync?.enabled ?? false) return;
     final expired = expiredTombstoneIds(journalBox.values, DateTime.now());
     if (expired.isNotEmpty) await journalBox.deleteAll(expired);
   }
@@ -259,9 +318,10 @@ class JournalEntriesController extends GetxController {
   /// consecutive days with entries.
   Future<void> clear() async {
     await journalBox.clear();
+    await LetGoLog.instance.clear();
     // * Update journalEntriesList after clearing
     updateJournalEntriesList();
-    AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
+    AppFunctions().getConsecutiveDaysWithEntries(allJournalEntries);
   }
 
   /// The function `saveEntriesToLocalStorage` saves journal entries to local storage, either as a
@@ -276,11 +336,16 @@ class JournalEntriesController extends GetxController {
   /// Returns:
   ///   The function `saveEntriesToLocalStorage` is returning a `Future<void>`.
   Future<void> saveEntriesToLocalStorage(dynamic entries) async {
-    int initialLength = journalEntriesList.length;
+    int initialLength = allJournalEntries.length;
     bool bulkWrite = false;
     if (entries is JournalModel) {
       // * A tombstone is only ever written by deleteEntry.
       if (entries.isDeleted) return;
+      // * Drafts stay in memory: no Hive, no sync, no streak.
+      if (entries.id != null && DraftEntries.isDraft(entries.id!)) {
+        DraftEntries.update(entries);
+        return;
+      }
       entries.updatedAt = DateTime.now();
       await journalBox.put(entries.id, entries);
     } else if (entries is List<JournalModel>) {
@@ -299,13 +364,11 @@ class JournalEntriesController extends GetxController {
         print('Invalid argument type');
       }
     }
-    if (bulkWrite || journalEntriesList.length != initialLength) {
+    if (bulkWrite || allJournalEntries.length != initialLength) {
       updateJournalEntriesList();
-      AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
+      AppFunctions().getConsecutiveDaysWithEntries(allJournalEntries);
     }
-    AppData initialData = appData.value;
-    initialData.lastLocalUpdate = DateTime.now();
-    AppDataController().updateData(initialData);
+    _sync?.scheduleSoon();
     return;
   }
 
@@ -325,6 +388,29 @@ class JournalEntriesController extends GetxController {
     required String entryId,
     required List<Map<MediaType, String>> mediaList,
   }) async {
+    final draft = DraftEntries.get(entryId);
+    if (draft != null) {
+      for (final media in mediaList) {
+        for (final MapEntry(key: type, value: fileName) in media.entries) {
+          await AppFunctions().deleteFile(
+            name: fileName,
+            type: Filetype.values.byName(type.name),
+          );
+          // * New lists: the model's defaults are unmodifiable.
+          switch (type) {
+            case MediaType.image:
+              draft.images = [...?draft.images]..remove(fileName);
+            case MediaType.video:
+              draft.videos = [...?draft.videos]..remove(fileName);
+            case MediaType.audio:
+              draft.audio = [...?draft.audio]..remove(fileName);
+          }
+        }
+      }
+      DraftEntries.update(draft);
+      return;
+    }
+
     // * Fetch the entry from Hive
     final entry = journalBox.get(entryId);
     if (entry != null) {
@@ -350,6 +436,7 @@ class JournalEntriesController extends GetxController {
       // * Save the updated entry back to Hive
       entry.updatedAt = DateTime.now();
       await journalBox.put(entryId, entry);
+      _sync?.scheduleSoon();
     } else {
       if (kDebugMode) {
         print('Entry with the provided ID does not exist in Hive.');
@@ -365,7 +452,7 @@ class JournalEntriesController extends GetxController {
     await appDataController.onInitCompleter.future;
 
     // * Now call the function
-    AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
+    AppFunctions().getConsecutiveDaysWithEntries(allJournalEntries);
   }
 
   @override
@@ -398,7 +485,7 @@ class AppDataController extends GetxController {
 
     // * Set up a listener to update the observable whenever the Hive box changes
     appDataBox.listenable().addListener(() {
-      appData.value = appDataBox.get('user_data') ?? AppData();
+      publishAppData(appDataBox.get('user_data') ?? AppData());
       // * Update the theme whenever the user data changes
       updateTheme();
     });
@@ -450,4 +537,13 @@ class AppDataController extends GetxController {
     Get.changeThemeMode(settings.mode);
     return;
   }
+}
+
+/// Publishes [next] as the app data. Settings change the object in place
+/// and the box hands that same object back, which a plain assignment would
+/// treat as no change, so listeners (Home's daily prompt card) are always
+/// told.
+void publishAppData(AppData next) {
+  appData.value = next;
+  appData.refresh();
 }

@@ -32,10 +32,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ListTile(
-              title: Text(
-                'App security',
-                style: Get.theme.textTheme.bodyLarge,
-              ),
+              title: Text('App security', style: Get.theme.textTheme.bodyLarge),
               trailing: Switch(
                 value: sharedPreferences.getBool('appSecurity') ?? false,
                 onChanged: (value) async {
@@ -45,10 +42,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
               ),
             ),
             ListTile(
-              title: Text(
-                'Use pattern',
-                style: Get.theme.textTheme.bodyLarge,
-              ),
+              title: Text('Use pattern', style: Get.theme.textTheme.bodyLarge),
               trailing: Switch(
                 value: !(sharedPreferences.getBool('biometricOnly') ?? false),
                 onChanged: (value) async {

@@ -30,6 +30,10 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget> {
 
   File? file;
 
+  /// Set when the take is handed back. Any other take (cancelled, too
+  /// short, or recorded over) is deleted from the cache.
+  bool _saved = false;
+
   @override
   void initState() {
     super.initState();
@@ -47,6 +51,8 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget> {
 
   @override
   void dispose() {
+    final take = file;
+    if (!_saved && take != null) AppFunctions().deleteTempCopy(take);
     recorderController.dispose();
     audioPlayer.stop();
     playerStateSubscription.cancel();
@@ -141,10 +147,16 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget> {
                       if (path != null &&
                           recorderController.recordedDuration >
                               const Duration(seconds: 1)) {
+                        final previous = file;
                         setState(() {
                           file = File(path);
                           setAudio();
                         });
+                        if (previous != null && previous.path != path) {
+                          AppFunctions().deleteTempCopy(previous);
+                        }
+                      } else if (path != null && path != file?.path) {
+                        AppFunctions().deleteTempCopy(File(path));
                       }
                       setState(() {
                         isRecording = false;
@@ -204,6 +216,7 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget> {
                     if (recorderController.recordedDuration >
                             const Duration(seconds: 1) &&
                         !isRecording) {
+                      _saved = true;
                       Get.back(result: file);
                     }
                   },

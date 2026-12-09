@@ -1,3 +1,6 @@
+// Nib the magpie. Licensed under CC BY-NC-SA 4.0, not the GPL: no
+// commercial use. See NOTICE.md.
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -123,9 +126,21 @@ class NibController {
   ///
   /// The future completes when the motion finishes, hits its limit, or is
   /// interrupted by another [play]. A plain loop completes only when interrupted.
-  Future<void> play(NibMotion motion, {bool? repeat, int? cycles, Duration? duration, NibMotion? then}) {
+  Future<void> play(
+    NibMotion motion, {
+    bool? repeat,
+    int? cycles,
+    Duration? duration,
+    NibMotion? then,
+  }) {
     _generation++;
-    final r = _Request(motion, repeat: repeat, cycles: cycles, duration: duration, then: then);
+    final r = _Request(
+      motion,
+      repeat: repeat,
+      cycles: cycles,
+      duration: duration,
+      then: then,
+    );
     final s = _state;
     if (s != null) {
       s._play(r);
@@ -139,7 +154,11 @@ class NibController {
   /// Plays [motion] once, then blends back to whatever was playing before.
   Future<void> react(NibMotion motion) {
     final back = current ?? NibAnimation.idle;
-    return play(motion, repeat: false, then: back == motion ? NibAnimation.idle : back);
+    return play(
+      motion,
+      repeat: false,
+      then: back == motion ? NibAnimation.idle : back,
+    );
   }
 
   /// Plays each motion in turn: one-shots to the end, loops for one cycle
@@ -271,24 +290,35 @@ class NibMascot extends StatefulWidget {
     double size = 240,
   }) {
     final clip = _clipFor(expression ?? animation);
-    var frame = intro && clip.introFrame != null ? clip.introFrame!(t) : clip.frame(t);
+    var frame = intro && clip.introFrame != null
+        ? clip.introFrame!(t)
+        : clip.frame(t);
     if (ambient != null && clip.ambient) frame = _withAmbient(frame, ambient);
     return CustomPaint(
       size: Size.square(size),
-      painter: _NibPainter(frame, sticker ? NibColors.paper : null, _viewFor(expression, closeUp)),
+      painter: _NibPainter(
+        frame,
+        sticker ? NibColors.paper : null,
+        _viewFor(expression, closeUp),
+      ),
     );
   }
 
   /// Length of the main cycle and the optional intro, for exports.
   @visibleForTesting
-  static (Duration, Duration?) durationOf(NibAnimation animation, {NibExpression? expression}) {
+  static (Duration, Duration?) durationOf(
+    NibAnimation animation, {
+    NibExpression? expression,
+  }) {
     final c = _clipFor(expression ?? animation);
     return (c.duration, c.intro);
   }
 
   @visibleForTesting
-  static bool loopsByDefault(NibAnimation animation, {NibExpression? expression}) =>
-      _clipFor(expression ?? animation).repeat;
+  static bool loopsByDefault(
+    NibAnimation animation, {
+    NibExpression? expression,
+  }) => _clipFor(expression ?? animation).repeat;
 
   static _Clip _clipFor(NibMotion m) => switch (m) {
     NibAnimation a => _clips[a]!,
@@ -296,16 +326,26 @@ class NibMascot extends StatefulWidget {
   };
 
   static Rect _viewFor(NibExpression? expression, bool closeUp) =>
-      expression != null && closeUp ? _NibPainter.closeUpView : _NibPainter.fullView;
+      expression != null && closeUp
+      ? _NibPainter.closeUpView
+      : _NibPainter.fullView;
 
   @override
   State<NibMascot> createState() => _NibMascotState();
 }
 
 class _NibMascotState extends State<NibMascot> with TickerProviderStateMixin {
-  late final AnimationController _clip = AnimationController(vsync: this)..addStatusListener(_onStatus);
-  late final AnimationController _ambient = AnimationController(vsync: this, duration: _ambientPeriod);
-  late final AnimationController _blend = AnimationController(vsync: this, duration: _blendDuration, value: 1);
+  late final AnimationController _clip = AnimationController(vsync: this)
+    ..addStatusListener(_onStatus);
+  late final AnimationController _ambient = AnimationController(
+    vsync: this,
+    duration: _ambientPeriod,
+  );
+  late final AnimationController _blend = AnimationController(
+    vsync: this,
+    duration: _blendDuration,
+    value: 1,
+  );
 
   late _Request _req;
   bool _inIntro = false;
@@ -324,7 +364,9 @@ class _NibMascotState extends State<NibMascot> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     widget.controller?._attach(this);
-    _req = widget.controller?._takePending() ?? _Request(widget._motion, repeat: widget.repeat);
+    _req =
+        widget.controller?._takePending() ??
+        _Request(widget._motion, repeat: widget.repeat);
   }
 
   @override
@@ -399,7 +441,9 @@ class _NibMascotState extends State<NibMascot> with TickerProviderStateMixin {
     if (_loops) {
       _cyclesDone++;
       _elapsed += _c.duration;
-      final limit = (r.cycles != null && _cyclesDone >= r.cycles!) || (r.duration != null && _elapsed >= r.duration!);
+      final limit =
+          (r.cycles != null && _cyclesDone >= r.cycles!) ||
+          (r.duration != null && _elapsed >= r.duration!);
       if (limit && !r.done.isCompleted) {
         _complete(r);
         if (_req != r) return; // `then` took over
@@ -407,7 +451,9 @@ class _NibMascotState extends State<NibMascot> with TickerProviderStateMixin {
       _clip.forward(from: 0);
       return;
     }
-    _complete(r); // one-shot: hold the final pose (still breathing) unless `then` is set
+    _complete(
+      r,
+    ); // one-shot: hold the final pose (still breathing) unless `then` is set
   }
 
   void _complete(_Request r) {
@@ -424,7 +470,9 @@ class _NibMascotState extends State<NibMascot> with TickerProviderStateMixin {
     var f = _inIntro ? c.introFrame!(_clip.value) : c.frame(_clip.value);
     if (c.ambient) f = _withAmbient(f, _ambient.value);
     final from = _blendFrom;
-    if (from != null && _blend.value < 1) f = _lerpFrame(from, f, Curves.easeInOut.transform(_blend.value));
+    if (from != null && _blend.value < 1) {
+      f = _lerpFrame(from, f, Curves.easeInOut.transform(_blend.value));
+    }
     return _last = f;
   }
 
@@ -440,7 +488,8 @@ class _NibMascotState extends State<NibMascot> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final sticker = widget.sticker ?? Theme.of(context).brightness == Brightness.dark;
+    final sticker =
+        widget.sticker ?? Theme.of(context).brightness == Brightness.dark;
     final outline = sticker ? NibColors.paper : null;
     return Semantics(
       label: widget.semanticLabel,
@@ -451,7 +500,11 @@ class _NibMascotState extends State<NibMascot> with TickerProviderStateMixin {
           child: AnimatedBuilder(
             animation: Listenable.merge([_clip, _ambient, _blend]),
             builder: (context, _) => CustomPaint(
-              painter: _NibPainter(_frame(), outline, NibMascot._viewFor(widget.expression, widget.closeUp)),
+              painter: _NibPainter(
+                _frame(),
+                outline,
+                NibMascot._viewFor(widget.expression, widget.closeUp),
+              ),
             ),
           ),
         ),

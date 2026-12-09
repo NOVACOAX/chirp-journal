@@ -42,47 +42,47 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
 
   @override
   Widget build(BuildContext context) => Container(
-        child: controller.value.isInitialized
-            ? AspectRatio(
-                aspectRatio: controller.value.aspectRatio,
-                child: Container(
-                  alignment: Alignment.topCenter,
-                  child: Center(
-                    child: Stack(
-                      children: <Widget>[
-                        AspectRatio(
-                          aspectRatio: controller.value.aspectRatio,
-                          child: VideoPlayer(controller),
-                        ),
-                        widget.overlay == true
-                            ? Positioned.fill(
-                                child: BasicOverlayWidget(
-                                  controller: controller,
-                                  isThumbnail: widget.isThumbnail,
-                                  link: widget.link,
-                                ),
-                              )
-                            : const SizedBox(),
-                      ],
+    child: controller.value.isInitialized
+        ? AspectRatio(
+            aspectRatio: controller.value.aspectRatio,
+            child: Container(
+              alignment: Alignment.topCenter,
+              child: Center(
+                child: Stack(
+                  children: <Widget>[
+                    AspectRatio(
+                      aspectRatio: controller.value.aspectRatio,
+                      child: VideoPlayer(controller),
                     ),
-                  ),
+                    widget.overlay == true
+                        ? Positioned.fill(
+                            child: BasicOverlayWidget(
+                              controller: controller,
+                              isThumbnail: widget.isThumbnail,
+                              link: widget.link,
+                            ),
+                          )
+                        : const SizedBox(),
+                  ],
                 ),
-              )
-            : controller.value.hasError
-                ? SizedBox(
-                    height: 50,
-                    width: 50,
-                    child: Center(
-                      child: Icon(
-                        Icons.error,
-                        color: Get.theme.colorScheme.onTertiaryContainer,
-                      ),
-                    ),
-                  )
-                : const SizedBox(
-                    height: 150,
-                    width: 150,
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-      );
+              ),
+            ),
+          )
+        : controller.value.hasError
+        ? SizedBox(
+            height: 50,
+            width: 50,
+            child: Center(
+              child: Icon(
+                Icons.error,
+                color: Get.theme.colorScheme.onTertiaryContainer,
+              ),
+            ),
+          )
+        : const SizedBox(
+            height: 150,
+            width: 150,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+  );
 }

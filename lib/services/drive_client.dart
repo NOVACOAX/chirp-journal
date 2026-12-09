@@ -84,6 +84,7 @@ class DriveFile {
     this.modifiedTime,
     this.size,
     this.md5Checksum,
+    this.createdTime,
   });
 
   factory DriveFile.fromJson(Map<String, dynamic> json) => DriveFile(
@@ -94,6 +95,7 @@ class DriveFile {
     // * Drive sends sizes as strings (they can exceed 2^53).
     size: int.tryParse('${json['size']}'),
     md5Checksum: json['md5Checksum'] as String?,
+    createdTime: DateTime.tryParse('${json['createdTime'] ?? ''}'),
   );
 
   final String id;
@@ -102,6 +104,22 @@ class DriveFile {
   final String? modifiedTime;
   final int? size;
   final String? md5Checksum;
+  final DateTime? createdTime;
+}
+
+/// The file fields every listing asks Drive for.
+const _fileFields =
+    'id,name,mimeType,modifiedTime,size,md5Checksum,createdTime';
+
+/// One entry in Drive's change feed for `appDataFolder`.
+class DriveChange {
+  DriveChange({required this.fileId, required this.removed, this.file});
+
+  final String fileId;
+
+  /// The file was deleted or is no longer visible to the app.
+  final bool removed;
+  final DriveFile? file;
 }
 
 /// One file that failed to back up or restore, and why.
@@ -236,8 +254,7 @@ class DriveClient {
       final json = await _getJson(
         Uri.https(_host, '/drive/v3/files', {
           'spaces': 'appDataFolder',
-          'fields':
-              'nextPageToken,files(id,name,mimeType,modifiedTime,size,md5Checksum)',
+          'fields': 'nextPageToken,files($_fileFields)',
           'pageSize': '1000',
           if (pageToken != null) 'pageToken': pageToken,
         }),
@@ -252,23 +269,166 @@ class DriveClient {
     return files;
   }
 
-  /// Ids of the `appDataFolder` files called [name]. There can be duplicates.
-  Future<List<String>> findAppDataFileIds(String name) async {
+  /// The token that marks "now" in the change feed. Changes made after this
+  /// call are returned by [listChanges] with this token.
+  Future<String> startPageToken() async {
+    final json = await _getJson(
+      Uri.https(_host, '/drive/v3/changes/startPageToken'),
+    );
+    return json['startPageToken'] as String;
+  }
+
+  /// Every `appDataFolder` change since [pageToken], following pagination to
+  /// the end. Returns the token to pass next time. Throws
+  /// [DriveHttpException] with 404 or 410 when the token is no longer valid.
+  Future<({List<DriveChange> changes, String nextToken})> listChanges(
+    String pageToken,
+  ) async {
+    final changes = <DriveChange>[];
+    String? token = pageToken;
+    while (true) {
+      final json = await _getJson(
+        Uri.https(_host, '/drive/v3/changes', {
+          'pageToken': token!,
+          'spaces': 'appDataFolder',
+          'pageSize': '1000',
+          'fields':
+              'nextPageToken,newStartPageToken,'
+              'changes(fileId,removed,file($_fileFields,trashed))',
+        }),
+      );
+      for (final raw
+          in (json['changes'] as List? ?? const [])
+              .cast<Map<String, dynamic>>()) {
+        final file = raw['file'] as Map<String, dynamic>?;
+        changes.add(
+          DriveChange(
+            fileId: raw['fileId'] as String,
+            removed: raw['removed'] == true || file?['trashed'] == true,
+            file: file == null ? null : DriveFile.fromJson(file),
+          ),
+        );
+      }
+      final next = json['newStartPageToken'] as String?;
+      if (next != null) return (changes: changes, nextToken: next);
+      token = json['nextPageToken'] as String?;
+      if (token == null) {
+        throw DriveHttpException(500, 'Change feed ended without a token');
+      }
+    }
+  }
+
+  /// The whole content of a small file, such as one entry's JSON.
+  Future<List<int>> readBytes(String fileId) => _retry((token) async {
+    final response = await _send(
+      _request(
+        'GET',
+        Uri.https(_host, '/drive/v3/files/$fileId', {'alt': 'media'}),
+        token,
+      ),
+    );
+    return response.stream.toBytes().timeout(policy.idleTimeout);
+  });
+
+  /// Writes a small file in one request: replaces [existingId] when given,
+  /// otherwise creates a new file called [name]. Returns the file id.
+  Future<String> writeBytes({
+    required String name,
+    required List<int> bytes,
+    required String mimeType,
+    String? existingId,
+  }) => _retry((token) async {
+    const boundary = 'chirp-journal-boundary';
+    final metadata = jsonEncode({
+      'name': name,
+      if (existingId == null) 'parents': ['appDataFolder'],
+    });
+    final body = <int>[
+      ...utf8.encode(
+        '--$boundary\r\n'
+        'Content-Type: application/json; charset=UTF-8\r\n\r\n'
+        '$metadata\r\n'
+        '--$boundary\r\n'
+        'Content-Type: $mimeType\r\n\r\n',
+      ),
+      ...bytes,
+      ...utf8.encode('\r\n--$boundary--'),
+    ];
+    final uri = existingId == null
+        ? Uri.https(_host, '/upload/drive/v3/files', {
+            'uploadType': 'multipart',
+            'fields': 'id',
+          })
+        : Uri.https(_host, '/upload/drive/v3/files/$existingId', {
+            'uploadType': 'multipart',
+            'fields': 'id',
+          });
+    final request = _request(existingId == null ? 'POST' : 'PATCH', uri, token)
+      ..headers[HttpHeaders.contentTypeHeader] =
+          'multipart/related; boundary=$boundary'
+      ..bodyBytes = body;
+    final response = await _send(request);
+    final json =
+        jsonDecode(await response.stream.bytesToString())
+            as Map<String, dynamic>;
+    return json['id'] as String;
+  });
+
+  /// Renames [fileId] without touching its content.
+  Future<void> renameFile(String fileId, String name) => _retry((token) async {
+    final request =
+        _request('PATCH', Uri.https(_host, '/drive/v3/files/$fileId'), token)
+          ..headers[HttpHeaders.contentTypeHeader] =
+              'application/json; charset=UTF-8'
+          ..body = jsonEncode({'name': name});
+    final response = await _send(request);
+    await response.stream.drain<void>();
+  });
+
+  /// Copies [fileId] inside Drive (no download or upload) to a new
+  /// `appDataFolder` file called [name]. Returns the new file id.
+  Future<String> copyFile(String fileId, String name) => _retry((token) async {
+    final request =
+        _request(
+            'POST',
+            Uri.https(_host, '/drive/v3/files/$fileId/copy', {'fields': 'id'}),
+            token,
+          )
+          ..headers[HttpHeaders.contentTypeHeader] =
+              'application/json; charset=UTF-8'
+          ..body = jsonEncode({
+            'name': name,
+            'parents': ['appDataFolder'],
+          });
+    final response = await _send(request);
+    final json =
+        jsonDecode(await response.stream.bytesToString())
+            as Map<String, dynamic>;
+    return json['id'] as String;
+  });
+
+  /// The `appDataFolder` files called [name]. There can be duplicates.
+  Future<List<DriveFile>> findAppDataFiles(String name) async {
     final escaped = name.replaceAll(r'\', r'\\').replaceAll("'", r"\'");
     final json = await _getJson(
       Uri.https(_host, '/drive/v3/files', {
         'q':
             "name = '$escaped' and 'appDataFolder' in parents "
             'and trashed = false',
-        'fields': 'files(id)',
+        'fields': 'files($_fileFields)',
         'spaces': 'appDataFolder',
       }),
     );
-    return [
-      for (final file in (json['files'] as List? ?? const []))
-        (file as Map<String, dynamic>)['id'] as String,
-    ];
+    return (json['files'] as List? ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(DriveFile.fromJson)
+        .toList();
   }
+
+  /// Ids of the `appDataFolder` files called [name]. There can be duplicates.
+  Future<List<String>> findAppDataFileIds(String name) async => [
+    for (final file in await findAppDataFiles(name)) file.id,
+  ];
 
   /// Deletes a file. A file that is already gone counts as deleted.
   Future<void> deleteFile(String fileId) => _retry((token) async {
@@ -329,15 +489,19 @@ class DriveClient {
 
   /// Uploads [file] to `appDataFolder` as [name], replacing the existing
   /// file of that name if there is one. Uses a resumable session: after a
-  /// failure it asks Drive how much arrived and sends only the rest.
-  /// Returns the Drive file id.
+  /// failure it asks Drive how much arrived and sends only the rest. With
+  /// [replaceExisting] false it always creates a new file, which saves a
+  /// lookup when the caller knows there is none. Returns the Drive file id.
   Future<String> uploadFile({
     required File file,
     required String name,
     required String mimeType,
+    bool replaceExisting = true,
   }) async {
     final total = await file.length();
-    final existingIds = await findAppDataFileIds(name);
+    final existingIds = replaceExisting
+        ? await findAppDataFileIds(name)
+        : const <String>[];
     final existingId = existingIds.isEmpty ? null : existingIds.first;
 
     Uri? session;

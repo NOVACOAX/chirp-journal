@@ -26,31 +26,31 @@ class _InfoScreenState extends State<InfoScreen> {
       'version': '2.2.0',
       'date': '2026-03-26',
       'content':
-          'Added Google Drive Sync feature for seamless data synchronization across devices. \n> Improved app performance and stability. \n> Various bug fixes and UI enhancements.'
+          'Added Google Drive Sync feature for seamless data synchronization across devices. \n> Improved app performance and stability. \n> Various bug fixes and UI enhancements.',
     },
     {
       'version': '2.1.0',
       'date': '2025-04-26',
       'content':
-          'Added support for app security and pattern lock. \n> Added support for biometric authentication. \n> Minor bug fixes and performance improvements.'
+          'Added support for app security and pattern lock. \n> Added support for biometric authentication. \n> Minor bug fixes and performance improvements.',
     },
     {
       'version': '2.0.1',
       'date': '2025-04-22',
       'content':
-          'Minor bug fixes and performance improvements. \n> Fixed issue with keyboard overlay. \n> Fixed journal import issue where the current entries would be erased.'
+          'Minor bug fixes and performance improvements. \n> Fixed issue with keyboard overlay. \n> Fixed journal import issue where the current entries would be erased.',
     },
     {
       'version': '2.0.0',
       'date': '2025-04-04',
       'content':
-          'Introducing Chirp Journal 2.0.0 with a refreshed design and enhanced journaling features. \n> Enjoy a seamless writing experience with improved performance and responsiveness. \n> Various bugs have been fixed to ensure a smoother and more reliable app experience.'
+          'Introducing Chirp Journal 2.0.0 with a refreshed design and enhanced journaling features. \n> Enjoy a seamless writing experience with improved performance and responsiveness. \n> Various bugs have been fixed to ensure a smoother and more reliable app experience.',
     },
     {
       'version': '1.0.0',
       'date': '2024-11-04',
       'content':
-          'Initial release of Chirp Journal (then called MAgPIE Journal) with basic journaling features.\nBeta testing with enhanced security features. \nEnjoy rich text editing, media attachments, calendar view, and more.'
+          'Initial release of Chirp Journal (then called MAgPIE Journal) with basic journaling features.\nBeta testing with enhanced security features. \nEnjoy rich text editing, media attachments, calendar view, and more.',
     },
   ];
 
@@ -104,24 +104,33 @@ class _InfoScreenState extends State<InfoScreen> {
         ListTile(
           leading: const Icon(Icons.info_outline),
           title: const Text('Version'),
-          subtitle:
-              Text('${_packageInfo.version} (${_packageInfo.buildNumber})'),
+          subtitle: Text(
+            '${_packageInfo.version} (${_packageInfo.buildNumber})',
+          ),
         ),
         _buildLinkRow(
-            'Rate the app',
-            Theme.of(context).platform == TargetPlatform.iOS
-                ? 'https://apps.apple.com/app/id${_packageInfo.packageName}'
-                : 'https://play.google.com/store/apps/details?id=${_packageInfo.packageName}',
-            Icons.star_rate),
-        _buildLinkRow('Privacy Policy',
-            'https://chirp.magpiethebrand.com/app/privacy', Icons.privacy_tip),
-        _buildLinkRow('Terms of Service',
-            'https://chirp.magpiethebrand.com/app/terms', Icons.description),
+          'Rate the app',
+          Theme.of(context).platform == TargetPlatform.iOS
+              ? 'https://apps.apple.com/app/id${_packageInfo.packageName}'
+              : 'https://play.google.com/store/apps/details?id=${_packageInfo.packageName}',
+          Icons.star_rate,
+        ),
+        _buildLinkRow(
+          'Privacy Policy',
+          'https://chirp.magpiethebrand.com/app/privacy',
+          Icons.privacy_tip,
+        ),
+        _buildLinkRow(
+          'Terms of Service',
+          'https://chirp.magpiethebrand.com/app/terms',
+          Icons.description,
+        ),
         ListTile(
           leading: const Icon(Icons.support_agent),
           title: const Text('Support'),
           subtitle: const Text('Report a problem or ask a question'),
-          onTap: () => _launchUrl('https://github.com/NOVACOAX/chirp-journal/issues'),
+          onTap: () =>
+              _launchUrl('https://github.com/NOVACOAX/chirp-journal/issues'),
         ),
       ],
     );
@@ -133,8 +142,10 @@ class _InfoScreenState extends State<InfoScreen> {
       expandedCrossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionTitle('Licenses'),
-        _buildLicenseTile('Flutter',
-            'https://github.com/flutter/flutter/blob/master/LICENSE'),
+        _buildLicenseTile(
+          'Flutter',
+          'https://github.com/flutter/flutter/blob/master/LICENSE',
+        ),
         _buildLicenseTile('Firebase', 'https://firebase.google.com/terms'),
         _buildLicenseTile('Unsplash', 'https://unsplash.com/terms'),
         const Divider(),

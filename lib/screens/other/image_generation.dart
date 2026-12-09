@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/widgets/profile_image.dart';
 import 'package:chirp_journal/screens/other/feedback.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/functions.dart';
@@ -194,10 +194,10 @@ class ImageShareScreenState extends State<ImageShareScreen> {
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: userData.value.displayPicture != null
-                                        ? CachedNetworkImage(
-                                            imageUrl:
-                                                userData.value.displayPicture ??
-                                                'https://images.unsplash.com/photo-1591382386627-349b692688ff?q=80&w=1974&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D',
+                                        ? Image(
+                                            image: profileImageProvider(
+                                              userData.value.displayPicture,
+                                            )!,
                                           )
                                         : Image.asset(
                                             '.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.webp',

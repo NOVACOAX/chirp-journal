@@ -59,10 +59,8 @@ void main() {
     const day = Duration(days: 1);
     final entries = [
       JournalModel(id: 'live'),
-      JournalModel(id: 'recent')
-        ..markDeleted(now.subtract(lifetime - day)),
-      JournalModel(id: 'old')
-        ..markDeleted(now.subtract(lifetime + day)),
+      JournalModel(id: 'recent')..markDeleted(now.subtract(lifetime - day)),
+      JournalModel(id: 'old')..markDeleted(now.subtract(lifetime + day)),
     ];
     expect(expiredTombstoneIds(entries, now), ['old']);
   });
@@ -111,11 +109,12 @@ void main() {
   });
 
   test('a restore skips ids that are tombstoned locally', () {
-    final local = [
-      JournalModel(id: 'gone')..markDeleted(DateTime(2025)),
-    ];
+    final local = [JournalModel(id: 'gone')..markDeleted(DateTime(2025))];
     final toWrite = entriesToMerge(
-      imported: [JournalModel(id: 'gone'), JournalModel(id: 'new')],
+      imported: [
+        JournalModel(id: 'gone'),
+        JournalModel(id: 'new'),
+      ],
       existingIds: local.map((e) => e.id).toSet(),
     );
     expect(toWrite.map((e) => e.id), ['new']);

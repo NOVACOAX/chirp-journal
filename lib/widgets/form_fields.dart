@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:chirp_journal/services/functions.dart';
 
-TextFormField userNameFormField(
-    {controller,
-    required String label,
-    String? initialValue,
-    bool isEditing = false}) {
+TextFormField userNameFormField({
+  controller,
+  required String label,
+  String? initialValue,
+  bool isEditing = false,
+}) {
   if (initialValue != null) controller.text = initialValue;
   return TextFormField(
     decoration: InputDecoration(
@@ -25,11 +26,12 @@ TextFormField userNameFormField(
   );
 }
 
-TextFormField emailFormField(
-    {controller,
-    required String label,
-    String? initialValue,
-    bool readOnly = false}) {
+TextFormField emailFormField({
+  controller,
+  required String label,
+  String? initialValue,
+  bool readOnly = false,
+}) {
   if (initialValue != null) controller.text = initialValue;
   return TextFormField(
     decoration: InputDecoration(
@@ -53,11 +55,12 @@ class PasswordFormField extends StatefulWidget {
   final TextEditingController controller;
   final bool isEditing;
 
-  const PasswordFormField(
-      {super.key,
-      required this.label,
-      required this.controller,
-      this.isEditing = false});
+  const PasswordFormField({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.isEditing = false,
+  });
 
   @override
   State<PasswordFormField> createState() => _PasswordFormFieldState();
@@ -75,10 +78,7 @@ class _PasswordFormFieldState extends State<PasswordFormField> {
             setState(() => isVisible = !isVisible);
           },
           icon: isVisible
-              ? Icon(
-                  Icons.visibility,
-                  color: Get.theme.colorScheme.onSurface,
-                )
+              ? Icon(Icons.visibility, color: Get.theme.colorScheme.onSurface)
               : Icon(
                   Icons.visibility_off,
                   color: Get.theme.colorScheme.onSurfaceVariant,
@@ -109,12 +109,13 @@ class ConfirmPasswordFormField extends StatefulWidget {
   final TextEditingController password;
   final bool isEditing;
 
-  const ConfirmPasswordFormField(
-      {super.key,
-      required this.label,
-      required this.controller,
-      required this.password,
-      this.isEditing = false});
+  const ConfirmPasswordFormField({
+    super.key,
+    required this.label,
+    required this.controller,
+    required this.password,
+    this.isEditing = false,
+  });
 
   @override
   State<ConfirmPasswordFormField> createState() => _ConfirmPasswordFormField();
@@ -132,10 +133,7 @@ class _ConfirmPasswordFormField extends State<ConfirmPasswordFormField> {
             setState(() => isVisible = !isVisible);
           },
           icon: isVisible
-              ? Icon(
-                  Icons.visibility,
-                  color: Get.theme.colorScheme.onSurface,
-                )
+              ? Icon(Icons.visibility, color: Get.theme.colorScheme.onSurface)
               : Icon(
                   Icons.visibility_off,
                   color: Get.theme.colorScheme.onSurfaceVariant,

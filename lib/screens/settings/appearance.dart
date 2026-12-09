@@ -114,6 +114,51 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                 );
               },
             ),
+            const SizedBox(height: 16),
+            _header('Journal'),
+            SwitchListTile(
+              secondary: const Icon(Icons.add_reaction_outlined),
+              title: const Text('Ask for a mood on new entries'),
+              value: appData.value.askMoodOnNewEntry,
+              onChanged: (value) =>
+                  _save((data) => data.askMoodOnNewEntry = value),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.texture),
+              title: const Text('Mood backgrounds'),
+              subtitle: const Text(
+                'Doodles behind each entry, coloured by its mood',
+              ),
+              value: appData.value.moodBackgrounds,
+              onChanged: (value) =>
+                  _save((data) => data.moodBackgrounds = value),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.lightbulb_outline),
+              title: const Text('Daily prompt'),
+              subtitle: const Text(
+                'A prompt to write about at the top of Home',
+              ),
+              value: appData.value.showDailyPrompt,
+              onChanged: (value) =>
+                  _save((data) => data.showDailyPrompt = value),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.local_fire_department_outlined),
+              title: const Text('Always keep rants private'),
+              subtitle: const Text('Kept rants go straight to Private'),
+              value: appData.value.alwaysPrivateRants,
+              onChanged: (value) =>
+                  _save((data) => data.alwaysPrivateRants = value),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.emoji_food_beverage_outlined),
+              title: const Text('Always keep tea private'),
+              subtitle: const Text("Don't ask when you close new tea"),
+              value: appData.value.alwaysPrivateTea,
+              onChanged: (value) =>
+                  _save((data) => data.alwaysPrivateTea = value),
+            ),
           ],
         );
       }),

@@ -1,6 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:chirp_journal/services/account.dart';
+import 'package:chirp_journal/services/sync/sync_service.dart';
+import 'package:chirp_journal/widgets/password_dialogs.dart';
+import 'package:chirp_journal/widgets/profile_image.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:chirp_journal/services/auth.dart';
@@ -15,22 +17,135 @@ class UserScreen extends StatefulWidget {
 }
 
 class _UserScreenState extends State<UserScreen> {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  bool passwordProvider = false;
-  bool googleProvider = false;
-  @override
-  Widget build(BuildContext context) {
-    for (var provider in _auth.currentUser!.providerData) {
-      if (provider.providerId == 'google.com') {
-        setState(() {
-          googleProvider = true;
-        });
-      } else if (provider.providerId == 'password') {
-        setState(() {
-          passwordProvider = true;
-        });
+  AccountService get _accounts => AccountService.instance;
+
+  Future<void> _setPassword() async {
+    final password = await showSetPasswordDialog(
+      message:
+          'Then you can sign in with your email and this password too, and '
+          'use the same sign-in on your own server. Google sign-in keeps '
+          'working.',
+    );
+    if (password == null) return;
+    DialogHelper.showLoading('Setting your password…');
+    try {
+      await _accounts.setFirebasePassword(password);
+      DialogHelper.hideLoading();
+      DialogHelper.successSnackBar(body: 'Password set.');
+      if (mounted) setState(() {});
+    } on AccountException catch (e) {
+      DialogHelper.hideLoading();
+      DialogHelper.errorSnackBar(body: e.message);
+    }
+  }
+
+  /// Moves the account to the linked server and deletes the Chirp
+  /// (Firebase) account.
+  Future<void> _useOnlyServer() async {
+    final session = SyncService.instance.serverSession.value;
+    if (session == null || !session.isFor(userData.value.email)) {
+      DialogHelper.errorSnackBar(
+        body:
+            'First connect your server with this email and password: '
+            'Settings → Sync → Your server → My Chirp account.',
+      );
+      return;
+    }
+    final password = await showPasswordPrompt(
+      title: 'Use only ${session.url.host}?',
+      message:
+          'Your journal and profile move to ${session.url.host} for good, '
+          'and your Chirp account is deleted. You will sign in to your '
+          'server with the same email and password. Google sign-in, '
+          "password reset by email and feedback won't work any more. This "
+          "can't be undone.\n\nEnter your password to go ahead.",
+      action: 'Move and delete',
+      destructive: true,
+    );
+    if (password == null) return;
+    DialogHelper.showLoading('Moving your account…');
+    try {
+      await _accounts.disconnectFirebase(
+        password: password,
+        profile: userData.value,
+        deleteFirebase: () => Auth().accountDeletion(),
+      );
+      DialogHelper.hideLoading();
+      DialogHelper.successSnackBar(
+        body: 'Done. Your account now lives on ${session.url.host}.',
+      );
+      if (mounted) setState(() {});
+    } on AccountException catch (e) {
+      DialogHelper.hideLoading();
+      DialogHelper.errorSnackBar(body: e.message);
+    }
+  }
+
+  Future<void> _deleteServerAccount() async {
+    final password = await showPasswordPrompt(
+      title: 'Delete your account?',
+      message:
+          'Deletes your account, journal and media from your server, and '
+          'signs you out. Other phones keep their copy. This can\'t be '
+          'undone.',
+      action: 'Delete',
+      destructive: true,
+    );
+    if (password == null) return;
+    DialogHelper.showLoading('Deleting…');
+    try {
+      await _accounts.deleteServerAccount(password);
+      DialogHelper.hideLoading();
+      DialogHelper.successSnackBar(body: 'Your account has been deleted');
+    } on AccountException catch (e) {
+      DialogHelper.hideLoading();
+      DialogHelper.errorSnackBar(body: e.message);
+    } catch (e) {
+      DialogHelper.hideLoading();
+      DialogHelper.errorSnackBar(body: 'Could not delete the account: $e');
+    }
+  }
+
+  Future<void> _deleteFirebaseAccount() async {
+    bool prompted = false;
+    await Get.dialog(
+      AlertDialog(
+        title: const Text('Confirm Deletion'),
+        content: const Text(
+          'Are you sure you want to delete your account? All your data will be deleted. This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(Get.overlayContext!).pop();
+            },
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              prompted = true;
+              Navigator.of(Get.overlayContext!).pop();
+            },
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (prompted) {
+      bool result = await Auth().accountDeletion();
+      if (result) {
+        DialogHelper.successSnackBar(body: 'Your account has been deleted');
+        await Future.delayed(const Duration(seconds: 2));
+        Auth().logOut();
       }
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isServer = _accounts.isServer;
+    final passwordProvider = isServer || _accounts.firebaseHasPassword;
+    final googleProvider = !isServer && _accounts.firebaseHasGoogle;
     return Scaffold(
       bottomNavigationBar: null,
       appBar: AppBar(
@@ -55,6 +170,7 @@ class _UserScreenState extends State<UserScreen> {
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         child: Obx(() {
+          final session = SyncService.instance.serverSession.value;
           return Column(
             children: [
               Padding(
@@ -65,11 +181,7 @@ class _UserScreenState extends State<UserScreen> {
                     minRadius: 62,
                     maxRadius: 62,
                     foregroundImage: userData.value.displayPicture != null
-                        ? CachedNetworkImageProvider(
-                                userData.value.displayPicture ??
-                                    'https://images.unsplash.com/photo-1591382386627-349b692688ff?q=80&w=574&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D',
-                              )
-                              as ImageProvider<Object>
+                        ? profileImageProvider(userData.value.displayPicture)!
                         : const AssetImage(
                                 '.assets/images/erik-jan-leusink---SDX4KWIbA-unsplash.webp',
                               )
@@ -110,6 +222,46 @@ class _UserScreenState extends State<UserScreen> {
                   ),
                 ),
               ),
+              ListTile(
+                leading: Icon(
+                  isServer ? Icons.dns_outlined : Icons.cloud_outlined,
+                ),
+                title: Text(
+                  'Account kept by',
+                  style: Get.theme.textTheme.bodyLarge,
+                ),
+                subtitle: Text(
+                  isServer
+                      ? 'Your own server${session == null ? '' : ', ${session.url.host}'}'
+                      : 'Chirp',
+                  style: Get.theme.textTheme.bodyMedium,
+                ),
+              ),
+              if (!isServer && !passwordProvider)
+                ListTile(
+                  leading: const Icon(Icons.password),
+                  title: Text(
+                    'Set a password',
+                    style: Get.theme.textTheme.bodyLarge,
+                  ),
+                  subtitle: const Text(
+                    'Needed to use the same sign-in on your own server.',
+                  ),
+                  onTap: _setPassword,
+                ),
+              if (!isServer && passwordProvider)
+                ListTile(
+                  leading: const Icon(Icons.move_up),
+                  title: Text(
+                    'Use only my server',
+                    style: Get.theme.textTheme.bodyLarge,
+                  ),
+                  subtitle: const Text(
+                    'Move your account to your own server and delete your '
+                    'Chirp account.',
+                  ),
+                  onTap: _useOnlyServer,
+                ),
               const Divider(),
               InkWell(
                 onTap: () {
@@ -131,45 +283,7 @@ class _UserScreenState extends State<UserScreen> {
                     color: Colors.red,
                   ),
                 ),
-                onTap: () async {
-                  bool prompted = false;
-                  await Get.dialog(
-                    AlertDialog(
-                      title: const Text('Confirm Deletion'),
-                      content: const Text(
-                        'Are you sure you want to delete your account? All your data will be deleted. This action cannot be undone.',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () {
-                            Navigator.of(Get.overlayContext!).pop();
-                          },
-                          child: const Text('Cancel'),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            prompted = true;
-                            Navigator.of(Get.overlayContext!).pop();
-                          },
-                          child: const Text(
-                            'Delete',
-                            style: TextStyle(color: Colors.red),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (prompted) {
-                    bool result = await Auth().accountDeletion();
-                    if (result) {
-                      DialogHelper.successSnackBar(
-                        body: 'Your account has been deleted',
-                      );
-                      await Future.delayed(const Duration(seconds: 2));
-                      Auth().logOut();
-                    }
-                  }
-                },
+                onTap: isServer ? _deleteServerAccount : _deleteFirebaseAccount,
               ),
             ],
           );

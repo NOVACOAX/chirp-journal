@@ -11,11 +11,12 @@ class Media extends StatefulWidget {
   final List<JournalModel>? selectedEntries;
   final void Function(List<JournalModel>)? updatedSelectedEntries;
   final BoxConstraints constraints;
-  const Media(
-      {super.key,
-      this.selectedEntries = const [],
-      this.updatedSelectedEntries,
-      required this.constraints});
+  const Media({
+    super.key,
+    this.selectedEntries = const [],
+    this.updatedSelectedEntries,
+    required this.constraints,
+  });
 
   @override
   State<Media> createState() => _MediaState();
@@ -40,8 +41,10 @@ class _MediaState extends State<Media> {
 
   @override
   Widget build(BuildContext context) {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
-        overlays: [SystemUiOverlay.bottom, SystemUiOverlay.top]);
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: [SystemUiOverlay.bottom, SystemUiOverlay.top],
+    );
 
     return Obx(() {
       // * Build a list of media items from each journal entry.
@@ -82,101 +85,54 @@ class _MediaState extends State<Media> {
 
       return Scaffold(
         backgroundColor: Colors.transparent,
-        body: Builder(builder: (context) {
-          return CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.all(5),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: widget.constraints.maxWidth <= 600
-                        ? 2
-                        : widget.constraints.maxWidth <= 800
-                            ? 3
-                            : 5,
-                    crossAxisSpacing: 6.0,
-                    mainAxisSpacing: 6.0,
-                    childAspectRatio: 1.3,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    childCount: mediaItems.length,
-                    (BuildContext context, int index) {
-                      final mediaItem = mediaItems[index];
-                      final JournalModel entry = mediaItem['entry'];
-                      final String mediaPathValue = mediaItem['media'];
-                      final String type = mediaItem['type'];
-                      final MediaType mediaType = mediaItem['mediaType'];
+        body: Builder(
+          builder: (context) {
+            return CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.all(5),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: widget.constraints.maxWidth <= 600
+                          ? 2
+                          : widget.constraints.maxWidth <= 800
+                          ? 3
+                          : 5,
+                      crossAxisSpacing: 6.0,
+                      mainAxisSpacing: 6.0,
+                      childAspectRatio: 1.3,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      childCount: mediaItems.length,
+                      (BuildContext context, int index) {
+                        final mediaItem = mediaItems[index];
+                        final JournalModel entry = mediaItem['entry'];
+                        final String mediaPathValue = mediaItem['media'];
+                        final String type = mediaItem['type'];
+                        final MediaType mediaType = mediaItem['mediaType'];
 
-                      bool isSelected = false;
-                      if (widget.selectedEntries != null &&
-                          widget.selectedEntries!.contains(entry)) {
-                        isSelected = true;
-                      } else {
-                        isSelected = false;
-                      }
-                      return InkWell(
-                        key: ValueKey('${entry.id}_$index'),
-                        onLongPress: () {
-                          if (widget.selectedEntries == null) return;
-                          if (widget.selectedEntries?.isNotEmpty ?? false) {
-                            return;
-                          }
-                          if (widget.selectedEntries != null &&
-                              widget.selectedEntries!.contains(entry)) {
-                            List<JournalModel> updatedEntries = [
-                              ...(widget.selectedEntries ?? [])
-                                  .cast<JournalModel>()
-                            ];
-                            updatedEntries.remove(entry);
-                            if (widget.updatedSelectedEntries == null) return;
-                            widget.updatedSelectedEntries!(updatedEntries);
-                          } else {
-                            List<JournalModel> updatedEntries = [
-                              ...(widget.selectedEntries ?? [])
-                                  .cast<JournalModel>(),
-                              entry,
-                            ];
-                            if (widget.updatedSelectedEntries == null) return;
-                            widget.updatedSelectedEntries!(updatedEntries);
-                          }
-                        },
-                        onDoubleTap: () {
-                          if (widget.selectedEntries?.isEmpty ?? true) {
-                            selectedEntryId.value = entry.id!;
-                          }
-                        },
-                        onTap: () {
-                          if (widget.selectedEntries?.isEmpty ?? true) {
-                            // selectedEntryId.value = entry.id!;
-                            Get.toNamed(
-                              RouteClass.mediaCarousel,
-                              arguments: {
-                                'mediaList': [
-                                  {
-                                    'type': mediaType,
-                                    'path': AppFunctions().getFilePath(
-                                            type: _convertMediaTypeToFiletype(
-                                                mediaType),
-                                            name: mediaPathValue) ??
-                                        mediaPathValue,
-                                    'entryId': entry.id
-                                  }
-                                ],
-                                'title': 'Media',
-                                'startAt': 0,
-                              },
-                            );
-                          } else {
+                        bool isSelected = false;
+                        if (widget.selectedEntries != null &&
+                            widget.selectedEntries!.contains(entry)) {
+                          isSelected = true;
+                        } else {
+                          isSelected = false;
+                        }
+                        return InkWell(
+                          key: ValueKey('${entry.id}_$index'),
+                          onLongPress: () {
+                            if (widget.selectedEntries == null) return;
+                            if (widget.selectedEntries?.isNotEmpty ?? false) {
+                              return;
+                            }
                             if (widget.selectedEntries != null &&
                                 widget.selectedEntries!.contains(entry)) {
                               List<JournalModel> updatedEntries = [
                                 ...(widget.selectedEntries ?? [])
-                                    .cast<JournalModel>()
+                                    .cast<JournalModel>(),
                               ];
                               updatedEntries.remove(entry);
-                              if (widget.updatedSelectedEntries == null) {
-                                return;
-                              }
+                              if (widget.updatedSelectedEntries == null) return;
                               widget.updatedSelectedEntries!(updatedEntries);
                             } else {
                               List<JournalModel> updatedEntries = [
@@ -184,33 +140,85 @@ class _MediaState extends State<Media> {
                                     .cast<JournalModel>(),
                                 entry,
                               ];
-                              if (widget.updatedSelectedEntries == null) {
-                                return;
-                              }
+                              if (widget.updatedSelectedEntries == null) return;
                               widget.updatedSelectedEntries!(updatedEntries);
                             }
-                          }
-                        },
-                        child: Padding(
-                          padding: isSelected
-                              ? const EdgeInsets.all(4)
-                              : EdgeInsets.zero,
-                          child: MediaIndicator(
-                            entry: entry,
-                            isSelected: isSelected,
-                            media: mediaPathValue,
-                            mediaType: type,
-                            constraints: widget.constraints,
+                          },
+                          onDoubleTap: () {
+                            if (widget.selectedEntries?.isEmpty ?? true) {
+                              selectedEntryId.value = entry.id!;
+                            }
+                          },
+                          onTap: () {
+                            if (widget.selectedEntries?.isEmpty ?? true) {
+                              // selectedEntryId.value = entry.id!;
+                              Get.toNamed(
+                                RouteClass.mediaCarousel,
+                                arguments: {
+                                  'mediaList': [
+                                    {
+                                      'type': mediaType,
+                                      'path':
+                                          AppFunctions().getFilePath(
+                                            type: _convertMediaTypeToFiletype(
+                                              mediaType,
+                                            ),
+                                            name: mediaPathValue,
+                                          ) ??
+                                          mediaPathValue,
+                                      'entryId': entry.id,
+                                    },
+                                  ],
+                                  'title': 'Media',
+                                  'startAt': 0,
+                                },
+                              );
+                            } else {
+                              if (widget.selectedEntries != null &&
+                                  widget.selectedEntries!.contains(entry)) {
+                                List<JournalModel> updatedEntries = [
+                                  ...(widget.selectedEntries ?? [])
+                                      .cast<JournalModel>(),
+                                ];
+                                updatedEntries.remove(entry);
+                                if (widget.updatedSelectedEntries == null) {
+                                  return;
+                                }
+                                widget.updatedSelectedEntries!(updatedEntries);
+                              } else {
+                                List<JournalModel> updatedEntries = [
+                                  ...(widget.selectedEntries ?? [])
+                                      .cast<JournalModel>(),
+                                  entry,
+                                ];
+                                if (widget.updatedSelectedEntries == null) {
+                                  return;
+                                }
+                                widget.updatedSelectedEntries!(updatedEntries);
+                              }
+                            }
+                          },
+                          child: Padding(
+                            padding: isSelected
+                                ? const EdgeInsets.all(4)
+                                : EdgeInsets.zero,
+                            child: MediaIndicator(
+                              entry: entry,
+                              isSelected: isSelected,
+                              media: mediaPathValue,
+                              mediaType: type,
+                              constraints: widget.constraints,
+                            ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                 ),
-              ),
-            ],
-          );
-        }),
+              ],
+            );
+          },
+        ),
       );
     });
   }
