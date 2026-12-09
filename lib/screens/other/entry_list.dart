@@ -110,6 +110,7 @@ class EntryListWidget extends StatelessWidget {
             // const Spacer(),
             const SizedBox(width: 8.0),
             _EntryMoodMark(entry: entry),
+            EntryKindMark(entry: entry),
             Text(
               AppFunctions().formatFirebaseTimestamp(
                 Timestamp.fromDate(entry.timestamp!),
@@ -159,6 +160,37 @@ class EntryListWidget extends StatelessWidget {
 
 /// A small mark before the time: Nib's face for a scored entry, or a dot in
 /// the feeling's colour when the entry only has feelings. Nothing otherwise.
+/// Small flame for a rant, cup for tea; nothing for a normal entry.
+class EntryKindMark extends StatelessWidget {
+  const EntryKindMark({super.key, required this.entry, this.color, this.size});
+
+  final JournalModel entry;
+  final Color? color;
+  final double? size;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = entry.isRant
+        ? Icons.local_fire_department_outlined
+        : entry.isTea
+        ? Icons.emoji_food_beverage_outlined
+        : null;
+    if (icon == null) return const SizedBox.shrink();
+    return Semantics(
+      label: entry.isRant ? 'Rant' : 'Tea',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 6.0),
+        child: Icon(
+          icon,
+          size: size ?? 18,
+          color: color ?? Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
 class _EntryMoodMark extends StatelessWidget {
   const _EntryMoodMark({required this.entry});
 

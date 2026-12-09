@@ -62,6 +62,30 @@ class SyncRecord {
   }
 }
 
+/// The id of the record holding the let-go log: the times rants were let
+/// go, and nothing else. Older app versions skip it, since it has no
+/// `entry` ([SyncRecord.fromJson] returns null).
+const letGoRecordId = 'stats-letgo';
+
+/// The let-go record's payload.
+Map<String, dynamic> letGoPayload(List<int> times, DateTime updatedAt) => {
+  'format': SyncRecord.formatVersion,
+  'kind': 'letgo',
+  'times': times,
+  'updatedAt': updatedAt.toUtc().toIso8601String(),
+};
+
+/// The times in a let-go payload, or null when [raw] is something else.
+({List<int> times, DateTime? updatedAt})? letGoFromPayload(Object? raw) {
+  if (raw is! Map || raw['kind'] != 'letgo') return null;
+  final times = raw['times'];
+  if (times is! List) return null;
+  return (
+    times: times.whereType<int>().toList(),
+    updatedAt: DateTime.tryParse('${raw['updatedAt']}'),
+  );
+}
+
 /// A media file held by a backend.
 class RemoteMedia {
   RemoteMedia(this.hash, this.createdAt);
@@ -103,6 +127,8 @@ class SyncPull {
     required this.records,
     required this.cursor,
     required this.fullScan,
+    this.letGo,
+    this.letGoUpdatedAt,
   });
 
   final List<SyncRecord> records;
@@ -112,6 +138,13 @@ class SyncPull {
 
   /// [records] is everything the backend holds, not only recent changes.
   final bool fullScan;
+
+  /// The let-go times the backend holds, or null when the let-go record
+  /// isn't in this pull (unchanged, or there is none).
+  final List<int>? letGo;
+
+  /// When the let-go record was last written, if it is in this pull.
+  final DateTime? letGoUpdatedAt;
 }
 
 /// A media file that can't be transferred right now (missing on the
@@ -146,6 +179,10 @@ abstract class SyncBackend {
   Future<SyncPull> pull(String? cursor);
 
   Future<void> push(SyncRecord record);
+
+  /// Stores the let-go log (record [letGoRecordId]), replacing the one
+  /// there.
+  Future<void> pushLetGo(List<int> times, DateTime updatedAt);
 
   /// Removes a record for good (expired tombstones only).
   Future<void> deleteRecord(String id);

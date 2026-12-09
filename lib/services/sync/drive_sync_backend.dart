@@ -8,6 +8,8 @@ import 'package:chirp_journal/services/sync/sync_backend.dart';
 /// Sync through the app's hidden Google Drive folder (`appDataFolder`):
 ///
 /// - `entry-<id>.json`: one [SyncRecord] per entry
+/// - `entry-stats-letgo.json`: the let-go log ([letGoRecordId]), named like
+///   an entry so it travels the same way; older versions skip it
 /// - `media-<md5>`: one file per media content
 /// - `device-<id>.json`: one [SyncDevice] per phone
 ///
@@ -126,11 +128,7 @@ class DriveSyncBackend implements SyncBackend {
                 change.file!.name.startsWith(_entryPrefix))
               change.file!,
         ];
-        return SyncPull(
-          records: await _readEntries(files),
-          cursor: feed.nextToken,
-          fullScan: false,
-        );
+        return _pulled(files, cursor: feed.nextToken, fullScan: false);
       } on DriveHttpException catch (e) {
         // * The token expired: read everything instead.
         if (e.statusCode != 404 && e.statusCode != 410) rethrow;
@@ -143,8 +141,67 @@ class DriveSyncBackend implements SyncBackend {
       for (final file in await drive.listAppDataFiles())
         if (file.name.startsWith(_entryPrefix)) file,
     ];
-    final records = await _readEntries(files, removeDuplicates: true);
-    return SyncPull(records: records, cursor: token, fullScan: true);
+    return _pulled(files, cursor: token, fullScan: true);
+  }
+
+  Future<SyncPull> _pulled(
+    List<DriveFile> files, {
+    required String cursor,
+    required bool fullScan,
+  }) async {
+    final letGoName = entryName(letGoRecordId);
+    final letGo = await _readLetGo([
+      for (final file in files)
+        if (file.name == letGoName) file,
+    ]);
+    final records = await _readEntries([
+      for (final file in files)
+        if (file.name != letGoName) file,
+    ], removeDuplicates: fullScan);
+    return SyncPull(
+      records: records,
+      cursor: cursor,
+      fullScan: fullScan,
+      letGo: letGo?.times,
+      letGoUpdatedAt: letGo?.updatedAt,
+    );
+  }
+
+  /// The times in every copy of the let-go file, or null when there is
+  /// none. Two phones can create it at once; every copy is kept, since the
+  /// times are merged and a copy only grows, and pushes go to the newest.
+  Future<({List<int> times, DateTime? updatedAt})?> _readLetGo(
+    List<DriveFile> files,
+  ) async {
+    final times = <int>{};
+    DateTime? newest;
+    String? newestId;
+    for (final file in files) {
+      final List<int> bytes;
+      try {
+        bytes = await drive.readBytes(file.id);
+      } on DriveHttpException catch (e) {
+        if (e.statusCode == 404) continue; // * Deleted since listing.
+        rethrow;
+      }
+      final ({List<int> times, DateTime? updatedAt})? read;
+      try {
+        read = letGoFromPayload(jsonDecode(utf8.decode(bytes)));
+      } on FormatException {
+        continue; // * Cut short: skip it.
+      }
+      if (read == null) continue;
+      times.addAll(read.times);
+      final at = read.updatedAt;
+      if (newestId == null ||
+          (at != null && (newest == null || at.isAfter(newest)))) {
+        newest = at;
+        newestId = file.id;
+      }
+    }
+    if (newestId == null) return null;
+    _entryFileIds[letGoRecordId] = newestId;
+    return (times: times.toList(), updatedAt: newest);
   }
 
   Future<List<SyncRecord>> _readEntries(
@@ -202,15 +259,23 @@ class DriveSyncBackend implements SyncBackend {
   }
 
   @override
-  Future<void> push(SyncRecord record) async {
-    final id = record.entry.id!;
+  Future<void> push(SyncRecord record) =>
+      _write(record.entry.id!, utf8.encode(jsonEncode(record.toJson())));
+
+  @override
+  Future<void> pushLetGo(List<int> times, DateTime updatedAt) => _write(
+    letGoRecordId,
+    utf8.encode(jsonEncode(letGoPayload(times, updatedAt))),
+  );
+
+  /// Writes the file of record [id], in place when it exists.
+  Future<void> _write(String id, List<int> bytes) async {
     final name = entryName(id);
     var existing = _entryFileIds[id];
     if (existing == null) {
       final ids = await drive.findAppDataFileIds(name);
       existing = ids.isEmpty ? null : ids.first;
     }
-    final bytes = utf8.encode(jsonEncode(record.toJson()));
     try {
       _entryFileIds[id] = await drive.writeBytes(
         name: name,

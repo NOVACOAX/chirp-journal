@@ -2,7 +2,7 @@ import 'package:chirp_journal/screens/journal/journal.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/variables.dart';
-import 'package:chirp_journal/widgets/mood/mood_prompt.dart';
+import 'package:chirp_journal/services/tea.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -46,7 +46,7 @@ class _JournalPageState extends State<JournalPage> {
     if (_closing) return;
     _closing = true;
     try {
-      await maybeAskForMood(context, _id);
+      await askOnLeavingNewEntry(context, _id);
     } finally {
       if (mounted) Navigator.of(context).pop();
     }

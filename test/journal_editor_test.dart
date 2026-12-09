@@ -3,6 +3,7 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/journal/journal.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/services/controllers.dart';
+import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/prompt_library.dart';
 import 'package:chirp_journal/widgets/prompts/prompt_header.dart';
@@ -66,11 +67,15 @@ void main() {
     Get.reset();
     NewEntries.clearAll();
     journalEntriesList.clear();
+    allJournalEntries.clear();
     selectedEntryId.value = '';
   });
 
   /// Shows the editor for e1 while [open] is true.
   Future<void> show(WidgetTester tester, {required bool open}) async {
+    // The fake controller skips the list rebuild, and the editor looks
+    // entries up in allJournalEntries.
+    if (open) allJournalEntries.assignAll(journalEntriesList);
     await tester.pumpWidget(
       GetMaterialApp(
         home: Scaffold(
@@ -151,6 +156,15 @@ void main() {
       await show(tester, open: true);
       await show(tester, open: false);
       expect(entries.deleted, isEmpty);
+    });
+
+    testWidgets('a new entry with only people is kept', (tester) async {
+      blank();
+      journalEntriesList[0].people = ['Sam'];
+      await show(tester, open: true);
+      await show(tester, open: false);
+      expect(entries.deleted, isEmpty);
+      expect(isBlankEntry(journalEntriesList[0]), isFalse);
     });
 
     testWidgets('a new entry with text is kept', (tester) async {
@@ -432,6 +446,126 @@ void main() {
       expect(find.byType(PromptHeader), findsNothing);
       await show(tester, open: false);
       expect(journalEntriesList[0].promptId, 'future-99');
+    });
+  });
+
+  group('Drafts', () {
+    /// Shows the editor for an empty rant draft d1 while [open] is true.
+    Future<void> showDraft(
+      WidgetTester tester, {
+      required bool open,
+      VoidCallback? onDone,
+    }) async {
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: Scaffold(
+            body: open
+                ? Journal(
+                    key: const ValueKey('d1'),
+                    entryId: 'd1',
+                    onDone: onDone,
+                  )
+                : const SizedBox(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+
+    setUp(() {
+      DraftEntries.start(
+        JournalModel(
+          id: 'd1',
+          timestamp: DateTime(2026, 12, 9, 9),
+          kind: 'rant',
+        ),
+      );
+    });
+
+    tearDown(DraftEntries.reset);
+
+    testWidgets('no prompt suggestion, even on a new blank draft', (
+      tester,
+    ) async {
+      NewEntries.mark('d1');
+      await showDraft(tester, open: true);
+      expect(find.byType(PromptSuggestion), findsNothing);
+    });
+
+    testWidgets('closing never throws a draft away', (tester) async {
+      NewEntries.mark('d1');
+      await showDraft(tester, open: true);
+      await showDraft(tester, open: false);
+      expect(entries.deleted, isEmpty);
+      expect(DraftEntries.isDraft('d1'), isTrue);
+    });
+
+    testWidgets('a draft with media but no text is not thrown away', (
+      tester,
+    ) async {
+      NewEntries.mark('d1');
+      DraftEntries.get('d1')!.images = ['x.png'];
+      await showDraft(tester, open: true);
+      await showDraft(tester, open: false);
+      expect(entries.deleted, isEmpty);
+    });
+
+    testWidgets('typing keeps the draft text current in memory', (
+      tester,
+    ) async {
+      await showDraft(tester, open: true);
+      tester
+          .widget<QuillEditor>(find.byType(QuillEditor))
+          .controller
+          .replaceText(0, 0, 'So cross', null);
+      await tester.pump();
+      tester
+          .widget<QuillEditor>(find.byType(QuillEditor))
+          .controller
+          .replaceText(8, 0, ' today', null);
+      await tester.pump();
+      expect(DraftEntries.get('d1')!.json, contains('So cross today'));
+    });
+
+    testWidgets('Done shows only when asked for, and calls back', (
+      tester,
+    ) async {
+      await show(tester, open: true);
+      expect(find.text('Done'), findsNothing);
+
+      var done = 0;
+      await showDraft(tester, open: true, onDone: () => done++);
+      await tester.tap(find.text('Done'));
+      expect(done, 1);
+    });
+
+    testWidgets('once the draft is taken, closing saves nothing', (
+      tester,
+    ) async {
+      await showDraft(tester, open: true);
+      final controller = tester
+          .widget<QuillEditor>(find.byType(QuillEditor))
+          .controller;
+      controller.replaceText(0, 0, 'Gone', null);
+      await tester.pump();
+      entries.saved.clear();
+      DraftEntries.take('d1');
+      // Something changes the text after the rant page took the draft.
+      controller.replaceText(4, 0, ' now', null);
+      await showDraft(tester, open: false);
+      expect(entries.saved, isEmpty);
+      expect(entries.deleted, isEmpty);
+    });
+
+    testWidgets('the menu leaves out pin, private and delete', (tester) async {
+      await showDraft(tester, open: true);
+      await tester.tap(find.byWidgetPredicate((w) => w is PopupMenuButton));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Pin to top'), findsNothing);
+      expect(find.text('Make private'), findsNothing);
+      expect(find.text('Delete entry'), findsNothing);
+      expect(find.text('Change date'), findsOneWidget);
     });
   });
 

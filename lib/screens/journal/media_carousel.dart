@@ -8,6 +8,7 @@ import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/audio_duration_widget.dart';
 import 'package:chirp_journal/widgets/video_thumbnail_widget.dart';
+import 'package:chirp_journal/services/entry_lookup.dart';
 
 class JournalCarousel extends StatefulWidget {
   final String journalId;
@@ -36,13 +37,10 @@ class _JournalCarouselState extends State<JournalCarousel> {
     super.initState();
     _updateMediaItems();
     // * Listen for updates to the journal entries.
-    // * Set up a listener for _journalEntriesList with specific condition
-    _journalEntriesListener = ever(journalEntriesList, (_) {
-      if (_hasMediaListChanged(oldMediaLength: mediaItems.length)) {
-        _updateMediaItems();
-      }
-    });
-    ever(journalEntriesList, (_) => _updateMediaItems());
+    // * entryRevision covers private entries and drafts too.
+    // * One worker, disposed with the widget: every change rebuilds the
+    // * list (a same-length swap of media counts too).
+    _journalEntriesListener = ever(entryRevision, (_) => _updateMediaItems());
   }
 
   @override
@@ -52,9 +50,7 @@ class _JournalCarouselState extends State<JournalCarousel> {
   }
 
   void _updateMediaItems() {
-    final JournalModel? entry = journalEntriesList.firstWhereOrNull(
-      (e) => e.id == widget.journalId,
-    );
+    final JournalModel? entry = findEntry(widget.journalId);
     if (entry == null) return;
     List<Map<String, dynamic>> items = [];
     // * Process images.
@@ -97,26 +93,6 @@ class _JournalCarouselState extends State<JournalCarousel> {
       }
     }
     mediaItems.value = items;
-  }
-
-  bool _hasMediaListChanged({int? oldMediaLength}) {
-    final entry = journalEntriesList.firstWhereOrNull(
-      (element) => element.id == widget.journalId,
-    );
-    if (entry == null) {
-      return false;
-    }
-
-    final List? currentImages = entry.images;
-    final List? currentVideos = entry.videos;
-    final List? currentAudio = entry.audio;
-
-    final currentEntryLength =
-        (currentImages?.length ?? 0) +
-        (currentVideos?.length ?? 0) +
-        (currentAudio?.length ?? 0);
-
-    return currentEntryLength == oldMediaLength;
   }
 
   @override

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:get/get.dart';
 import 'package:chirp_journal/models/journal_model.dart';
-import 'package:chirp_journal/shared/variables.dart';
+import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 
 class JournalPrimaryToolbar extends StatefulWidget {
@@ -36,12 +36,8 @@ class _JournalPrimaryToolbarState extends State<JournalPrimaryToolbar> {
     entry = Rx<JournalModel?>(null);
 
     if (widget.entryId?.isNotEmpty ?? false) {
-      try {
-        entry.value = journalEntriesList.firstWhere(
-          (element) => element.id == widget.entryId,
-        );
-      } catch (e) {
-        entry.value = null;
+      entry.value = findEntry(widget.entryId!);
+      if (entry.value == null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           Navigator.of(Get.overlayContext!).pop();
           DialogHelper.errorSnackBar(top: true, body: 'Entry not found');

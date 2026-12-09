@@ -3,12 +3,15 @@ import 'package:chirp_journal/screens/moods/feeling_bars.dart';
 import 'package:chirp_journal/screens/moods/mood_calendar.dart';
 import 'package:chirp_journal/screens/moods/mood_links.dart';
 import 'package:chirp_journal/screens/moods/mood_trend_chart.dart';
+import 'package:chirp_journal/screens/moods/moods_screen.dart';
+import 'package:chirp_journal/services/let_go_log.dart';
 import 'package:chirp_journal/services/mood_stats.dart';
 import 'package:chirp_journal/services/moods.dart';
 import 'package:chirp_journal/widgets/mood/mood_face.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 
 Future<void> _pump(WidgetTester tester) =>
     tester.pump(const Duration(milliseconds: 100));
@@ -523,6 +526,58 @@ void main() {
       );
       expect(find.text('Brighter days'), findsOneWidget);
       expect(find.text('Harder days'), findsNothing);
+    });
+  });
+
+  group('MoodsScreen let-go line', () {
+    final log = LetGoLog.instance;
+
+    setUp(log.times.clear);
+    tearDown(log.times.clear);
+
+    Future<void> open(WidgetTester tester) async {
+      await tester.pumpWidget(const GetMaterialApp(home: MoodsScreen()));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    testWidgets('counts the let-gos in the month shown', (tester) async {
+      final now = DateTime.now();
+      log.times.addAll([
+        DateTime(now.year, now.month, 1, 9).millisecondsSinceEpoch,
+        DateTime(now.year, now.month, 2, 9).millisecondsSinceEpoch,
+        // * Last month, so outside the range.
+        DateTime(
+          now.year,
+          now.month,
+          1,
+        ).subtract(const Duration(days: 1)).millisecondsSinceEpoch,
+      ]);
+      await open(tester);
+      expect(find.text('Let go 2 times'), findsOneWidget);
+    });
+
+    testWidgets('says "time" for one', (tester) async {
+      log.times.add(DateTime.now().millisecondsSinceEpoch);
+      await open(tester);
+      expect(find.text('Let go 1 time'), findsOneWidget);
+    });
+
+    testWidgets('shows nothing when there are none', (tester) async {
+      await open(tester);
+      expect(find.textContaining('Let go'), findsNothing);
+    });
+
+    testWidgets('the year view counts the whole year', (tester) async {
+      final now = DateTime.now();
+      log.times.addAll([
+        DateTime(now.year, 1, 2).millisecondsSinceEpoch,
+        DateTime(now.year, now.month, 1, 9).millisecondsSinceEpoch,
+        DateTime(now.year, now.month, 1, 10).millisecondsSinceEpoch,
+      ]);
+      await open(tester);
+      await tester.tap(find.text('Year'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Let go 3 times'), findsOneWidget);
     });
   });
 }

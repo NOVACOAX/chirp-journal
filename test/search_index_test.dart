@@ -24,6 +24,8 @@ SearchDocument doc(
   bool pinned = false,
   int? mood,
   List<String> feelings = const [],
+  String? kind,
+  List<String> people = const [],
 }) => SearchDocument.fromSource(
   SearchSource.fromEntry(
     JournalModel(
@@ -38,6 +40,8 @@ SearchDocument doc(
       pinned: pinned,
       mood: mood,
       feelings: feelings,
+      kind: kind,
+      people: people,
     ),
   ),
 );
@@ -245,6 +249,60 @@ void main() {
 
     test("feeling names in the query text don't match by themselves", () {
       expect(ids(const SearchFilters(), 'anxious'), isEmpty);
+    });
+  });
+
+  group('kind and people filters', () {
+    final docs = [
+      doc('plain', 'Went to the shop.'),
+      doc('rant', 'So annoyed today.', kind: 'rant'),
+      doc('tea', 'Spilled the tea.', kind: 'tea', people: ['Sam', 'Ana']),
+      doc('tea2', 'More tea.', kind: 'tea', people: ['Lee']),
+    ];
+
+    List<String> ids(SearchFilters filters) =>
+        [for (final hit in searchDocuments(docs, '', filters)) hit.document.id]
+          ..sort();
+
+    test('kinds keeps only entries of that kind', () {
+      expect(ids(const SearchFilters(kinds: {'tea'})), ['tea', 'tea2']);
+      expect(ids(const SearchFilters(kinds: {'rant'})), ['rant']);
+      expect(ids(const SearchFilters(kinds: {'rant', 'tea'})), [
+        'rant',
+        'tea',
+        'tea2',
+      ]);
+    });
+
+    test('people matches an entry with any of the names', () {
+      expect(ids(const SearchFilters(people: {'Sam'})), ['tea']);
+      expect(ids(const SearchFilters(people: {'Ana', 'Lee'})), ['tea', 'tea2']);
+    });
+
+    test('people matches names however they were capitalised', () {
+      expect(ids(const SearchFilters(people: {'sam'})), ['tea']);
+      expect(ids(const SearchFilters(people: {'LEE'})), ['tea2']);
+    });
+
+    test('the people sheet lists each name once, sorted', () {
+      expect(peopleChoices(['sam', 'Ana', 'Sam', 'lee', 'SAM']), [
+        'Ana',
+        'lee',
+        'sam',
+      ]);
+      expect(hasPerson({'sam'}, 'Sam'), isTrue);
+      expect(hasPerson({'Ana'}, 'Sam'), isFalse);
+    });
+
+    test('the new filters count as filters and copy', () {
+      expect(const SearchFilters(kinds: {'tea'}).isEmpty, isFalse);
+      expect(const SearchFilters(people: {'Sam'}).isEmpty, isFalse);
+      final copy = const SearchFilters(
+        kinds: {'tea'},
+        people: {'Sam'},
+      ).copyWith(hasPhoto: true);
+      expect(copy.kinds, {'tea'});
+      expect(copy.people, {'Sam'});
     });
   });
 }

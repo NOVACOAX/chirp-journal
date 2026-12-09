@@ -36,7 +36,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/database.dart';
+import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/services/journal_import.dart';
+import 'package:chirp_journal/services/let_go_log.dart';
+import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/services/storage.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:path/path.dart' as path;
@@ -783,6 +786,9 @@ class AppFunctions {
         ),
       ],
     );
+    // * The picker's copy is spent either way: the crop is a new file, and a
+    // * cancelled crop adds nothing. Only ever deletes a temporary copy.
+    if (croppedFile?.path != imgFile.path) await deleteTempCopy(imgFile);
     if (croppedFile != null) {
       imageCache.clear();
       return File(croppedFile.path);
@@ -1060,7 +1066,14 @@ class AppFunctions {
         }
       }
 
-      file.delete();
+      // * Never throws: a file that vanished or won't go mustn't stop an
+      // * entry's deletion or the rest of a batch.
+      try {
+        await file.delete();
+      } on FileSystemException catch (e) {
+        if (kDebugMode) print('Could not delete $file: $e');
+        return false;
+      }
       if (kDebugMode) {
         print('File deleted: $file');
       }
@@ -1321,6 +1334,80 @@ class AppFunctions {
     return false;
   }
 
+  /// Where [generateThumbnail] keeps the thumbnail for [videoName] (a file
+  /// name or path).
+  Future<File> videoThumbnailFile(String videoName) async {
+    final tempDir = await getTemporaryDirectory();
+    final videoFileName = videoName.split('/').last.split('.').first;
+    return File('${tempDir.path}/$videoFileName.png');
+  }
+
+  /// Deletes the cached thumbnail [generateThumbnail] made for [videoName].
+  /// Never throws.
+  Future<void> deleteVideoThumbnail(String videoName) async {
+    try {
+      final file = await videoThumbnailFile(videoName);
+      if (await file.exists()) await file.delete();
+    } catch (e) {
+      if (kDebugMode) print('Could not delete video thumbnail: $e');
+    }
+  }
+
+  /// Deletes [file] if it is a temporary copy a picker, cropper or recorder
+  /// left in the app's cache or temp folder, now that it has been copied
+  /// into app storage. Never touches anything else, nor media storage
+  /// (which is under the temp folder on iOS). Never throws.
+  Future<bool> deleteTempCopy(File file) async {
+    try {
+      final target = path.canonicalize(file.path);
+      final media = appData.value.directory;
+      if (media != null &&
+          media.isNotEmpty &&
+          path.isWithin(path.canonicalize('$media/media'), target)) {
+        return false;
+      }
+      final roots = [path.canonicalize(Directory.systemTemp.path)];
+      try {
+        roots.add(path.canonicalize((await getTemporaryDirectory()).path));
+      } catch (_) {
+        // * No path_provider (tests): the system temp folder still counts.
+      }
+      if (!roots.any((root) => path.isWithin(root, target))) return false;
+      if (!await file.exists()) return false;
+      await file.delete();
+      return true;
+    } catch (e) {
+      if (kDebugMode) print('Could not delete temporary copy: $e');
+      return false;
+    }
+  }
+
+  /// Deletes the folders image_picker copies gallery picks into (named by
+  /// a random UUID in the cache) made since [since]. It keeps the original
+  /// there when it hands back a re-encoded copy, so after a rant's media is
+  /// saved this removes the last copy outside app storage. Never throws.
+  Future<void> deletePickerCopies({required DateTime since}) async {
+    try {
+      final cache = Directory((await getTemporaryDirectory()).path);
+      if (!await cache.exists()) return;
+      final uuid = RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+      );
+      await for (final entity in cache.list(followLinks: false)) {
+        if (entity is! Directory) continue;
+        if (!uuid.hasMatch(path.basename(entity.path))) continue;
+        // * Some file systems keep whole seconds only.
+        final changed = (await entity.stat()).modified;
+        if (changed.isBefore(since.subtract(const Duration(seconds: 2)))) {
+          continue;
+        }
+        await entity.delete(recursive: true);
+      }
+    } catch (e) {
+      if (kDebugMode) print('Could not delete picker copies: $e');
+    }
+  }
+
   /// This function generates a thumbnail image from a video file and returns a File object
   /// representing the thumbnail.
   ///
@@ -1349,15 +1436,11 @@ class AppFunctions {
     required double aspectRatio,
   }) async {
     try {
-      // * Get the temporary directory
-      final Directory tempDir = await getTemporaryDirectory();
-
-      // * Extract the video file name without extension
-      final String videoFileName = videoPath.split('/').last.split('.').first;
-      final String thumbnailPath = '${tempDir.path}/$videoFileName.png';
+      // * In the temporary directory, named after the video.
+      final File thumbnailFile = await videoThumbnailFile(videoPath);
+      final String thumbnailPath = thumbnailFile.path;
 
       // * Check if the thumbnail already exists
-      final File thumbnailFile = File(thumbnailPath);
       if (await thumbnailFile.exists()) {
         return thumbnailFile;
       }
@@ -1402,9 +1485,7 @@ class AppFunctions {
     required TextEditingController labelController,
   }) async {
     if (entryId.isEmpty) return false;
-    final entry = journalEntriesList.firstWhereOrNull(
-      (element) => element.id == entryId,
-    );
+    final entry = findEntry(entryId);
     if (entry == null) return false;
     RxList<String> newLabels = RxList<String>.from(entry.labels ?? []);
     final RxList<String> allLabels = RxList([]);
@@ -1749,9 +1830,7 @@ class AppFunctions {
   /// time selection, or if the new date and time are
   Future<bool> changeDate({required String entryId}) async {
     if (entryId.isEmpty) return false;
-    final entry = journalEntriesList.firstWhereOrNull(
-      (element) => element.id == entryId,
-    );
+    final entry = findEntry(entryId);
     if (entry == null) return false;
 
     DateTime? selectedDate = await showDatePicker(
@@ -2047,7 +2126,7 @@ class AppFunctions {
         final pdf = pw.Document();
 
         // * Add journal entries to the PDF
-        for (JournalModel journalEntry in journalEntriesList) {
+        for (JournalModel journalEntry in allJournalEntries) {
           pdf.addPage(
             pw.Page(
               build: (pw.Context context) {
@@ -2094,7 +2173,7 @@ class AppFunctions {
       } else {
         File? jsonFile;
         // * Convert the journal entries to a list of maps
-        List<Map<String, dynamic>> journalEntries = journalEntriesList
+        List<Map<String, dynamic>> journalEntries = allJournalEntries
             .map((journalEntry) => journalEntry.toJson())
             .toList();
 
@@ -2118,6 +2197,11 @@ class AppFunctions {
             '${directory.path}/chirp_journal_entries_$formattedDate.zip';
         encoder.create(zipFilePath);
         await encoder.addFile(jsonFile);
+        // * Its own file: journal_entries.json stays a list older versions
+        // * can import.
+        final letGoFile = File('${directory.path}/$letGoExportName');
+        await letGoFile.writeAsString(letGoExportJson(LetGoLog.instance.times));
+        await encoder.addFile(letGoFile, letGoExportName);
         Directory? mediaDirectory;
         if (appData.value.directory != null) {
           mediaDirectory = Directory(appData.value.directory!);
@@ -2259,6 +2343,11 @@ class AppFunctions {
           ),
         ),
       );
+
+      if (await LetGoLog.instance.merge(result.letGo) &&
+          Get.isRegistered<SyncService>()) {
+        SyncService.instance.scheduleSoon();
+      }
 
       final toWrite = entriesToMerge(
         imported: result.entries,

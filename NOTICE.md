@@ -36,6 +36,9 @@ These are licensed under
 - The mood background doodles and the code that draws and lays them out:
   `lib/widgets/backgrounds/`.
 - The writing prompts, written in Nib's voice: `lib/services/prompt_library.dart`.
+- The let-go paper crumple and the code that draws it:
+  `lib/widgets/rant/crumple_painter.dart`.
+- Nib's let-go rhymes: `lib/services/nib_rhymes.dart`.
 - The welcome-screen images `.assets/images/BG1.webp` to `BG4.webp`, made
   by the Chirp Journal authors with an AI image generator. (Some countries
   don't give AI-generated images copyright; where they have it, this

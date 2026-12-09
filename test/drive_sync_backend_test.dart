@@ -231,6 +231,67 @@ void main() {
     expect(fake.files.values.single.bytes, contains(utf8.encode('new').first));
   });
 
+  group('let-go log', () {
+    test('is its own file, pulled as letGo and never as a record', () async {
+      await backend.push(SyncRecord(entry('e1')));
+      await backend.pushLetGo([1, 2], DateTime.utc(2026, 5, 1));
+
+      final pull = await fake.backend().pull(null);
+
+      expect(fake.names, ['entry-e1.json', 'entry-stats-letgo.json']);
+      expect([for (final r in pull.records) r.entry.id], ['e1']);
+      expect(pull.letGo, [1, 2]);
+      expect(pull.letGoUpdatedAt, DateTime.utc(2026, 5, 1));
+    });
+
+    test('a second push updates the same file', () async {
+      await backend.pushLetGo([1], DateTime.utc(2026, 5, 1));
+      await fake.backend().pushLetGo([1, 2], DateTime.utc(2026, 5, 2));
+
+      expect(fake.names, ['entry-stats-letgo.json']);
+      expect((await backend.pull(null)).letGo, [1, 2]);
+    });
+
+    test('a pull with a cursor has letGo only when it changed', () async {
+      await backend.pushLetGo([1], DateTime.utc(2026, 5, 1));
+      final first = await backend.pull(null);
+
+      await fake.backend().push(SyncRecord(entry('e2')));
+      final second = await backend.pull(first.cursor);
+      expect(second.letGo, isNull);
+
+      await fake.backend().pushLetGo([1, 2], DateTime.utc(2026, 5, 2));
+      final third = await backend.pull(second.cursor);
+      expect(third.letGo, [1, 2]);
+      expect(third.records, isEmpty);
+    });
+
+    test('a pull with no let-go file has letGo null', () async {
+      await backend.push(SyncRecord(entry('e1')));
+      expect((await backend.pull(null)).letGo, isNull);
+    });
+
+    test('two copies of the file are merged, and both kept', () async {
+      for (final times in [
+        [1, 2],
+        [2, 3],
+      ]) {
+        fake.add(
+          'entry-stats-letgo.json',
+          utf8.encode(
+            jsonEncode(letGoPayload(times, DateTime.utc(2026, 5, times[0]))),
+          ),
+        );
+      }
+
+      final pull = await backend.pull(null);
+
+      expect(pull.letGo!..sort(), [1, 2, 3]);
+      expect(pull.letGoUpdatedAt, DateTime.utc(2026, 5, 2));
+      expect(fake.names, hasLength(2));
+    });
+  });
+
   test('media is stored by hash and downloads verified', () async {
     final source = File('${temp.path}/p.jpg')..writeAsStringSync('photo');
     final hash = md5Of('photo');

@@ -46,10 +46,11 @@ class NewEntries {
 }
 
 /// Whether [entry] holds nothing worth keeping: no text, media, mood,
-/// feelings or labels. A prompt alone doesn't count.
+/// feelings, labels or people. A prompt alone doesn't count.
 bool isBlankEntry(JournalModel entry) {
   if (entry.mood != null || entry.feelings.isNotEmpty) return false;
   if (entry.labels?.isNotEmpty ?? false) return false;
+  if (entry.people.isNotEmpty) return false;
   if ((entry.images?.isNotEmpty ?? false) ||
       (entry.videos?.isNotEmpty ?? false) ||
       (entry.audio?.isNotEmpty ?? false)) {

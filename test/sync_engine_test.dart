@@ -21,6 +21,22 @@ class FakeBackend implements SyncBackend {
   final failUploads = <String>{};
   int pushCount = 0;
 
+  /// The let-go record, as the server keeps it: a write older than the
+  /// stored one is ignored.
+  List<int>? letGo;
+  DateTime? letGoAt;
+  int? letGoChangedAt;
+  final letGoPushes = <List<int>>[];
+
+  void putLetGo(List<int> times, DateTime updatedAt) {
+    if (letGoAt != null && syncMillis(updatedAt) < syncMillis(letGoAt!)) {
+      return;
+    }
+    letGo = [...times];
+    letGoAt = updatedAt;
+    letGoChangedAt = ++version;
+  }
+
   void putRecord(SyncRecord record) {
     records[record.entry.id!] = jsonEncode(record.toJson());
     changedAt[record.entry.id!] = ++version;
@@ -46,7 +62,17 @@ class FakeBackend implements SyncBackend {
       ],
       cursor: '$version',
       fullScan: since == null,
+      letGo: letGo != null && (since == null || letGoChangedAt! > since)
+          ? [...letGo!]
+          : null,
+      letGoUpdatedAt: letGoAt,
     );
+  }
+
+  @override
+  Future<void> pushLetGo(List<int> times, DateTime updatedAt) async {
+    letGoPushes.add([...times]);
+    putLetGo(times, updatedAt);
   }
 
   @override
@@ -134,6 +160,16 @@ class MemoryEntries implements SyncEntryStore {
   void mediaChanged() => mediaChanges++;
 }
 
+class MemoryLetGo implements SyncLetGoStore {
+  var times = <int>{};
+
+  @override
+  Set<int> read() => {...times};
+
+  @override
+  Future<void> write(Set<int> times) async => this.times = {...times};
+}
+
 class DirMedia implements SyncMediaStore {
   DirMedia(this.root);
   final Directory root;
@@ -166,6 +202,7 @@ class Phone {
   final entries = MemoryEntries();
   final DirMedia media;
   final store = MemoryState();
+  final letGo = MemoryLetGo();
   DateTime now = DateTime(2026, 6, 1, 12);
   List<String> retiredIds = const [];
 
@@ -179,6 +216,7 @@ class Phone {
         deviceId: name,
         deviceName: name,
         retiredDeviceIds: retiredIds,
+        letGo: letGo,
         clock: () => now,
       );
 
@@ -325,6 +363,152 @@ void main() {
     await a.sync(drive);
 
     expect(drive.record('e1'), isNotNull);
+  });
+
+  group('let-go log', () {
+    test('local and remote times are merged both ways', () async {
+      a.letGo.times = {1, 2};
+      drive.putLetGo([2, 3], DateTime(2026, 5, 1));
+
+      await a.sync(drive);
+
+      expect(a.letGo.times, {1, 2, 3});
+      expect(drive.letGoPushes.single..sort(), [1, 2, 3]);
+    });
+
+    test('a run with nothing new pushes nothing', () async {
+      a.letGo.times = {1, 2};
+      drive.putLetGo([2, 3], DateTime(2026, 5, 1));
+      await a.sync(drive);
+
+      await a.sync(drive);
+      await a.sync(drive);
+
+      expect(drive.letGoPushes, hasLength(1));
+    });
+
+    test('a phone that never let go pushes nothing', () async {
+      await a.sync(drive);
+      expect(drive.letGoPushes, isEmpty);
+      expect(drive.letGo, isNull);
+    });
+
+    test('a phone with nothing new does not echo the remote', () async {
+      drive.putLetGo([1, 2], DateTime(2026, 5, 1));
+      await b.sync(drive);
+
+      expect(b.letGo.times, {1, 2});
+      expect(drive.letGoPushes, isEmpty);
+    });
+
+    test('a lost remote copy is pushed again once after a full scan', () async {
+      a.letGo.times = {1, 2};
+      await a.sync(drive);
+      expect(drive.letGoPushes, hasLength(1));
+
+      drive.letGo = null;
+      drive.letGoAt = null;
+      a.store.map.remove('drive/cursor');
+      await a.sync(drive);
+      await a.sync(drive);
+
+      expect(drive.letGoPushes, hasLength(2));
+      expect(drive.letGo!..sort(), [1, 2]);
+    });
+
+    test('a new let-go is pushed on the next run', () async {
+      a.letGo.times = {1};
+      await a.sync(drive);
+      a.letGo.times.add(2);
+      await a.sync(drive);
+
+      expect(drive.letGo!..sort(), [1, 2]);
+      expect(drive.letGoPushes, hasLength(2));
+    });
+
+    test('times reach every phone, whichever pushes last', () async {
+      a.letGo.times = {1};
+      b.letGo.times = {2};
+      await a.sync(drive);
+      await b.sync(drive);
+      await a.sync(drive);
+
+      expect(a.letGo.times, {1, 2});
+      expect(b.letGo.times, {1, 2});
+      expect(drive.letGo!..sort(), [1, 2]);
+    });
+
+    test('a phone with a slow clock still gets its times stored', () async {
+      a.letGo.times = {1};
+      a.now = DateTime(2026, 6, 1, 12);
+      await a.sync(drive);
+
+      // * b's clock is a day behind and it has a time a doesn't.
+      b.letGo.times = {2};
+      b.now = DateTime(2026, 5, 31, 12);
+      await b.sync(drive);
+
+      expect(drive.letGo!..sort(), [1, 2]);
+    });
+
+    test('a remote copy missing local times is pushed again', () async {
+      a.letGo.times = {1, 2};
+      await a.sync(drive);
+      // * Another phone overwrote it with an older set (Drive keeps the
+      // * last write).
+      drive.letGo = [1];
+      drive.letGoChangedAt = ++drive.version;
+      await a.sync(drive);
+
+      expect(drive.letGo!..sort(), [1, 2]);
+    });
+
+    test('turning sync off and on again pushes the log again', () async {
+      a.letGo.times = {1};
+      await a.sync(drive);
+      a.store.map.removeWhere((k, _) => k.startsWith('drive/'));
+      drive.letGo = null;
+      drive.letGoAt = null;
+      await a.sync(drive);
+
+      expect(drive.letGo, [1]);
+    });
+
+    test('an engine without a let-go store leaves the record alone', () async {
+      drive.putLetGo([1], DateTime(2026, 5, 1));
+      final engine = SyncEngine(
+        backend: drive,
+        entries: a.entries,
+        media: a.media,
+        state: PrefixedSyncStateStore(a.store, 'drive/'),
+        hashes: PrefixedSyncStateStore(a.store, 'hash/'),
+        deviceId: 'a',
+        deviceName: 'a',
+      );
+      await engine.run();
+      expect(drive.letGoPushes, isEmpty);
+    });
+
+    test('older apps skip the let-go record', () {
+      final payload = letGoPayload([1, 2], DateTime.utc(2026, 5, 1));
+      expect(payload, {
+        'format': 2,
+        'kind': 'letgo',
+        'times': [1, 2],
+        'updatedAt': '2026-05-01T00:00:00.000Z',
+      });
+      expect(SyncRecord.fromJson(jsonDecode(jsonEncode(payload))), isNull);
+      final read = letGoFromPayload(jsonDecode(jsonEncode(payload)));
+      expect(read!.times, [1, 2]);
+      expect(read.updatedAt, DateTime.utc(2026, 5, 1));
+    });
+
+    test('a journal entry is not read as a let-go record', () {
+      final record = SyncRecord(entry('e1', DateTime(2026, 5, 1)));
+      expect(letGoFromPayload(jsonDecode(jsonEncode(record.toJson()))), isNull);
+      expect(letGoFromPayload({'kind': 'letgo', 'times': 'x'}), isNull);
+      expect(letGoRecordId, 'stats-letgo');
+    });
   });
 
   group('media', () {

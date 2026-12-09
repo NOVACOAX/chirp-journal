@@ -83,7 +83,8 @@ class JournalFAB extends StatelessWidget {
   }
 
   Future<void> _add(FileSelectType source) async {
-    final media = await captureMedia(source);
+    // * A draft's (a rant's) files are tracked as they are saved.
+    final media = await captureMedia(source, entry: entry);
     if (media.isEmpty) return;
     attachMedia(entry, media);
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/analytics.dart';
+import 'package:chirp_journal/services/draft_entries.dart';
+import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:path/path.dart' as path;
@@ -19,50 +21,85 @@ class CapturedMedia {
   bool get isEmpty => names.isEmpty;
 }
 
-/// Opens the picker, camera or recorder for [source] and saves the result.
+/// Opens the picker, camera or recorder for [source] and saves the result
+/// for [entry] (null when the entry doesn't exist yet).
 /// Returns an empty [CapturedMedia] if the user cancels or denies access.
 ///
 /// Supported: [FileSelectType.photoCapture], [FileSelectType.image]
 /// (several photos), [FileSelectType.video] and
 /// [FileSelectType.audioCapture].
-Future<CapturedMedia> captureMedia(FileSelectType source) async {
-  final (Filetype kind, String prefix) = switch (source) {
-    FileSelectType.video ||
-    FileSelectType.videoCapture => (Filetype.video, 'MA_VID'),
-    FileSelectType.audio ||
-    FileSelectType.audioCapture => (Filetype.audio, 'MA_AUD'),
-    _ => (Filetype.image, 'MA_IMG'),
-  };
-
+Future<CapturedMedia> captureMedia(
+  FileSelectType source, {
+  JournalModel? entry,
+}) async {
   if (source == FileSelectType.audioCapture &&
       !await AppFunctions().requestPermission(
         permissions: [Permission.microphone],
       )) {
-    return CapturedMedia(kind, const []);
+    return CapturedMedia(_kindOf(source).kind, const []);
   }
 
-  final List<File?> files = await AppFunctions().selectFiles(
-    type: source,
-    allowMultiple: source == FileSelectType.image,
+  final started = DateTime.now();
+  // * The camera, picker and cropper send the app to the background; the
+  // * Private screen mustn't lock under an entry opened from it.
+  final List<File?> files = await ExternalActivity.run(
+    () => AppFunctions().selectFiles(
+      type: source,
+      allowMultiple: source == FileSelectType.image,
+    ),
   );
+  return savePickedFiles(files, source, entry: entry, pickedSince: started);
+}
 
+/// Copies [files], picked or recorded for [source], into app storage for
+/// [entry], and deletes the temporary copies they came from. A draft's
+/// (a rant's) files are tracked before they are copied, and the picker's
+/// other copies made since [pickedSince] are deleted too, so letting it go
+/// leaves nothing behind. Nothing reaches analytics while a draft is open
+/// (see [Analytics]).
+Future<CapturedMedia> savePickedFiles(
+  List<File?> files,
+  FileSelectType source, {
+  JournalModel? entry,
+  DateTime? pickedSince,
+}) async {
+  final (:kind, :prefix) = _kindOf(source);
+  final id = entry?.id;
+  final draft = id != null && DraftEntries.isDraft(id);
   final names = <String>[];
   for (final file in files) {
     if (file == null) continue;
     final name =
         '$prefix-${DateTime.now().microsecondsSinceEpoch}'
         '${path.extension(file.path)}';
+    // * Before the copy: a kill in between leaves a name the start-up
+    // * sweep cleans up, never an untracked file.
+    await DraftEntries.trackIfDraft(entry, kind, [name]);
     final saved = await AppFunctions().saveFile(
       isOnline: false,
       file: file,
       name: name,
       type: kind,
     );
-    if (saved != null) names.add(name);
+    if (saved == null) continue;
+    names.add(name);
+    await AppFunctions().deleteTempCopy(file);
+  }
+  if (draft && pickedSince != null) {
+    await AppFunctions().deletePickerCopies(since: pickedSince);
   }
   if (names.isNotEmpty) Analytics.logAddMedia(type: source);
   return CapturedMedia(kind, names);
 }
+
+({Filetype kind, String prefix}) _kindOf(FileSelectType source) =>
+    switch (source) {
+      FileSelectType.video ||
+      FileSelectType.videoCapture => (kind: Filetype.video, prefix: 'MA_VID'),
+      FileSelectType.audio ||
+      FileSelectType.audioCapture => (kind: Filetype.audio, prefix: 'MA_AUD'),
+      _ => (kind: Filetype.image, prefix: 'MA_IMG'),
+    };
 
 /// Appends [media] to the matching list on [entry]. Doesn't save.
 void attachMedia(JournalModel entry, CapturedMedia media) {

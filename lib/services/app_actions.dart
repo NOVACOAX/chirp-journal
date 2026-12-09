@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/services/prompt_library.dart';
+import 'package:chirp_journal/widgets/new_entry_sheet.dart';
 
 /// Actions started from outside the app's own screens: notification taps
 /// and home-screen quick actions.
@@ -83,6 +84,16 @@ class AppActions {
         await newMediaEntry(FileSelectType.video);
       case quickNewVoiceEntry:
         await newMediaEntry(FileSelectType.audioCapture);
+      case quickNewRant:
+        await startEntry(
+          NewEntryKind.rant,
+          button: NewEntryButtonType.quickAction,
+        );
+      case quickNewTea:
+        await startEntry(
+          NewEntryKind.tea,
+          button: NewEntryButtonType.quickAction,
+        );
     }
   }
 

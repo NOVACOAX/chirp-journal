@@ -171,6 +171,8 @@ class EntryCard extends StatelessWidget {
       label: [
         if (showPin) 'Pinned',
         if (moodLabel != null) 'Mood: $moodLabel',
+        if (entry.isRant) 'Rant',
+        if (entry.isTea) 'Tea',
         if (written != null) writtenAgoLabel(written, today),
         if (text.isNotEmpty) text,
       ].join('. '),
@@ -230,13 +232,24 @@ class EntryCard extends StatelessWidget {
                       ),
                     ),
                     if (written != null)
-                      Text(
-                        writtenAgoLabel(written, today),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: ink.withValues(alpha: 0.85),
-                        ),
+                      Row(
+                        children: [
+                          EntryKindMark(
+                            entry: entry,
+                            size: 16,
+                            color: ink.withValues(alpha: 0.85),
+                          ),
+                          Expanded(
+                            child: Text(
+                              writtenAgoLabel(written, today),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: ink.withValues(alpha: 0.85),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                   ],
                 ),

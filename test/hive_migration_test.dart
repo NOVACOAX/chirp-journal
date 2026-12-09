@@ -294,7 +294,63 @@ void main() {
     );
   });
 
-  test('JournalModel fields 13-20 survive a write and read', () async {
+  test(
+    'JournalModel written before fields 21-22 reads as a normal entry',
+    () async {
+      Hive.init(tempDir.path);
+      Hive.registerAdapter(_Pre20JournalAdapter(), override: true);
+      final legacyBox = await Hive.openBox<JournalModel>('journal');
+      await legacyBox.put('e1', JournalModel(id: 'e1', mood: 4));
+      await legacyBox.close();
+
+      Hive.registerAdapter(JournalModelAdapter(), override: true);
+      final box = await Hive.openBox<JournalModel>('journal');
+      final entry = box.get('e1')!;
+
+      expect(entry.kind, isNull);
+      expect(entry.isRant, isFalse);
+      expect(entry.people, isEmpty);
+      expect(entry.isPrivate, isFalse);
+
+      // The defaulted list must be growable so later code can add to it.
+      entry.people.add('Sam');
+      expect(entry.people, ['Sam']);
+    },
+  );
+
+  test('AppData without fields 24-25 reads the private settings off', () async {
+    Hive.init(tempDir.path);
+    Hive.registerAdapter(_LegacyAppDataAdapter(), override: true);
+    final legacyBox = await Hive.openBox<AppData>('AppData');
+    await legacyBox.put('user_data', AppData());
+    await legacyBox.close();
+
+    Hive.registerAdapter(AppDataAdapter(), override: true);
+    final box = await Hive.openBox<AppData>('AppData');
+    final data = box.get('user_data')!;
+    expect(data.alwaysPrivateRants, isFalse);
+    expect(data.alwaysPrivateTea, isFalse);
+  });
+
+  test('AppData private settings survive a write and read', () async {
+    Hive.init(tempDir.path);
+    Hive.registerAdapter(AppDataAdapter(), override: true);
+    final box = await Hive.openBox<AppData>('AppData');
+    await box.put(
+      'user_data',
+      AppData()
+        ..alwaysPrivateRants = true
+        ..alwaysPrivateTea = true,
+    );
+    await box.close();
+
+    final reopened = await Hive.openBox<AppData>('AppData');
+    final data = reopened.get('user_data')!;
+    expect(data.alwaysPrivateRants, isTrue);
+    expect(data.alwaysPrivateTea, isTrue);
+  });
+
+  test('JournalModel fields 13-22 survive a write and read', () async {
     Hive.init(tempDir.path);
     Hive.registerAdapter(JournalModelAdapter(), override: true);
     final box = await Hive.openBox<JournalModel>('journal');
@@ -311,8 +367,11 @@ void main() {
         promptId: 'prompt-1',
         privacyLevel: 2,
         feelings: ['calm', 'tired'],
+        kind: 'rant',
+        people: ['Sam'],
       ),
     );
+    await box.put('e2', JournalModel(id: 'e2', kind: 'diary'));
     await box.close();
 
     final reopened = await Hive.openBox<JournalModel>('journal');
@@ -325,5 +384,10 @@ void main() {
     expect(entry.promptId, 'prompt-1');
     expect(entry.privacyLevel, 2);
     expect(entry.feelings, ['calm', 'tired']);
+    expect(entry.kind, 'rant');
+    expect(entry.isRant, isTrue);
+    expect(entry.people, ['Sam']);
+    // A kind this build doesn't know is kept as it was.
+    expect(reopened.get('e2')!.kind, 'diary');
   });
 }

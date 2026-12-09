@@ -84,4 +84,12 @@ class AppData extends HiveObject {
   /// Show today's writing prompt at the top of Home.
   @HiveField(23, defaultValue: true)
   bool showDailyPrompt = true;
+
+  /// Make every new rant private.
+  @HiveField(24, defaultValue: false)
+  bool alwaysPrivateRants = false;
+
+  /// Make every new tea entry private.
+  @HiveField(25, defaultValue: false)
+  bool alwaysPrivateTea = false;
 }

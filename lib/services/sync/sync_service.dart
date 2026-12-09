@@ -10,6 +10,7 @@ import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/drive_account.dart';
 import 'package:chirp_journal/services/drive_client.dart';
 import 'package:chirp_journal/services/functions.dart';
+import 'package:chirp_journal/services/let_go_log.dart';
 import 'package:chirp_journal/services/sync/device_identity.dart';
 import 'package:chirp_journal/services/sync/drive_sync_backend.dart';
 import 'package:chirp_journal/services/sync/journal_crypto.dart';
@@ -283,6 +284,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   ) async {
     final previous = status[target];
     SyncBackend? backend;
+    final uid = userData.value.id;
     try {
       backend = await _open(target, interactive);
       final engine = SyncEngine(
@@ -294,6 +296,10 @@ class SyncService extends GetxService with WidgetsBindingObserver {
         deviceId: deviceId,
         deviceName: deviceName,
         retiredDeviceIds: _retiredDeviceIds,
+        // * Only this account's log: left out if it isn't open.
+        letGo: uid != null && LetGoLog.instance.uid == uid
+            ? _LetGoStore()
+            : null,
       );
       if (backend is ServerSyncBackend) await _claimSession(backend.client);
       final lockFlagsKey = '${SyncTarget.server.name}/lockFlagsSent';
@@ -496,8 +502,17 @@ class _HiveEntryStore implements SyncEntryStore {
     if (!Get.isRegistered<JournalEntriesController>()) return;
     final controller = JournalEntriesController.instance;
     controller.updateJournalEntriesList();
-    AppFunctions().getConsecutiveDaysWithEntries(journalEntriesList);
+    AppFunctions().getConsecutiveDaysWithEntries(allJournalEntries);
   }
+}
+
+/// The signed-in account's let-go log.
+class _LetGoStore implements SyncLetGoStore {
+  @override
+  Set<int> read() => LetGoLog.instance.times.toSet();
+
+  @override
+  Future<void> write(Set<int> times) => LetGoLog.instance.merge(times);
 }
 
 /// The app's media folders, as [AppFunctions.saveFile] lays them out.

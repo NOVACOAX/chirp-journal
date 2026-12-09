@@ -71,6 +71,15 @@ class JournalModel extends HiveObject {
   @HiveField(20, defaultValue: <String>[])
   List<String> feelings = [];
 
+  /// What kind of entry this is: null for a normal entry, `'rant'` or
+  /// `'tea'`. Values this build doesn't know are kept and treated as normal.
+  @HiveField(21)
+  String? kind;
+
+  /// People named in a tea entry. Never null.
+  @HiveField(22, defaultValue: <String>[])
+  List<String> people = [];
+
   static final DateTime _epoch = DateTime.fromMillisecondsSinceEpoch(
     0,
     isUtc: true,
@@ -80,6 +89,13 @@ class JournalModel extends HiveObject {
   static const Duration tombstoneLifetime = Duration(days: 60);
 
   bool get isDeleted => deletedAt != null;
+
+  bool get isRant => kind == 'rant';
+
+  bool get isTea => kind == 'tea';
+
+  /// Private entries are kept out of Home, Media, Calendar and search.
+  bool get isPrivate => privacyLevel > 0;
 
   JournalModel({
     this.id,
@@ -103,9 +119,12 @@ class JournalModel extends HiveObject {
     this.promptId,
     this.privacyLevel = 0,
     List<String> feelings = const [],
+    this.kind,
+    List<String> people = const [],
   }) {
     this.updatedAt = updatedAt ?? timestamp ?? _epoch;
     this.feelings = List<String>.of(feelings);
+    this.people = List<String>.of(people);
   }
 
   /// Turns this entry into a tombstone: keeps the id and dates, drops the
@@ -126,6 +145,8 @@ class JournalModel extends HiveObject {
     pinned = false;
     mood = null;
     feelings = [];
+    kind = null;
+    people = [];
     backgroundId = null;
     promptId = null;
   }
@@ -159,6 +180,8 @@ class JournalModel extends HiveObject {
       'promptId': promptId,
       'privacyLevel': privacyLevel,
       'feelings': feelings,
+      'kind': kind,
+      'people': people,
     };
   }
 
@@ -193,6 +216,8 @@ class JournalModel extends HiveObject {
       'promptId': promptId,
       'privacyLevel': privacyLevel,
       'feelings': feelings,
+      'kind': kind,
+      'people': people,
     };
   }
 
@@ -239,6 +264,8 @@ class JournalModel extends HiveObject {
       promptId: json['promptId'],
       privacyLevel: json['privacyLevel'] ?? 0,
       feelings: List<String>.from(json['feelings'] ?? []),
+      kind: json['kind'],
+      people: List<String>.from(json['people'] ?? []),
     );
   }
 
@@ -266,6 +293,8 @@ class JournalModel extends HiveObject {
     promptId = map['promptId'];
     privacyLevel = map['privacyLevel'] ?? 0;
     feelings = List<String>.from(map['feelings'] ?? []);
+    kind = map['kind'];
+    people = List<String>.from(map['people'] ?? []);
   }
 
   /// The `JournalModel.fromDocumentSnapshot` method is a constructor in Dart that takes a Firestore

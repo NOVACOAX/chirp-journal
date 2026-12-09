@@ -15,10 +15,12 @@ import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/sync/journal_crypto.dart';
 import 'package:chirp_journal/services/sync/server_client.dart';
 import 'package:chirp_journal/services/sync/server_sync_backend.dart';
+import 'package:chirp_journal/services/sync/sync_backend.dart';
 import 'package:chirp_journal/services/sync/sync_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'sync_engine_test.dart' show MemoryEntries, MemoryState, DirMedia;
+import 'sync_engine_test.dart'
+    show MemoryEntries, MemoryLetGo, MemoryState, DirMedia;
 
 void main() {
   // * An environment variable on the Mac, a --dart-define on a phone.
@@ -126,6 +128,50 @@ void main() {
     skip: skip,
     timeout: const Timeout(Duration(minutes: 2)),
   );
+
+  test('the let-go log merges across phones as one sealed record', () async {
+    final url = parseServerUrl(server!);
+    final username = 'lg${DateTime.now().microsecondsSinceEpoch}';
+    final session = await ServerClient(
+      url,
+    ).register(username: username, password: 'pw pw pw pw', deviceName: 'A');
+    final cipher = await JournalCipher.fromJournalKey(session.journalKey);
+
+    SyncEngine phone(String name, MemoryLetGo letGo, DateTime now) =>
+        SyncEngine(
+          backend: ServerSyncBackend(
+            ServerClient(url, token: session.token),
+            cipher,
+            tempDir: Directory('${root.path}/tmp'),
+          ),
+          entries: MemoryEntries(),
+          media: DirMedia(Directory('${root.path}/$name')),
+          state: MemoryState(),
+          hashes: MemoryState(),
+          deviceId: name,
+          deviceName: name,
+          letGo: letGo,
+          clock: () => now,
+        );
+
+    final aLog = MemoryLetGo()..times = {1, 2};
+    final bLog = MemoryLetGo()..times = {3};
+    final a = phone('a', aLog, DateTime(2026, 6, 1, 12));
+    // * b's clock is behind: its write must still land.
+    final b = phone('b', bLog, DateTime(2026, 5, 1, 12));
+    await a.run();
+    await b.run();
+    await a.run();
+
+    expect(aLog.times, {1, 2, 3});
+    expect(bLog.times, {1, 2, 3});
+
+    final raw = await ServerClient(url, token: session.token).records(null);
+    final stored = raw.records.single;
+    expect(stored['id'], cipher.recordId(letGoRecordId));
+    expect(stored['id'], isNot(letGoRecordId));
+    expect(stored['data'], isNot(contains('letgo')));
+  }, skip: skip);
 
   test('a signed-out session reports ServerSignedOut', () async {
     final url = parseServerUrl(server!);

@@ -31,7 +31,7 @@ it can run in parallel.
 | Local AI | Model download no larger than **1.2 GB**. Turned off on devices that can't run it. The self-hosted server can act as the fallback. The user can switch AI off entirely. |
 | Vault | Two levels. Level 1 hides nothing. Level 2 hides and encrypts the entries the user picks, and even the server API needs a special scope to read them. Unlock with biometrics, PIN or TOTP. Once unlocked, hidden entries show up in the list, search and AI. |
 | Illustrations | Original background illustrations, designed for this app. |
-| Rant mode | The user will describe it before work starts. Ask first. |
+| Rant mode | Done in Phase 3.4: rant and tea entry kinds, let it go, private entries. |
 | People personas | Always ask the user before creating a persona for someone mentioned in an entry. |
 
 ---
@@ -377,9 +377,24 @@ BY-NC-SA like Nib). Picking today's prompt is in `lib/services/prompts.dart`.
 - **Empty entries**: a new entry left with nothing in it, or only a prompt, is thrown away when the editor closes. A mood or feelings alone are enough to keep it.
 - **Library**: drawer item "Prompts" (`/prompts`), every prompt by topic. Tapping one starts an entry from it.
 
-Rest of Phase 3, in this order (3.4 to 3.7):
+### 3.4 Rant mode and tea (done, tested on the Pixel_8 emulator, not yet on a phone)
 
-- **Rant mode** ("spilling the tea"): ask the user to specify it before starting.
+Spec: `docs/superpowers/specs/2026-12-09-rant-and-tea-design.md`. Drafts are in `lib/services/draft_entries.dart`, the let-go log in `lib/services/let_go_log.dart`, tea in `lib/services/tea.dart`, the rant page in `lib/screens/rant/`, the crumple in `lib/widgets/rant/` (CC BY-NC-SA like Nib).
+
+- **Why**: some things are better said and thrown away. Other things you want to keep track of as they develop.
+- **Starting**: the + button (and the Rant and Tea app shortcuts) offers Entry, Rant or Tea.
+- **Rant**: a full-screen editor with everything but the prompt (photos, video, voice notes, labels, people, mood, location). Nothing is saved until the writer picks Keep it, Keep it private or Let it go. Let it go crumples the page into a ball, tosses it away, and Nib says a short rhyme. Nothing is written to Hive or synced, and only the time is logged. Media added during a rant is deleted on Let it go, and anything left after the app was killed is swept on the next start.
+- **Let-go log**: only the times. It syncs as one record (`stats-letgo`, merged as a union, locked on the server) and shows as "Let go N times" on the Moods screen for the month or year shown, when N is more than 0. Older app versions skip the record.
+- **Tea**: an entry kind written in the normal editor. It starts private; closing a new one asks Keep it or Keep it private. "Add update" in the top bar adds a dated heading.
+- **People**: tea and rant entries hold any number of names (chips with "Add", suggesting names used before). The app never asks who it is about.
+- **Private**: any entry can be made private from the editor menu. Private entries are hidden from Home, Media, Calendar, search, On This Day, prompts, notifications and the mood charts. The drawer item "Private" unlocks with fingerprint or device PIN and lists them. This hides, it does not encrypt; the vault (Phase 5) takes over. Settings, Appearance has "Always keep rants private" and "Always keep tea private".
+- **Marks and search**: Home rows and cards show a flame for a rant and a cup for tea, after the mood mark. Search has Rant, Tea and People filters (People matches an entry with any chosen name).
+- **Data**: `kind` (HiveField 21, `'rant'` or `'tea'`, null for a normal entry) and `people` (HiveField 22) on the entry; `alwaysPrivateRants` and `alwaysPrivateTea` (HiveFields 24 and 25) in `AppData`. They sync, import and export with the entry.
+- Older app versions on another phone don't hide private entries and drop `kind` and `people` when they edit an entry. Accepted: updating your own phones closes the gap.
+- Next: try it on a phone, then fix what turns up.
+
+Rest of Phase 3, in this order (3.5 to 3.7):
+
 - **PDF**: share one entry as a PDF and export a date range or the whole journal as one PDF, with photos. `lib/services/pdf_create.dart` is the starting point.
 - **Map**: a full-screen map of every entry that has a location. `lib/screens/map/map.dart` is a placeholder today.
   - Do this first: right now only imported entries have coordinates, because the editor never saves a location and the app has no location package. Add `geolocator` (plus `geocoding` to fill `address`). Save the current location when a new entry is created, behind a setting that is off until the user allows location access. Let the user change or remove an entry's place from the editor.
@@ -457,4 +472,4 @@ Rank the combined results and show why each one matched (text, photo or place). 
 
 ## Open questions
 
-1. **Rant mode**: what it should look and feel like (asked before Phase 3 work starts).
+1. **Rant mode**: resolved in Phase 3.4 (see the spec).

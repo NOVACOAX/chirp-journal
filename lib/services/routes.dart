@@ -10,7 +10,9 @@ import 'package:chirp_journal/screens/home/home.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/screens/main_wrapper.dart';
 import 'package:chirp_journal/screens/moods/moods_screen.dart';
+import 'package:chirp_journal/screens/private/private_screen.dart';
 import 'package:chirp_journal/screens/prompts/prompts_screen.dart';
+import 'package:chirp_journal/screens/rant/rant_page.dart';
 // import 'package:chirp_journal/screens/media/media.dart';
 import 'package:chirp_journal/screens/map/map.dart';
 import 'package:chirp_journal/screens/other/image_generation.dart';
@@ -50,6 +52,8 @@ class RouteClass {
   static String info = '/info';
   static String moods = '/moods';
   static String prompts = '/prompts';
+  static String private = '/private';
+  static String rant = '/rant';
 
   static String getWrapperRoute() => wrapper;
   static String getTopLevelWrapperRoute() => topLevelWrapper;
@@ -164,6 +168,18 @@ class RouteClass {
       page: () => const PromptsScreen(),
       middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.rightToLeft,
+    ),
+    GetPage(
+      name: private,
+      page: () => const PrivateScreen(),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.rightToLeft,
+    ),
+    GetPage(
+      name: rant,
+      page: () => RantPage(entryId: Get.arguments as String? ?? ''),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.fadeIn,
     ),
     GetPage(
       name: calendar,

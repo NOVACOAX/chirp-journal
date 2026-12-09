@@ -253,4 +253,77 @@ void main() {
       expect(find.byKey(const ValueKey('mood-dot')), findsNothing);
     });
   });
+
+  group('EntryListWidget kind mark', () {
+    Future<void> pump(WidgetTester tester, JournalModel entry) async {
+      final original = FlutterError.onError;
+      FlutterError.onError = (details) {
+        if (details.exceptionAsString().contains('RenderFlex overflowed')) {
+          return;
+        }
+        original?.call(details);
+      };
+      addTearDown(() => FlutterError.onError = original);
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: Scaffold(body: EntryListWidget(entry: entry)),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('a rant shows a flame', (tester) async {
+      await pump(
+        tester,
+        JournalModel(
+          id: 'e',
+          timestamp: DateTime(2026, 12, 6, 9),
+          kind: 'rant',
+        ),
+      );
+      expect(find.byIcon(Icons.local_fire_department_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.emoji_food_beverage_outlined), findsNothing);
+    });
+
+    testWidgets('tea shows a cup', (tester) async {
+      await pump(
+        tester,
+        JournalModel(id: 'e', timestamp: DateTime(2026, 12, 6, 9), kind: 'tea'),
+      );
+      expect(find.byIcon(Icons.emoji_food_beverage_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.local_fire_department_outlined), findsNothing);
+    });
+
+    testWidgets('a normal entry shows neither', (tester) async {
+      await pump(
+        tester,
+        JournalModel(id: 'e', timestamp: DateTime(2026, 12, 6, 9)),
+      );
+      expect(find.byIcon(Icons.local_fire_department_outlined), findsNothing);
+      expect(find.byIcon(Icons.emoji_food_beverage_outlined), findsNothing);
+    });
+
+    testWidgets('a Home card shows the mark too', (tester) async {
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 160,
+              height: 220,
+              child: EntryCard(
+                entry: JournalModel(
+                  id: 'e',
+                  timestamp: DateTime(2025, 12, 7, 9),
+                  kind: 'rant',
+                ),
+                today: today,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byIcon(Icons.local_fire_department_outlined), findsOneWidget);
+    });
+  });
 }

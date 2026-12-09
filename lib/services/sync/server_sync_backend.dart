@@ -50,6 +50,9 @@ class ServerSyncBackend implements SyncBackend {
     var since = cursor;
     var fullScan = cursor == null;
     final records = <SyncRecord>[];
+    final letGoId = cipher.recordId(letGoRecordId);
+    Set<int>? letGo;
+    DateTime? letGoAt;
     while (true) {
       final ({List<Map<String, dynamic>> records, String cursor, bool more})
       page;
@@ -61,29 +64,46 @@ class ServerSyncBackend implements SyncBackend {
         since = null;
         fullScan = true;
         records.clear();
+        letGo = null;
+        letGoAt = null;
         continue;
       }
       for (final raw in page.records) {
-        final record = await _open(raw);
-        if (record != null) records.add(record);
+        final payload = await _open(raw);
+        if (raw['id'] == letGoId) {
+          // * Only under its own id, so an entry can't pose as it.
+          final read = letGoFromPayload(payload);
+          if (read == null) continue;
+          (letGo ??= {}).addAll(read.times);
+          letGoAt = read.updatedAt ?? letGoAt;
+          continue;
+        }
+        final record = SyncRecord.fromJson(payload);
+        // * Its id must be the one the server filed it under.
+        final id = record?.entry.id;
+        if (id == null || cipher.recordId(id) != raw['id']) continue;
+        records.add(record!);
       }
       since = page.cursor;
       if (!page.more) break;
     }
-    return SyncPull(records: records, cursor: since, fullScan: fullScan);
+    return SyncPull(
+      records: records,
+      cursor: since,
+      fullScan: fullScan,
+      letGo: letGo?.toList(),
+      letGoUpdatedAt: letGoAt,
+    );
   });
 
-  Future<SyncRecord?> _open(Map<String, dynamic> raw) async {
+  /// The decrypted JSON of record [raw], or null when it isn't ours.
+  Future<Object?> _open(Map<String, dynamic> raw) async {
     try {
       final plain = await cipher.openRecord(
         raw['id'] as String,
         raw['data'] as String,
       );
-      final record = SyncRecord.fromJson(jsonDecode(utf8.decode(plain)));
-      // * Its id must be the one the server filed it under.
-      final id = record?.entry.id;
-      if (id == null || cipher.recordId(id) != raw['id']) return null;
-      return record;
+      return jsonDecode(utf8.decode(plain));
     } on SecretBoxAuthenticationError {
       return null; // * Not ours, or altered: ignore it.
     } on FormatException {
@@ -105,6 +125,23 @@ class ServerSyncBackend implements SyncBackend {
       locked: record.entry.privacyLevel > 0,
     );
   });
+
+  /// Sent locked, so API keys never see it.
+  @override
+  Future<void> pushLetGo(List<int> times, DateTime updatedAt) =>
+      _call(() async {
+        final serverId = cipher.recordId(letGoRecordId);
+        final data = await cipher.sealRecord(
+          serverId,
+          utf8.encode(jsonEncode(letGoPayload(times, updatedAt))),
+        );
+        await client.putRecord(
+          serverId,
+          syncMillis(updatedAt),
+          data,
+          locked: true,
+        );
+      });
 
   @override
   Future<void> deleteRecord(String id) =>

@@ -143,6 +143,22 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               onChanged: (value) =>
                   _save((data) => data.showDailyPrompt = value),
             ),
+            SwitchListTile(
+              secondary: const Icon(Icons.local_fire_department_outlined),
+              title: const Text('Always keep rants private'),
+              subtitle: const Text('Kept rants go straight to Private'),
+              value: appData.value.alwaysPrivateRants,
+              onChanged: (value) =>
+                  _save((data) => data.alwaysPrivateRants = value),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.emoji_food_beverage_outlined),
+              title: const Text('Always keep tea private'),
+              subtitle: const Text("Don't ask when you close new tea"),
+              value: appData.value.alwaysPrivateTea,
+              onChanged: (value) =>
+                  _save((data) => data.alwaysPrivateTea = value),
+            ),
           ],
         );
       }),

@@ -22,6 +22,14 @@ abstract class SyncMediaStore {
   File file(String name, SyncMediaKind kind);
 }
 
+/// The let-go log on this phone: only the times rants were let go.
+abstract class SyncLetGoStore {
+  Set<int> read();
+
+  /// Stores [times], which hold every time [read] gave and maybe more.
+  Future<void> write(Set<int> times);
+}
+
 /// Small persistent key-value store for sync bookkeeping on this phone.
 abstract class SyncStateStore {
   Object? read(String key);
@@ -79,6 +87,8 @@ String newDeviceId([Random? random]) {
 ///   when it is past [JournalModel.tombstoneLifetime] and every device seen
 ///   in [deviceActiveWindow] has synced since it was made.
 /// - Media is stored once per content hash (MD5) and downloaded by hash.
+/// - The let-go log is one record, merged as a set union, so no time is
+///   ever lost.
 ///
 /// Run one engine per backend, one after another. Each has its own [state];
 /// [hashes] (media file name to content hash) can be shared, since a file's
@@ -94,6 +104,7 @@ class SyncEngine {
     required this.deviceId,
     required this.deviceName,
     this.retiredDeviceIds = const [],
+    this.letGo,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -108,6 +119,9 @@ class SyncEngine {
   /// Ids this phone went by before. Each is removed from the backend once,
   /// so the phone isn't listed twice.
   final List<String> retiredDeviceIds;
+
+  /// The let-go log, or null to leave it out of this sync.
+  final SyncLetGoStore? letGo;
   final DateTime Function() _clock;
 
   static const purgeInterval = Duration(days: 1);
@@ -129,6 +143,14 @@ class SyncEngine {
   static String _hashKey(String name) => name;
   static String _pendingKey(String name) => 'pending/$name';
 
+  /// How many let-go times the backend is known to hold. The log only
+  /// grows, so a different count means there is something to send.
+  static const _letGoPushedKey = 'letgo/pushed';
+
+  /// The newest let-go record time seen or sent. The server ignores a
+  /// write older than what it holds, so a push is never older than this.
+  static const _letGoAtKey = 'letgo/at';
+
   /// Syncs once. Entries in [resend] are pushed even if unchanged.
   Future<SyncReport> run({Iterable<String> resend = const []}) async {
     final report = SyncReport();
@@ -140,6 +162,7 @@ class SyncEngine {
     final pull = await backend.pull(state.read(_cursorKey) as String?);
     if (pull.fullScan) await _forgetSyncedMarks();
     await _apply(pull.records, report, markSynced: true);
+    await _mergeLetGo(pull);
     await state.write(_cursorKey, pull.cursor);
     // * After the pull, which marks entries matching the backend's copy as
     // * synced.
@@ -149,6 +172,7 @@ class SyncEngine {
 
     await _downloadPending(report);
     final pushedEverything = await _push(report);
+    await _pushLetGo();
     if (legacy.isNotEmpty && pushedEverything) await backend.finishLegacy();
 
     await backend.putDevice(
@@ -176,6 +200,26 @@ class SyncEngine {
         in state.keys.where((k) => k.startsWith('synced/')).toList()) {
       await state.write(key, null);
     }
+    await state.write(_letGoPushedKey, null);
+  }
+
+  /// Adds the backend's let-go times to this phone's. When the backend's
+  /// copy lacks any of this phone's times, it is sent again.
+  Future<void> _mergeLetGo(SyncPull pull) async {
+    final store = letGo, remote = pull.letGo;
+    if (store == null || remote == null) return;
+    final local = store.read();
+    final merged = {...local, ...remote};
+    if (merged.length != local.length) await store.write(merged);
+    if (pull.letGoUpdatedAt case final at?) await _seenLetGoAt(at);
+    final remoteHasAll = remote.toSet().length == merged.length;
+    await state.write(_letGoPushedKey, remoteHasAll ? merged.length : null);
+  }
+
+  Future<void> _seenLetGoAt(DateTime at) async {
+    final last = state.read(_letGoAtKey);
+    if (last is int && last >= syncMillis(at)) return;
+    await state.write(_letGoAtKey, syncMillis(at));
   }
 
   /// Merges [records] into the journal. With [markSynced], entries that end
@@ -337,6 +381,24 @@ class SyncEngine {
       report.pushed++;
     }
     return everything;
+  }
+
+  /// Sends the let-go log when the backend's copy may lack some of it. A
+  /// phone that never let anything go sends nothing.
+  Future<void> _pushLetGo() async {
+    final store = letGo;
+    if (store == null) return;
+    final times = store.read();
+    if (times.isEmpty || state.read(_letGoPushedKey) == times.length) return;
+    // * Later than any copy seen, even when this phone's clock is behind.
+    var at = _clock();
+    final last = state.read(_letGoAtKey);
+    if (last is int && syncMillis(at) <= last) {
+      at = DateTime.fromMillisecondsSinceEpoch(last + 1);
+    }
+    await backend.pushLetGo(times.toList()..sort(), at);
+    await _seenLetGoAt(at);
+    await state.write(_letGoPushedKey, times.length);
   }
 
   // ── Media hashes ─────────────────────────────────────────────────────────

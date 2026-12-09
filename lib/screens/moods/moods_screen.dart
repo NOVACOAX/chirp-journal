@@ -4,6 +4,7 @@ import 'package:chirp_journal/screens/moods/feeling_bars.dart';
 import 'package:chirp_journal/screens/moods/mood_calendar.dart';
 import 'package:chirp_journal/screens/moods/mood_links.dart';
 import 'package:chirp_journal/screens/moods/mood_trend_chart.dart';
+import 'package:chirp_journal/services/let_go_log.dart';
 import 'package:chirp_journal/services/mood_stats.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/nib/nib_mascot.dart';
@@ -82,6 +83,7 @@ class _MoodsScreenState extends State<MoodsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _rangeBar(context),
+                  Obx(() => _letGoLine(context)),
                   const SizedBox(height: 16),
                   Obx(() => _body(context, _visibleEntries())),
                 ],
@@ -138,6 +140,23 @@ class _MoodsScreenState extends State<MoodsScreen> {
           ],
         ),
       ],
+    );
+  }
+
+  /// How many rants were let go in the range shown. Nothing when none.
+  Widget _letGoLine(BuildContext context) {
+    final count = LetGoLog.instance.countBetween(_from, _to);
+    if (count == 0) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        count == 1 ? 'Let go 1 time' : 'Let go $count times',
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
     );
   }
 

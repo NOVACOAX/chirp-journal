@@ -57,7 +57,7 @@ Keep the version in the release commit only, not mixed into feature commits.
 - **SharedPreferences** — lightweight flags (e.g. `appSecurity` biometric lock).
 - **GetStorage** — used for theme/misc settings.
 - **Cloud Firestore** — user profiles (`users/{uid}`) and feedback. Journal entries are NOT stored in Firestore.
-- **Sync** — `lib/services/sync/`. `SyncEngine` merges the journal with any `SyncBackend` (last writer wins by `updatedAt`, tombstones, media by MD5). Backends: Google Drive `appDataFolder` (`drive_sync_backend.dart`, unencrypted) and the self-hosted server (`server_sync_backend.dart`, end-to-end encrypted by `journal_crypto.dart`; server lives in the sibling `chirp-journal-server` repo). Either or both can be on. `SyncService` triggers runs and holds status; bookkeeping is in the Hive box `sync_state_<uid>`, the server session in `flutter_secure_storage`. Anything that changes an entry outside `JournalEntriesController` must bump `updatedAt` or sync won't send it.
+- **Sync** — `lib/services/sync/`. `SyncEngine` merges the journal with any `SyncBackend` (last writer wins by `updatedAt`, tombstones, media by MD5). Backends: Google Drive `appDataFolder` (`drive_sync_backend.dart`, unencrypted) and the self-hosted server (`server_sync_backend.dart`, end-to-end encrypted by `journal_crypto.dart`; server lives in the sibling `chirp-journal-server` repo). Either or both can be on. `SyncService` triggers runs and holds status; bookkeeping is in the Hive box `sync_state_<uid>`, the server session in `flutter_secure_storage`. Anything that changes an entry outside `JournalEntriesController` must bump `updatedAt` or sync won't send it. The let-go log (`lib/services/let_go_log.dart`) syncs as one extra record, `stats-letgo`, merged as a set union of times; older app versions skip it.
 
 **Firebase region**: Cloud Functions are configured for `europe-west1` (`lib/services/auth.dart`).
 
@@ -83,6 +83,17 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/widgets/mood/` | Mood UI: `MoodFace` (Nib on a tinted chip), `MoodPicker` (faces + feeling chips), `showMoodSheet`, the new-entry prompt (`maybeAskForMood`, `shouldAskForMood`) and the two-pane `MoodInlineCard` |
 | `lib/services/new_entries.dart` | `NewEntries`: in-memory ids of entries made this session, so leaving one asks for a mood once; cleared when the editor closes |
 | `lib/services/backgrounds.dart` | `moodScene(entry, settingOn:)`: which mood background an entry gets, or none (`backgroundId == 'none'` switches it off) |
+| `lib/services/draft_entries.dart` | `DraftEntries`: a rant lives here in memory until the writer picks Keep it, Keep it private or Let it go. Tracks media added during the rant so Let it go can delete it. `JournalEntriesController.saveEntriesToLocalStorage` sends draft ids here, never to Hive. |
+| `lib/services/entry_lookup.dart` | `findEntry(id)`: finds an entry by id, drafts first, then every live entry including private ones. Use it instead of searching `journalEntriesList`. |
+| `lib/services/let_go_log.dart` | `LetGoLog`: the times rants were let go, nothing else. Hive box `letgo_<uid>`; feeds the "Let go N times" line on `/moods`. |
+| `lib/services/tea.dart` | Tea entries: Add update heading, people names, the Keep it / Keep it private sheet. |
+| `lib/services/private_auth.dart` | `authenticatePrivate()`: fingerprint or device PIN for the Private screen (never `exit`s). |
+| `lib/services/nib_rhymes.dart` | The rhymes Nib says after a let-go. CC BY-NC-SA. |
+| `lib/screens/rant/` | `RantPage` (`/rant`): the editor in draft mode, full screen over any layout. |
+| `lib/screens/private/` | `PrivateScreen` (`/private`): unlocks, then lists private entries. |
+| `lib/widgets/rant/` | Let it go: crumple painter and animation (CC BY-NC-SA), and the Keep it / Let it go sheet. |
+| `lib/widgets/new_entry_sheet.dart` | The Entry / Rant / Tea sheet behind the + button, and `startEntry`. |
+| `lib/widgets/people_chips.dart` | People chips on tea and rant entries. |
 | `lib/widgets/backgrounds/` | Mood background doodles, the repeating-tile layout and `MoodBackground`, stacked under the editor body. CC BY-NC-SA like Nib |
 | `lib/services/prompt_library.dart` | The writing prompts (`prompts`, `PromptTopic`, `promptById`). CC BY-NC-SA like Nib |
 | `lib/services/prompts.dart` | Today's prompt: `moodLean` (silent lean from the latest mood), `promptForDay` (from the date, skips prompts used in 90 days), `shuffleOrder` |
@@ -96,6 +107,8 @@ MainWrapper
   ├─ unauthenticated → Welcome → Login / Register
   └─ authenticated   → TopLevelWrapper (Home | Media | Calendar)
                           ├─ detail pane → Journal (entry editor)
+                          ├─ + button → Entry | Rant (/rant, full screen) | Tea
+                          ├─ drawer → /private (PrivateScreen, after unlock)
                           └─ drawer → /moods (MoodsScreen) or /prompts (PromptsScreen)
                                         └─ /journal (JournalPage, via openEntry) → Journal
 ```

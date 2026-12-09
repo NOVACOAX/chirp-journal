@@ -19,6 +19,8 @@ class SearchSource {
     required this.pinned,
     this.mood,
     this.feelings = const [],
+    this.kind,
+    this.people = const [],
   });
 
   factory SearchSource.fromEntry(JournalModel entry) => SearchSource(
@@ -34,6 +36,8 @@ class SearchSource {
     pinned: entry.pinned,
     mood: entry.mood,
     feelings: List<String>.of(entry.feelings),
+    kind: entry.kind,
+    people: List<String>.of(entry.people),
   );
 
   final String id;
@@ -52,6 +56,12 @@ class SearchSource {
 
   /// Ids of the picked feelings.
   final List<String> feelings;
+
+  /// `'rant'`, `'tea'`, or null for a normal entry.
+  final String? kind;
+
+  /// Names in a tea or rant entry.
+  final List<String> people;
 }
 
 /// One entry in the search index, with lower-cased copies for matching.
@@ -127,6 +137,8 @@ class SearchFilters {
     this.pinned = false,
     this.moods = const {},
     this.feelings = const {},
+    this.kinds = const {},
+    this.people = const {},
   });
 
   /// First day included.
@@ -146,6 +158,12 @@ class SearchFilters {
   /// Feeling ids to keep: an entry needs at least one. Empty means any.
   final Set<String> feelings;
 
+  /// Entry kinds to keep (`'rant'`, `'tea'`). Empty means any.
+  final Set<String> kinds;
+
+  /// Names to keep: an entry needs at least one. Empty means any.
+  final Set<String> people;
+
   bool get isEmpty =>
       from == null &&
       to == null &&
@@ -155,7 +173,9 @@ class SearchFilters {
       !favorite &&
       !pinned &&
       moods.isEmpty &&
-      feelings.isEmpty;
+      feelings.isEmpty &&
+      kinds.isEmpty &&
+      people.isEmpty;
 
   SearchFilters copyWith({
     DateTime? Function()? from,
@@ -167,6 +187,8 @@ class SearchFilters {
     bool? pinned,
     Set<int>? moods,
     Set<String>? feelings,
+    Set<String>? kinds,
+    Set<String>? people,
   }) => SearchFilters(
     from: from != null ? from() : this.from,
     to: to != null ? to() : this.to,
@@ -177,6 +199,8 @@ class SearchFilters {
     pinned: pinned ?? this.pinned,
     moods: moods ?? this.moods,
     feelings: feelings ?? this.feelings,
+    kinds: kinds ?? this.kinds,
+    people: people ?? this.people,
   );
 
   bool matches(SearchSource entry) {
@@ -188,6 +212,14 @@ class SearchFilters {
     if (moods.isNotEmpty && !moods.contains(entry.mood)) return false;
     if (feelings.isNotEmpty && !entry.feelings.any(feelings.contains)) {
       return false;
+    }
+    if (kinds.isNotEmpty && !kinds.contains(entry.kind)) return false;
+    if (people.isNotEmpty) {
+      // * Names are matched however they were capitalised.
+      final wanted = {for (final name in people) name.toLowerCase()};
+      if (!entry.people.any((name) => wanted.contains(name.toLowerCase()))) {
+        return false;
+      }
     }
     if (from != null || to != null) {
       final time = entry.timestamp;
@@ -203,6 +235,23 @@ class SearchFilters {
     }
     return true;
   }
+}
+
+/// [names] once each, however they were capitalised (the first spelling
+/// seen wins), sorted without regard to case. For the people filter sheet.
+List<String> peopleChoices(Iterable<String> names) {
+  final byKey = <String, String>{};
+  for (final name in names) {
+    byKey.putIfAbsent(name.toLowerCase(), () => name);
+  }
+  return byKey.values.toList()
+    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+}
+
+/// Whether [chosen] holds [name], however either was capitalised.
+bool hasPerson(Iterable<String> chosen, String name) {
+  final key = name.toLowerCase();
+  return chosen.any((p) => p.toLowerCase() == key);
 }
 
 /// One search result: the entry, a snippet of its text, and the ranges in

@@ -1,10 +1,10 @@
 import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/mood/mood_sheet.dart';
 import 'package:flutter/widgets.dart';
-import 'package:get/get.dart';
 
 /// Whether leaving [entry] should ask for a mood: the setting is on, the
 /// entry was created in this session, isn't deleted, has no score and no
@@ -28,7 +28,7 @@ bool shouldAskForMood(
 /// never asked again.
 Future<void> maybeAskForMood(BuildContext context, String entryId) async {
   if (entryId.isEmpty) return;
-  final entry = journalEntriesList.firstWhereOrNull((e) => e.id == entryId);
+  final entry = findEntry(entryId);
   try {
     if (entry != null &&
         shouldAskForMood(
