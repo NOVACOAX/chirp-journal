@@ -20,7 +20,7 @@ import 'package:chirp_journal/services/sync/sync_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'sync_engine_test.dart'
-    show MemoryEntries, MemoryLetGo, MemoryState, DirMedia;
+    show MemoryBadges, MemoryEntries, MemoryLetGo, MemoryState, DirMedia;
 
 void main() {
   // * An environment variable on the Mac, a --dart-define on a phone.
@@ -171,6 +171,51 @@ void main() {
     expect(stored['id'], cipher.recordId(letGoRecordId));
     expect(stored['id'], isNot(letGoRecordId));
     expect(stored['data'], isNot(contains('letgo')));
+  }, skip: skip);
+
+  test('earned badges merge across phones as one sealed record', () async {
+    final url = parseServerUrl(server!);
+    final username = 'bd${DateTime.now().microsecondsSinceEpoch}';
+    final session = await ServerClient(
+      url,
+    ).register(username: username, password: 'pw pw pw pw', deviceName: 'A');
+    final cipher = await JournalCipher.fromJournalKey(session.journalKey);
+
+    SyncEngine phone(String name, MemoryBadges badges, DateTime now) =>
+        SyncEngine(
+          backend: ServerSyncBackend(
+            ServerClient(url, token: session.token),
+            cipher,
+            tempDir: Directory('${root.path}/tmp'),
+          ),
+          entries: MemoryEntries(),
+          media: DirMedia(Directory('${root.path}/$name')),
+          state: MemoryState(),
+          hashes: MemoryState(),
+          deviceId: name,
+          deviceName: name,
+          badges: badges,
+          clock: () => now,
+        );
+
+    final aBadges = MemoryBadges()..earned = {'entries-1': 100};
+    final bBadges = MemoryBadges()..earned = {'entries-1': 50, 'moods-1': 200};
+    final a = phone('a', aBadges, DateTime(2026, 6, 1, 12));
+    // * b's clock is behind: its write must still land.
+    final b = phone('b', bBadges, DateTime(2026, 5, 1, 12));
+    await a.run();
+    await b.run();
+    await a.run();
+
+    const both = {'entries-1': 50, 'moods-1': 200};
+    expect(aBadges.earned, both);
+    expect(bBadges.earned, both);
+
+    final raw = await ServerClient(url, token: session.token).records(null);
+    final stored = raw.records.single;
+    expect(stored['id'], cipher.recordId(badgesRecordId));
+    expect(stored['id'], isNot(badgesRecordId));
+    expect(stored['data'], isNot(contains('badges')));
   }, skip: skip);
 
   test('a signed-out session reports ServerSignedOut', () async {

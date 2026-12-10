@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/services/badges.dart' show mergeEarned;
 import 'package:chirp_journal/services/journal_import.dart';
 import 'package:chirp_journal/services/sync/sync_backend.dart';
 import 'package:crypto/crypto.dart';
@@ -28,6 +29,15 @@ abstract class SyncLetGoStore {
 
   /// Stores [times], which hold every time [read] gave and maybe more.
   Future<void> write(Set<int> times);
+}
+
+/// The earned badges on this phone: badge id to the earliest time it was
+/// earned (UTC milliseconds).
+abstract class SyncBadgeStore {
+  Map<String, int> read();
+
+  /// Merges [earned] in: every badge kept, the earliest time for each.
+  Future<void> write(Map<String, int> earned);
 }
 
 /// Small persistent key-value store for sync bookkeeping on this phone.
@@ -89,6 +99,8 @@ String newDeviceId([Random? random]) {
 /// - Media is stored once per content hash (MD5) and downloaded by hash.
 /// - The let-go log is one record, merged as a set union, so no time is
 ///   ever lost.
+/// - The earned badges are one record, merged keeping every badge and the
+///   earliest time for each.
 ///
 /// Run one engine per backend, one after another. Each has its own [state];
 /// [hashes] (media file name to content hash) can be shared, since a file's
@@ -105,6 +117,7 @@ class SyncEngine {
     required this.deviceName,
     this.retiredDeviceIds = const [],
     this.letGo,
+    this.badges,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -122,6 +135,9 @@ class SyncEngine {
 
   /// The let-go log, or null to leave it out of this sync.
   final SyncLetGoStore? letGo;
+
+  /// The earned badges, or null to leave them out of this sync.
+  final SyncBadgeStore? badges;
   final DateTime Function() _clock;
 
   static const purgeInterval = Duration(days: 1);
@@ -151,6 +167,13 @@ class SyncEngine {
   /// write older than what it holds, so a push is never older than this.
   static const _letGoAtKey = 'letgo/at';
 
+  /// [_badgesSignature] of the badges the backend is known to hold. A
+  /// different signature means there is something to send.
+  static const _badgesPushedKey = 'badges/pushed';
+
+  /// The newest badges record time seen or sent, as [_letGoAtKey].
+  static const _badgesAtKey = 'badges/at';
+
   /// Syncs once. Entries in [resend] are pushed even if unchanged.
   Future<SyncReport> run({Iterable<String> resend = const []}) async {
     final report = SyncReport();
@@ -163,6 +186,7 @@ class SyncEngine {
     if (pull.fullScan) await _forgetSyncedMarks();
     await _apply(pull.records, report, markSynced: true);
     await _mergeLetGo(pull);
+    await _mergeBadges(pull);
     await state.write(_cursorKey, pull.cursor);
     // * After the pull, which marks entries matching the backend's copy as
     // * synced.
@@ -173,6 +197,7 @@ class SyncEngine {
     await _downloadPending(report);
     final pushedEverything = await _push(report);
     await _pushLetGo();
+    await _pushBadges();
     if (legacy.isNotEmpty && pushedEverything) await backend.finishLegacy();
 
     await backend.putDevice(
@@ -201,6 +226,7 @@ class SyncEngine {
       await state.write(key, null);
     }
     await state.write(_letGoPushedKey, null);
+    await state.write(_badgesPushedKey, null);
   }
 
   /// Adds the backend's let-go times to this phone's. When the backend's
@@ -221,6 +247,32 @@ class SyncEngine {
     if (last is int && last >= syncMillis(at)) return;
     await state.write(_letGoAtKey, syncMillis(at));
   }
+
+  /// Adds the backend's badges to this phone's, keeping the earliest time
+  /// for each. When the backend's copy lacks any badge or has a later time,
+  /// it is sent again.
+  Future<void> _mergeBadges(SyncPull pull) async {
+    final store = badges, remote = pull.badges;
+    if (store == null || remote == null) return;
+    final local = store.read();
+    final merged = mergeEarned(local, remote);
+    final signature = _badgesSignature(merged);
+    if (signature != _badgesSignature(local)) await store.write(merged);
+    if (pull.badgesUpdatedAt case final at?) await _seenBadgesAt(at);
+    final remoteHasAll = _badgesSignature(remote) == signature;
+    await state.write(_badgesPushedKey, remoteHasAll ? signature : null);
+  }
+
+  Future<void> _seenBadgesAt(DateTime at) async {
+    final last = state.read(_badgesAtKey);
+    if (last is int && last >= syncMillis(at)) return;
+    await state.write(_badgesAtKey, syncMillis(at));
+  }
+
+  /// Every badge and its time, in a fixed order, to tell copies apart.
+  static String _badgesSignature(Map<String, int> earned) => ([
+    for (final e in earned.entries) '${e.key}:${e.value}',
+  ]..sort()).join(',');
 
   /// Merges [records] into the journal. With [markSynced], entries that end
   /// up equal to the backend's copy are not pushed back.
@@ -399,6 +451,25 @@ class SyncEngine {
     await backend.pushLetGo(times.toList()..sort(), at);
     await _seenLetGoAt(at);
     await state.write(_letGoPushedKey, times.length);
+  }
+
+  /// Sends the earned badges when the backend's copy may differ. A phone
+  /// with no badges sends nothing.
+  Future<void> _pushBadges() async {
+    final store = badges;
+    if (store == null) return;
+    final earned = store.read();
+    final signature = _badgesSignature(earned);
+    if (earned.isEmpty || state.read(_badgesPushedKey) == signature) return;
+    // * Later than any copy seen, even when this phone's clock is behind.
+    var at = _clock();
+    final last = state.read(_badgesAtKey);
+    if (last is int && syncMillis(at) <= last) {
+      at = DateTime.fromMillisecondsSinceEpoch(last + 1);
+    }
+    await backend.pushBadges(earned, at);
+    await _seenBadgesAt(at);
+    await state.write(_badgesPushedKey, signature);
   }
 
   // ── Media hashes ─────────────────────────────────────────────────────────

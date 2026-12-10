@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:chirp_journal/services/badges.dart' show mergeEarned;
 import 'package:chirp_journal/services/sync/journal_crypto.dart';
 import 'package:chirp_journal/services/sync/server_client.dart';
 import 'package:chirp_journal/services/sync/sync_backend.dart';
@@ -53,6 +54,9 @@ class ServerSyncBackend implements SyncBackend {
     final letGoId = cipher.recordId(letGoRecordId);
     Set<int>? letGo;
     DateTime? letGoAt;
+    final badgesId = cipher.recordId(badgesRecordId);
+    Map<String, int>? badges;
+    DateTime? badgesAt;
     while (true) {
       final ({List<Map<String, dynamic>> records, String cursor, bool more})
       page;
@@ -66,6 +70,8 @@ class ServerSyncBackend implements SyncBackend {
         records.clear();
         letGo = null;
         letGoAt = null;
+        badges = null;
+        badgesAt = null;
         continue;
       }
       for (final raw in page.records) {
@@ -76,6 +82,14 @@ class ServerSyncBackend implements SyncBackend {
           if (read == null) continue;
           (letGo ??= {}).addAll(read.times);
           letGoAt = read.updatedAt ?? letGoAt;
+          continue;
+        }
+        if (raw['id'] == badgesId) {
+          // * Only under its own id, as the let-go record.
+          final read = badgesFromPayload(payload);
+          if (read == null) continue;
+          badges = mergeEarned(badges ?? const {}, read.earned);
+          badgesAt = read.updatedAt ?? badgesAt;
           continue;
         }
         final record = SyncRecord.fromJson(payload);
@@ -93,6 +107,8 @@ class ServerSyncBackend implements SyncBackend {
       fullScan: fullScan,
       letGo: letGo?.toList(),
       letGoUpdatedAt: letGoAt,
+      badges: badges,
+      badgesUpdatedAt: badgesAt,
     );
   });
 
@@ -134,6 +150,23 @@ class ServerSyncBackend implements SyncBackend {
         final data = await cipher.sealRecord(
           serverId,
           utf8.encode(jsonEncode(letGoPayload(times, updatedAt))),
+        );
+        await client.putRecord(
+          serverId,
+          syncMillis(updatedAt),
+          data,
+          locked: true,
+        );
+      });
+
+  /// Sent locked, so API keys never see it.
+  @override
+  Future<void> pushBadges(Map<String, int> earned, DateTime updatedAt) =>
+      _call(() async {
+        final serverId = cipher.recordId(badgesRecordId);
+        final data = await cipher.sealRecord(
+          serverId,
+          utf8.encode(jsonEncode(badgesPayload(earned, updatedAt))),
         );
         await client.putRecord(
           serverId,

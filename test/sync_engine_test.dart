@@ -37,6 +37,21 @@ class FakeBackend implements SyncBackend {
     letGoChangedAt = ++version;
   }
 
+  /// The badges record, kept the same way.
+  Map<String, int>? badges;
+  DateTime? badgesAt;
+  int? badgesChangedAt;
+  final badgesPushes = <Map<String, int>>[];
+
+  void putBadges(Map<String, int> earned, DateTime updatedAt) {
+    if (badgesAt != null && syncMillis(updatedAt) < syncMillis(badgesAt!)) {
+      return;
+    }
+    badges = {...earned};
+    badgesAt = updatedAt;
+    badgesChangedAt = ++version;
+  }
+
   void putRecord(SyncRecord record) {
     records[record.entry.id!] = jsonEncode(record.toJson());
     changedAt[record.entry.id!] = ++version;
@@ -66,6 +81,10 @@ class FakeBackend implements SyncBackend {
           ? [...letGo!]
           : null,
       letGoUpdatedAt: letGoAt,
+      badges: badges != null && (since == null || badgesChangedAt! > since)
+          ? {...badges!}
+          : null,
+      badgesUpdatedAt: badgesAt,
     );
   }
 
@@ -73,6 +92,12 @@ class FakeBackend implements SyncBackend {
   Future<void> pushLetGo(List<int> times, DateTime updatedAt) async {
     letGoPushes.add([...times]);
     putLetGo(times, updatedAt);
+  }
+
+  @override
+  Future<void> pushBadges(Map<String, int> earned, DateTime updatedAt) async {
+    badgesPushes.add({...earned});
+    putBadges(earned, updatedAt);
   }
 
   @override
@@ -170,6 +195,17 @@ class MemoryLetGo implements SyncLetGoStore {
   Future<void> write(Set<int> times) async => this.times = {...times};
 }
 
+class MemoryBadges implements SyncBadgeStore {
+  var earned = <String, int>{};
+
+  @override
+  Map<String, int> read() => {...earned};
+
+  @override
+  Future<void> write(Map<String, int> earned) async =>
+      this.earned = {...earned};
+}
+
 class DirMedia implements SyncMediaStore {
   DirMedia(this.root);
   final Directory root;
@@ -203,6 +239,7 @@ class Phone {
   final DirMedia media;
   final store = MemoryState();
   final letGo = MemoryLetGo();
+  final badges = MemoryBadges();
   DateTime now = DateTime(2026, 6, 1, 12);
   List<String> retiredIds = const [];
 
@@ -217,6 +254,7 @@ class Phone {
         deviceName: name,
         retiredDeviceIds: retiredIds,
         letGo: letGo,
+        badges: badges,
         clock: () => now,
       );
 
@@ -508,6 +546,155 @@ void main() {
       expect(letGoFromPayload(jsonDecode(jsonEncode(record.toJson()))), isNull);
       expect(letGoFromPayload({'kind': 'letgo', 'times': 'x'}), isNull);
       expect(letGoRecordId, 'stats-letgo');
+    });
+  });
+
+  group('badges', () {
+    test('two phones end with both badges, earliest time kept', () async {
+      a.badges.earned = {'entries-1': 100};
+      b.badges.earned = {'entries-1': 50, 'moods-1': 200};
+      await a.sync(drive);
+      await b.sync(drive);
+      await a.sync(drive);
+
+      const both = {'entries-1': 50, 'moods-1': 200};
+      expect(a.badges.earned, both);
+      expect(b.badges.earned, both);
+      expect(drive.badges, both);
+    });
+
+    test('a run with nothing new pushes nothing', () async {
+      a.badges.earned = {'entries-1': 100};
+      drive.putBadges({'moods-1': 200}, DateTime(2026, 5, 1));
+      await a.sync(drive);
+      expect(drive.badgesPushes.single, {'entries-1': 100, 'moods-1': 200});
+
+      await a.sync(drive);
+      await a.sync(drive);
+
+      expect(drive.badgesPushes, hasLength(1));
+    });
+
+    test('a phone with no badges pushes nothing', () async {
+      await a.sync(drive);
+      expect(drive.badgesPushes, isEmpty);
+      expect(drive.badges, isNull);
+    });
+
+    test('a phone with nothing new does not echo the remote', () async {
+      drive.putBadges({'entries-1': 100}, DateTime(2026, 5, 1));
+      await b.sync(drive);
+
+      expect(b.badges.earned, {'entries-1': 100});
+      expect(drive.badgesPushes, isEmpty);
+    });
+
+    test('an earlier local time is pushed', () async {
+      drive.putBadges({'entries-1': 100}, DateTime(2026, 5, 1));
+      a.badges.earned = {'entries-1': 40};
+      await a.sync(drive);
+
+      expect(a.badges.earned, {'entries-1': 40});
+      expect(drive.badges, {'entries-1': 40});
+    });
+
+    test('a new badge is pushed on the next run', () async {
+      a.badges.earned = {'entries-1': 100};
+      await a.sync(drive);
+      a.badges.earned['moods-1'] = 200;
+      await a.sync(drive);
+
+      expect(drive.badges, {'entries-1': 100, 'moods-1': 200});
+      expect(drive.badgesPushes, hasLength(2));
+    });
+
+    test('a lost remote copy is pushed again once after a full scan', () async {
+      a.badges.earned = {'entries-1': 100};
+      await a.sync(drive);
+
+      drive.badges = null;
+      drive.badgesAt = null;
+      a.store.map.remove('drive/cursor');
+      await a.sync(drive);
+      await a.sync(drive);
+
+      expect(drive.badgesPushes, hasLength(2));
+      expect(drive.badges, {'entries-1': 100});
+    });
+
+    test('a remote copy missing local badges is pushed again', () async {
+      a.badges.earned = {'entries-1': 100, 'moods-1': 200};
+      await a.sync(drive);
+      // * Another phone overwrote it with less (Drive keeps the last write).
+      drive.badges = {'entries-1': 100};
+      drive.badgesChangedAt = ++drive.version;
+      await a.sync(drive);
+
+      expect(drive.badges, {'entries-1': 100, 'moods-1': 200});
+    });
+
+    test('a phone with a slow clock still gets its badges stored', () async {
+      a.badges.earned = {'entries-1': 100};
+      await a.sync(drive);
+
+      b.badges.earned = {'moods-1': 200};
+      b.now = DateTime(2026, 5, 31, 12);
+      await b.sync(drive);
+
+      expect(drive.badges, {'entries-1': 100, 'moods-1': 200});
+    });
+
+    test('an engine without a badge store leaves the record alone', () async {
+      drive.putBadges({'entries-1': 100}, DateTime(2026, 5, 1));
+      final engine = SyncEngine(
+        backend: drive,
+        entries: a.entries,
+        media: a.media,
+        state: PrefixedSyncStateStore(a.store, 'drive/'),
+        hashes: PrefixedSyncStateStore(a.store, 'hash/'),
+        deviceId: 'a',
+        deviceName: 'a',
+      );
+      await engine.run();
+      expect(drive.badgesPushes, isEmpty);
+    });
+
+    test('older apps skip the badges record', () {
+      final payload = badgesPayload({
+        'entries-1': 100,
+        'moods-1': 200,
+      }, DateTime.utc(2026, 5, 1));
+      expect(payload, {
+        'format': 2,
+        'kind': 'badges',
+        'earned': {'entries-1': 100, 'moods-1': 200},
+        'updatedAt': '2026-05-01T00:00:00.000Z',
+      });
+      final json = jsonDecode(jsonEncode(payload));
+      expect(SyncRecord.fromJson(json), isNull);
+      expect(letGoFromPayload(json), isNull);
+      final read = badgesFromPayload(json);
+      expect(read!.earned, {'entries-1': 100, 'moods-1': 200});
+      expect(read.updatedAt, DateTime.utc(2026, 5, 1));
+    });
+
+    test('other records are not read as badges', () {
+      final record = SyncRecord(entry('e1', DateTime(2026, 5, 1)));
+      expect(
+        badgesFromPayload(jsonDecode(jsonEncode(record.toJson()))),
+        isNull,
+      );
+      final letGo = letGoPayload([1], DateTime.utc(2026, 5, 1));
+      expect(badgesFromPayload(jsonDecode(jsonEncode(letGo))), isNull);
+      expect(badgesFromPayload({'kind': 'badges', 'earned': 'x'}), isNull);
+      expect(
+        badgesFromPayload({
+          'kind': 'badges',
+          'earned': {'entries-1': 100, 'bad': 'x', 'worse': 1.5},
+        })!.earned,
+        {'entries-1': 100},
+      );
+      expect(badgesRecordId, 'stats-badges');
     });
   });
 

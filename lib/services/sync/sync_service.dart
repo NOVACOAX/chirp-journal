@@ -11,6 +11,7 @@ import 'package:chirp_journal/services/drive_account.dart';
 import 'package:chirp_journal/services/drive_client.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/let_go_log.dart';
+import 'package:chirp_journal/services/streak_service.dart';
 import 'package:chirp_journal/services/sync/device_identity.dart';
 import 'package:chirp_journal/services/sync/journal_crypto.dart';
 import 'package:chirp_journal/services/sync/server_client.dart';
@@ -301,6 +302,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
         retiredDeviceIds: _retiredDeviceIds,
         // * Only this account's log: left out if it isn't open.
         letGo: LetGoLog.instance.uid == uid ? _LetGoStore() : null,
+        badges: StreakService.instance.uid == uid ? _BadgeStore() : null,
       );
       if (backend is ServerSyncBackend) await _claimSession(backend.client);
       final lockFlagsKey = '${SyncTarget.server.name}/lockFlagsSent';
@@ -518,6 +520,18 @@ class _LetGoStore implements SyncLetGoStore {
 
   @override
   Future<void> write(Set<int> times) => LetGoLog.instance.merge(times);
+}
+
+/// The signed-in account's earned badges. Ones that arrive by sync don't
+/// ask for another sync.
+class _BadgeStore implements SyncBadgeStore {
+  @override
+  Map<String, int> read() => Map.of(StreakService.instance.earned);
+
+  @override
+  Future<void> write(Map<String, int> earned) async {
+    await StreakService.instance.mergeEarned(earned, scheduleSync: false);
+  }
 }
 
 /// The app's media folders, as [AppFunctions.saveFile] lays them out.

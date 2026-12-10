@@ -80,6 +80,22 @@ void main() {
       expect(sync.scheduled, 1);
     });
 
+    test('a merge from sync does not ask for another sync', () async {
+      expect(
+        await service.mergeEarned({'entries-1': 100}, scheduleSync: false),
+        isTrue,
+      );
+      expect(service.earned, {'entries-1': 100});
+      expect(sync.scheduled, 0);
+    });
+
+    test('mergeEarned changes nothing when no account is open', () async {
+      await service.close();
+      expect(await service.mergeEarned({'entries-1': 100}), isFalse);
+      expect(service.earned, isEmpty);
+      expect(sync.scheduled, 0);
+    });
+
     test('addEarned stores new ids at the time and keeps older ones', () async {
       final first = DateTime.utc(2026, 12, 1);
       final later = DateTime.utc(2026, 12, 9);
@@ -207,6 +223,13 @@ void main() {
       service.recompute();
       expect(service.state.value.current, 0);
       expect(service.state.value.longest, 2);
+    });
+
+    test('with no account open the streak is empty', () async {
+      allJournalEntries.assignAll([_entry(DateTime(2026, 12, 9, 8))]);
+      await service.close();
+      service.recompute();
+      expect(service.state.value, same(StreakState.empty));
     });
 
     test('close forgets the state', () async {

@@ -86,6 +86,38 @@ Map<String, dynamic> letGoPayload(List<int> times, DateTime updatedAt) => {
   );
 }
 
+/// The id of the record holding the earned badges: badge id to the
+/// earliest time it was earned. Built like the let-go record, so older app
+/// versions skip it too.
+const badgesRecordId = 'stats-badges';
+
+/// The badges record's payload.
+Map<String, dynamic> badgesPayload(
+  Map<String, int> earned,
+  DateTime updatedAt,
+) => {
+  'format': SyncRecord.formatVersion,
+  'kind': 'badges',
+  'earned': earned,
+  'updatedAt': updatedAt.toUtc().toIso8601String(),
+};
+
+/// The badges in a badges payload, or null when [raw] is something else.
+({Map<String, int> earned, DateTime? updatedAt})? badgesFromPayload(
+  Object? raw,
+) {
+  if (raw is! Map || raw['kind'] != 'badges') return null;
+  final earned = raw['earned'];
+  if (earned is! Map) return null;
+  return (
+    earned: {
+      for (final e in earned.entries)
+        if (e.key is String && e.value is int) e.key as String: e.value as int,
+    },
+    updatedAt: DateTime.tryParse('${raw['updatedAt']}'),
+  );
+}
+
 /// A media file held by a backend.
 class RemoteMedia {
   RemoteMedia(this.hash, this.createdAt);
@@ -129,6 +161,8 @@ class SyncPull {
     required this.fullScan,
     this.letGo,
     this.letGoUpdatedAt,
+    this.badges,
+    this.badgesUpdatedAt,
   });
 
   final List<SyncRecord> records;
@@ -145,6 +179,13 @@ class SyncPull {
 
   /// When the let-go record was last written, if it is in this pull.
   final DateTime? letGoUpdatedAt;
+
+  /// The earned badges the backend holds, or null when the badges record
+  /// isn't in this pull (unchanged, or there is none).
+  final Map<String, int>? badges;
+
+  /// When the badges record was last written, if it is in this pull.
+  final DateTime? badgesUpdatedAt;
 }
 
 /// A media file that can't be transferred right now (missing on the
@@ -183,6 +224,10 @@ abstract class SyncBackend {
   /// Stores the let-go log (record [letGoRecordId]), replacing the one
   /// there.
   Future<void> pushLetGo(List<int> times, DateTime updatedAt);
+
+  /// Stores the earned badges (record [badgesRecordId]), replacing the ones
+  /// there.
+  Future<void> pushBadges(Map<String, int> earned, DateTime updatedAt);
 
   /// Removes a record for good (expired tombstones only).
   Future<void> deleteRecord(String id);

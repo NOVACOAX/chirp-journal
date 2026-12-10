@@ -73,8 +73,13 @@ class StreakService {
     await box?.close();
   }
 
-  /// Works the streak out again from every live entry and let-go.
+  /// Works the streak out again from every live entry and let-go. Empty
+  /// when no account is open, so it is never the last account's streak.
   void recompute() {
+    if (_uid == null) {
+      state.value = StreakState.empty;
+      return;
+    }
     final now = clock();
     state.value = computeStreak(
       writtenDays(allJournalEntries, LetGoLog.instance.times, now),
@@ -83,8 +88,14 @@ class StreakService {
   }
 
   /// Adds [other] to the earned badges, keeping the earliest time for each,
-  /// and syncs soon. Returns whether anything changed.
-  Future<bool> mergeEarned(Map<String, int> other) async {
+  /// and syncs soon unless [scheduleSync] is false (badges that came from
+  /// sync). Returns whether anything changed; nothing does when no account
+  /// is open.
+  Future<bool> mergeEarned(
+    Map<String, int> other, {
+    bool scheduleSync = true,
+  }) async {
+    if (!(_box?.isOpen ?? false)) return false;
     final merged = badges.mergeEarned(earned, other);
     final changed =
         merged.length != earned.length ||
@@ -92,7 +103,9 @@ class StreakService {
     if (!changed) return false;
     earned.assignAll(merged);
     await _put(_earnedKey, Map<String, int>.of(earned));
-    if (Get.isRegistered<SyncService>()) SyncService.instance.scheduleSoon();
+    if (scheduleSync && Get.isRegistered<SyncService>()) {
+      SyncService.instance.scheduleSoon();
+    }
     return true;
   }
 

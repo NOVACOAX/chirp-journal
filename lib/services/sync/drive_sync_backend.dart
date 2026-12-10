@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:chirp_journal/services/badges.dart' show mergeEarned;
 import 'package:chirp_journal/services/drive_client.dart';
 import 'package:chirp_journal/services/journal_import.dart';
 import 'package:chirp_journal/services/sync/sync_backend.dart';
@@ -10,6 +11,8 @@ import 'package:chirp_journal/services/sync/sync_backend.dart';
 /// - `entry-<id>.json`: one [SyncRecord] per entry
 /// - `entry-stats-letgo.json`: the let-go log ([letGoRecordId]), named like
 ///   an entry so it travels the same way; older versions skip it
+/// - `entry-stats-badges.json`: the earned badges ([badgesRecordId]), kept
+///   the same way
 /// - `media-<md5>`: one file per media content
 /// - `device-<id>.json`: one [SyncDevice] per phone
 /// - `owner.json`: the Chirp account the folder belongs to ([claim])
@@ -191,9 +194,14 @@ class DriveSyncBackend implements SyncBackend {
       for (final file in files)
         if (file.name == letGoName) file,
     ]);
+    final badgesName = entryName(badgesRecordId);
+    final badges = await _readBadges([
+      for (final file in files)
+        if (file.name == badgesName) file,
+    ]);
     final records = await _readEntries([
       for (final file in files)
-        if (file.name != letGoName) file,
+        if (file.name != letGoName && file.name != badgesName) file,
     ], removeDuplicates: fullScan);
     return SyncPull(
       records: records,
@@ -201,6 +209,8 @@ class DriveSyncBackend implements SyncBackend {
       fullScan: fullScan,
       letGo: letGo?.times,
       letGoUpdatedAt: letGo?.updatedAt,
+      badges: badges?.earned,
+      badgesUpdatedAt: badges?.updatedAt,
     );
   }
 
@@ -239,6 +249,42 @@ class DriveSyncBackend implements SyncBackend {
     if (newestId == null) return null;
     _entryFileIds[letGoRecordId] = newestId;
     return (times: times.toList(), updatedAt: newest);
+  }
+
+  /// The badges in every copy of the badges file, earliest time for each,
+  /// or null when there is none. Copies are kept as for the let-go file.
+  Future<({Map<String, int> earned, DateTime? updatedAt})?> _readBadges(
+    List<DriveFile> files,
+  ) async {
+    var earned = <String, int>{};
+    DateTime? newest;
+    String? newestId;
+    for (final file in files) {
+      final List<int> bytes;
+      try {
+        bytes = await drive.readBytes(file.id);
+      } on DriveHttpException catch (e) {
+        if (e.statusCode == 404) continue; // * Deleted since listing.
+        rethrow;
+      }
+      final ({Map<String, int> earned, DateTime? updatedAt})? read;
+      try {
+        read = badgesFromPayload(jsonDecode(utf8.decode(bytes)));
+      } on FormatException {
+        continue; // * Cut short: skip it.
+      }
+      if (read == null) continue;
+      earned = mergeEarned(earned, read.earned);
+      final at = read.updatedAt;
+      if (newestId == null ||
+          (at != null && (newest == null || at.isAfter(newest)))) {
+        newest = at;
+        newestId = file.id;
+      }
+    }
+    if (newestId == null) return null;
+    _entryFileIds[badgesRecordId] = newestId;
+    return (earned: earned, updatedAt: newest);
   }
 
   Future<List<SyncRecord>> _readEntries(
@@ -304,6 +350,13 @@ class DriveSyncBackend implements SyncBackend {
     letGoRecordId,
     utf8.encode(jsonEncode(letGoPayload(times, updatedAt))),
   );
+
+  @override
+  Future<void> pushBadges(Map<String, int> earned, DateTime updatedAt) =>
+      _write(
+        badgesRecordId,
+        utf8.encode(jsonEncode(badgesPayload(earned, updatedAt))),
+      );
 
   /// Writes the file of record [id], in place when it exists.
   Future<void> _write(String id, List<int> bytes) async {

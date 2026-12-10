@@ -292,6 +292,94 @@ void main() {
     });
   });
 
+  group('badges', () {
+    test('is its own file, pulled as badges and never as a record', () async {
+      await backend.push(SyncRecord(entry('e1')));
+      await backend.pushLetGo([1], DateTime.utc(2026, 5, 1));
+      await backend.pushBadges({'entries-1': 100}, DateTime.utc(2026, 5, 2));
+
+      final pull = await fake.backend().pull(null);
+
+      expect(fake.names, [
+        'entry-e1.json',
+        'entry-stats-badges.json',
+        'entry-stats-letgo.json',
+      ]);
+      expect([for (final r in pull.records) r.entry.id], ['e1']);
+      expect(pull.badges, {'entries-1': 100});
+      expect(pull.badgesUpdatedAt, DateTime.utc(2026, 5, 2));
+      expect(pull.letGo, [1]);
+    });
+
+    test('a second push updates the same file', () async {
+      await backend.pushBadges({'entries-1': 100}, DateTime.utc(2026, 5, 1));
+      await fake.backend().pushBadges({
+        'entries-1': 100,
+        'moods-1': 200,
+      }, DateTime.utc(2026, 5, 2));
+
+      expect(fake.names, ['entry-stats-badges.json']);
+      expect((await backend.pull(null)).badges, {
+        'entries-1': 100,
+        'moods-1': 200,
+      });
+    });
+
+    test('a pull with a cursor has badges only when they changed', () async {
+      await backend.pushBadges({'entries-1': 100}, DateTime.utc(2026, 5, 1));
+      final first = await backend.pull(null);
+
+      await fake.backend().push(SyncRecord(entry('e2')));
+      final second = await backend.pull(first.cursor);
+      expect(second.badges, isNull);
+
+      await fake.backend().pushBadges({
+        'entries-1': 100,
+        'moods-1': 200,
+      }, DateTime.utc(2026, 5, 2));
+      final third = await backend.pull(second.cursor);
+      expect(third.badges, {'entries-1': 100, 'moods-1': 200});
+      expect(third.records, isEmpty);
+    });
+
+    test('a pull with no badges file has badges null', () async {
+      await backend.push(SyncRecord(entry('e1')));
+      expect((await backend.pull(null)).badges, isNull);
+    });
+
+    test('two copies are merged with the earliest times, both kept', () async {
+      fake.add(
+        'entry-stats-badges.json',
+        utf8.encode(
+          jsonEncode(
+            badgesPayload({
+              'entries-1': 100,
+              'moods-1': 300,
+            }, DateTime.utc(2026, 5, 1)),
+          ),
+        ),
+      );
+      fake.add(
+        'entry-stats-badges.json',
+        utf8.encode(
+          jsonEncode(
+            badgesPayload({
+              'moods-1': 200,
+              'photos-1': 400,
+            }, DateTime.utc(2026, 5, 2)),
+          ),
+        ),
+      );
+
+      final pull = await backend.pull(null);
+
+      expect(pull.badges, {'entries-1': 100, 'moods-1': 200, 'photos-1': 400});
+      expect(pull.badgesUpdatedAt, DateTime.utc(2026, 5, 2));
+      expect(pull.records, isEmpty);
+      expect(fake.names, hasLength(2));
+    });
+  });
+
   test('media is stored by hash and downloads verified', () async {
     final source = File('${temp.path}/p.jpg')..writeAsStringSync('photo');
     final hash = md5Of('photo');
