@@ -32,6 +32,7 @@ import 'package:chirp_journal/widgets/mood/mood_prompt.dart';
 import 'package:chirp_journal/widgets/mood/mood_sheet.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:chirp_journal/widgets/pdf/pdf_options_sheet.dart';
+import 'package:chirp_journal/widgets/place_sheet.dart';
 import 'package:chirp_journal/services/backgrounds.dart';
 import 'package:chirp_journal/widgets/backgrounds/mood_background.dart';
 import 'package:chirp_journal/widgets/prompts/prompt_suggestion.dart';
@@ -128,6 +129,13 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
       }
     }
     return false;
+  }
+
+  Future<void> _editPlace() async {
+    final current = entry.value;
+    if (current == null) return;
+    await showPlaceSheet(current);
+    if (mounted) setState(() {});
   }
 
   /// A new entry left with nothing in it (a prompt alone doesn't count) is
@@ -641,16 +649,21 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
                                         padding: const EdgeInsets.only(
                                           left: 8.0,
                                         ),
-                                        child: Text(
-                                          '${entry.value?.address}',
-                                          // overflow: TextOverflow.ellipsis,
-                                          style: Get.theme.textTheme.labelLarge!
-                                              .copyWith(
-                                                color: Get
-                                                    .theme
-                                                    .colorScheme
-                                                    .outline,
-                                              ),
+                                        child: GestureDetector(
+                                          onTap: _editPlace,
+                                          child: Text(
+                                            '${entry.value?.address}',
+                                            style: Get
+                                                .theme
+                                                .textTheme
+                                                .labelLarge!
+                                                .copyWith(
+                                                  color: Get
+                                                      .theme
+                                                      .colorScheme
+                                                      .outline,
+                                                ),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -908,6 +921,7 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
                 if (!draft)
                   const PopupMenuItem(value: 'share', child: Text('Share')),
                 const PopupMenuItem(value: 'date', child: Text('Change date')),
+                const PopupMenuItem(value: 'place', child: Text('Place')),
                 if (!draft)
                   const PopupMenuItem(
                     value: 'feedback',
@@ -924,7 +938,9 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
               ];
             },
             onSelected: (value) async {
-              if (value == 'pin') {
+              if (value == 'place') {
+                await _editPlace();
+              } else if (value == 'pin') {
                 final current = entry.value;
                 if (current == null) return;
                 if (!current.pinned && !canPinAnother(allJournalEntries)) {
