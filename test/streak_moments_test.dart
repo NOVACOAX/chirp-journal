@@ -327,6 +327,38 @@ void main() {
     expect(memory.lastRiskDay, isNull);
   });
 
+  test('a freeze that did not save the streak is not celebrated', () {
+    // * Mon frozen, Tue missed, first check on Wed.
+    final s = state(
+      current: 0,
+      days: {d(2027, 3, 8): StreakDay.frozen, d(2027, 3, 9): StreakDay.missed},
+      repairable: RepairOffer(days: [d(2027, 3, 9)], streakBefore: 5),
+    );
+    final r = plan(s, baselined());
+    expect(r.moments.map((m) => m.kind), [MomentKind.repairOffer]);
+    expect(r.memory.announcedFrozen, {'2027-03-08'});
+  });
+
+  test('filling only the first of two missed days is not restored', () {
+    final both = state(
+      repairable: RepairOffer(
+        days: [d(2027, 3, 8), d(2027, 3, 9)],
+        streakBefore: 6,
+      ),
+    );
+    final r1 = plan(both, baselined());
+    final partly = state(
+      current: 1,
+      currentStart: d(2027, 3, 8),
+      days: {d(2027, 3, 8): StreakDay.written, d(2027, 3, 9): StreakDay.missed},
+      repairable: RepairOffer(days: [d(2027, 3, 9)], streakBefore: 7),
+    );
+    final r2 = plan(partly, r1.memory);
+    expect(r2.moments.map((m) => m.kind), [MomentKind.repairOffer]);
+    expect(r2.moments.single.day, d(2027, 3, 9));
+    expect(r2.memory.pendingRepair, '2027-03-09');
+  });
+
   test('memory JSON round-trips through plain JSON', () {
     final memory = MomentMemory(
       shownMilestones: {'2027-03-01@3'},

@@ -167,7 +167,9 @@ planMoments({
 
   final moments = <StreakMoment>[];
 
-  // * Freeze used: frozen days in the last 7 days not announced yet.
+  // * Freeze used: frozen days in the last 7 days not announced yet. A
+  // * frozen day before the current run belongs to a streak that has since
+  // * broken, so it is marked announced without a moment.
   final frozen = [
     for (final e in state.days.entries)
       if (e.value == StreakDay.frozen &&
@@ -177,6 +179,7 @@ planMoments({
   ]..sort();
   for (final day in frozen) {
     next.announcedFrozen.add(_key(day));
+    if (start == null || day.isBefore(_midnight(start))) continue;
     moments.add(
       StreakMoment(kind: MomentKind.freezeUsed, count: state.current, day: day),
     );
@@ -200,7 +203,10 @@ planMoments({
   }
 
   // * Restored: the offered day is written now. An offer that ran out
-  // * without being filled just goes away.
+  // * without being filled just goes away. This must run after the repair
+  // * offer block: when only the first of several missed days is filled, the
+  // * offer now starts on the next day, and that block moves [pendingRepair]
+  // * to it, so no false "restored" is shown.
   final pending = next.pendingRepair;
   if (pending != null) {
     final day = _parseKey(pending);
