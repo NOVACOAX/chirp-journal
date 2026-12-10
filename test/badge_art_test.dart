@@ -168,6 +168,18 @@ void main() {
       });
     }
 
+    test('each trinket outline is built once and reused', () {
+      for (final kind in BadgeKind.values) {
+        expect(identical(trinketPath(kind), trinketPath(kind)), isTrue);
+        final a = badgeMetal(kind);
+        expect(identical(a, badgeMetal(kind)), isTrue);
+        // The painter's copy is the unit outline scaled to its 76-unit box.
+        final unit = trinketPath(kind).getBounds();
+        expect(a.bounds.left, closeTo(unit.left * 76, 1e-3));
+        expect(a.bounds.bottom, closeTo(unit.bottom * 76, 1e-3));
+      }
+    });
+
     test('every kind has its own trinket', () {
       // Sample a grid of points: each trinket covers a different set.
       String coverage(BadgeKind kind) {

@@ -79,6 +79,21 @@ const List<List<(double, double, double)>> _sparkles = [
   [(77, 11, 18), (14, 24, 12), (89, 42, 10)],
 ];
 
+/// A trinket's metal outline scaled to the painter's trinket box, with its
+/// bounds.
+typedef BadgeMetal = ({Path path, Rect bounds});
+
+/// [trinketPath] scaled for [BadgePainter], built once per kind and shared:
+/// don't change the path you get back.
+BadgeMetal badgeMetal(BadgeKind kind) => _metals[kind] ??= () {
+  final path = trinketPath(
+    kind,
+  ).transform(BadgePainter._scaleMatrix(BadgePainter._trinketBox.width));
+  return (path: path, bounds: path.getBounds());
+}();
+
+final Map<BadgeKind, BadgeMetal> _metals = {};
+
 /// Draws one badge: the trinket in its metal, tucked in the nest, with
 /// sparkles and the glint. [time] drives the motion; null draws it still
 /// (sparkles at full size, no glint).
@@ -131,7 +146,8 @@ class BadgePainter extends CustomPainter {
     const box = _trinketBox;
     canvas.save();
     canvas.translate(box.left, box.top);
-    final path = trinketPath(kind).transform(_scaleMatrix(box.width));
+    final metal = badgeMetal(kind);
+    final path = metal.path;
     final area = Offset.zero & box.size;
 
     final fill = Paint();
@@ -148,7 +164,7 @@ class BadgePainter extends CustomPainter {
     canvas.drawPath(path, fill);
 
     final glint = t == null || time == null ? null : glintProgress(time);
-    if (glint != null) _paintGlint(canvas, path, glint);
+    if (glint != null) _paintGlint(canvas, path, metal.bounds, glint);
 
     canvas.drawPath(
       path,
@@ -165,9 +181,8 @@ class BadgePainter extends CustomPainter {
 
   /// A skewed band of white light, clipped to the metal, at [progress]
   /// across it (0 just off its left edge, 1 just off its right).
-  void _paintGlint(Canvas canvas, Path metal, double progress) {
+  void _paintGlint(Canvas canvas, Path metal, Rect b, double progress) {
     const lean = 0.35;
-    final b = metal.getBounds();
     final band = b.width * 0.45;
     // The band leans, so it needs extra travel to clear the corners.
     final reach = band / 2 + lean * b.height / 2;

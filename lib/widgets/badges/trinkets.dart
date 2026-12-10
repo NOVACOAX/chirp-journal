@@ -16,7 +16,10 @@ const Color trinketInk = Color(0xFF3A2F2A);
 
 /// The trinket's metal outline in the unit box (0..1): filled with the
 /// tier's metal, stroked in [trinketInk] and used to clip the glint.
-Path trinketPath(BadgeKind kind) => switch (kind) {
+///
+/// Built once per kind and shared, since badges repaint every frame while
+/// they twinkle: don't change the path you get back.
+Path trinketPath(BadgeKind kind) => _trinketPaths[kind] ??= switch (kind) {
   BadgeKind.streak => _lantern(),
   BadgeKind.entries => _penNib(),
   BadgeKind.moods => _moodRing(),
@@ -24,6 +27,8 @@ Path trinketPath(BadgeKind kind) => switch (kind) {
   BadgeKind.prompts => _key(),
   BadgeKind.weekends => _pocketWatch(),
 }.shift(Offset(0, _settle(kind))).transform(_scale(0.01));
+
+final Map<BadgeKind, Path> _trinketPaths = {};
 
 /// How far each trinket is lowered from where it's drawn, so its base sits
 /// down in the nest.
