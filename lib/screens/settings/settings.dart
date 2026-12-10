@@ -1,4 +1,5 @@
 import 'package:chirp_journal/widgets/profile_image.dart';
+import 'package:chirp_journal/screens/settings/location_settings.dart';
 import 'package:chirp_journal/screens/settings/sync_settings.dart';
 import 'package:chirp_journal/screens/settings/import_export.dart';
 import 'package:chirp_journal/screens/settings/info.dart';
@@ -77,6 +78,8 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           return const NotificationScreen();
                         case 'appearance':
                           return const AppearanceScreen();
+                        case 'location':
+                          return const LocationSettingsScreen();
                         case 'backup & restore':
                           return const SyncSettingsScreen();
                         case 'import/export':
@@ -263,6 +266,16 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                         selectedPageValue: 'appearance',
                         onTap: () {
                           selectedPage.value = 'appearance';
+                          setState(() {});
+                        },
+                        selectedPage: selectedPage,
+                      ),
+                      CustomListTile(
+                        leadingIcon: Icons.place_outlined,
+                        title: 'Location',
+                        selectedPageValue: 'location',
+                        onTap: () {
+                          selectedPage.value = 'location';
                           setState(() {});
                         },
                         selectedPage: selectedPage,
