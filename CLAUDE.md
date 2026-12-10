@@ -100,6 +100,12 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/services/prompts.dart` | Today's prompt: `moodLean` (silent lean from the latest mood), `promptForDay` (from the date, skips prompts used in 90 days), `shuffleOrder` |
 | `lib/widgets/prompts/` | Home's `DailyPromptCard`, the blank-page `PromptSuggestion` and the `PromptHeader` above an entry |
 | `lib/screens/prompts/` | Prompt library screen (`/prompts`, drawer item "Prompts"); tapping one calls `AppActions.startEntryFromPrompt` |
+| `lib/services/pdf/` | PDF export: `delta_to_pdf.dart` (Quill text to PDF blocks), `entry_print.dart` (what one entry prints under the options), `journal_pdf.dart` (the document), `pdf_options.dart` (options, ranges, which entries), `pdf_images.dart` (photo resize, Nib face PNG) |
+| `lib/widgets/pdf/` | Share/Export as PDF sheet (`sharePdfForEntry`, `showExportPdfSheet`) and the preview screen |
+| `lib/services/places.dart` | `Places`: save a place on new entries, fill from photo GPS, the "Find places from your photos" sweep, `formatPlaceName`, `photoGps`. Location goes through a swappable `LocationSource` |
+| `lib/screens/map/` | `/map` (`MapScreen`, MapLibre + OpenFreeMap, clustered pins), `map_data.dart` (pure helpers), stack sheet, pick-on-map screen |
+| `lib/widgets/place_sheet.dart` | The editor's place sheet: rename, use where I am, choose on map, remove |
+| `lib/screens/settings/location_settings.dart` | Settings › Location: Save places, Look up place names, Find places from your photos |
 
 ### Navigation flow
 
@@ -110,6 +116,7 @@ MainWrapper
                           ├─ detail pane → Journal (entry editor)
                           ├─ + button → Entry | Rant (/rant, full screen) | Tea
                           ├─ drawer → /private (PrivateScreen, after unlock)
+                          ├─ drawer → /map (MapScreen)
                           └─ drawer → /moods (MoodsScreen) or /prompts (PromptsScreen)
                                         └─ /journal (JournalPage, via openEntry) → Journal
 ```

@@ -393,18 +393,29 @@ Spec: `docs/superpowers/specs/2026-12-09-rant-and-tea-design.md`. Drafts are in 
 - Older app versions on another phone don't hide private entries and drop `kind` and `people` when they edit an entry. Accepted: updating your own phones closes the gap.
 - Next: try it on a phone, then fix what turns up.
 
-Rest of Phase 3, in this order (3.5 to 3.7):
+### 3.5 PDF export (done, tested on the Pixel_8 emulator, not yet on a phone)
 
-- **PDF**: share one entry as a PDF and export a date range or the whole journal as one PDF, with photos. `lib/services/pdf_create.dart` is the starting point.
-- **Map**: a full-screen map of every entry that has a location. `lib/screens/map/map.dart` is a placeholder today.
-  - Do this first: right now only imported entries have coordinates, because the editor never saves a location and the app has no location package. Add `geolocator` (plus `geocoding` to fill `address`). Save the current location when a new entry is created, behind a setting that is off until the user allows location access. Let the user change or remove an entry's place from the editor.
-  - Open it from a new "Map" item in the side nav (`lib/widgets/drawers_widget.dart`).
-  - Use an open-source map, not Google Maps (the app has no Maps API key any more): for example `flutter_map` with OpenStreetMap-based tiles from a provider whose terms allow app use, or MapLibre. Decide before starting. Show the user's location as the usual blue dot when location permission is granted. Open centered on the user, or fit all pins on screen if permission is denied.
-  - One pin per entry, placed at its `latitude` and `longitude`, in the theme's accent color.
-  - Pins that are close together merge into one stack as the user zooms out and split apart again as they zoom in. A stack of more than one entry shows the number of entries on the pin. A single entry shows no number.
-  - Tapping a single pin opens the entry. Tapping a stack opens a bottom sheet listing its entries, newest first.
-  - Use the map package's clustering plugin if it has one (for example `flutter_map_marker_cluster`). If its cluster icons can't be styled to match, group the pins in Dart and draw the count onto the marker.
-  - If no entries have a location, show an empty state explaining how to turn on saving locations.
+Spec: `docs/superpowers/specs/2026-12-10-pdf-and-map-design.md`. Text conversion, what prints, and the builder are in `lib/services/pdf/`; the options sheet and preview in `lib/widgets/pdf/`. Fonts (Inter, Noto Emoji, SIL OFL) are bundled in `.assets/fonts/pdf/` so PDFs build offline.
+
+- **Why**: to share entries with friends and keep a printed copy.
+- **Share one entry**: editor, Share, "Share as PDF". A sheet picks what goes in: Photos and Mood on; Place, People and Labels off by default. Choices are remembered on the phone.
+- **Export**: Settings, Import & export, "Export as PDF". Range: this month, this year, all, or chosen dates. Everything on except "Include private entries". Drafts never go in.
+- **Layout**: A4 (Letter in the US and Canada), 2 cm margins, "N of M" page numbers, a cover page for exports. Oldest first; each day starts with a date heading that never sits alone at a page's foot. Each entry prints time, Rant/Tea label, place/labels/people, Nib's face with the mood and feelings, the prompt, the text (headings, lists, checklists, quotes, code, links), photos (one full width or two per row, resized to 1600 px) and a count of videos and voice notes. No mood backgrounds.
+- A preview screen offers Share and Print.
+
+### 3.6 Places and the map (done, tested on the Pixel_8 emulator, not yet on a phone)
+
+Spec: same as 3.5. Places are in `lib/services/places.dart`, the map in `lib/screens/map/`, the editor's place sheet in `lib/widgets/place_sheet.dart`, settings in `lib/screens/settings/location_settings.dart`.
+
+- **Settings, Location**: "Save places" (`AppData.saveLocation`, HiveField 26, off by default; turning it on asks for location permission) and "Look up place names" (`AppData.lookUpPlaceNames`, HiveField 27, on; names come from the phone's geocoder, which on Android asks Google; off keeps coordinates and typed names only).
+- **New entries** dated today take the phone's position when Save places is on. A photo added to an entry with no place gives it the photo's location.
+- **Find places from your photos** (Settings, Location; the map's menu and empty state): a one-time sweep over every kept entry (private too) with photos and no place. Never overwrites a place. Photos picked from the gallery often have their location removed, and the result says so.
+- **Editing**: tap the place in the editor's header or "Place" in its menu: rename, use where I am now, choose on map, remove.
+- **Map** (drawer item "Map", `/map`): MapLibre with OpenFreeMap tiles (no key, OpenStreetMap data). Pins in the accent colour; nearby pins group into numbered stacks. Tap a pin to open the entry, a stack for a sheet of its entries, newest first. Opens on the user (blue dot) when location is allowed, else fits all pins. Private entries and drafts never show. Empty state offers turning on Save places and finding places from photos.
+- Android needs AGP 8.9.1 for `maplibre_gl` (androidx.core 1.17).
+
+Rest of Phase 3:
+
 - **Streaks and badges**: badges for milestones. A full-screen streak dialog when a streak is about to end and when it is restored. Streak notifications are part of Phase 1.4.
 
 ---
