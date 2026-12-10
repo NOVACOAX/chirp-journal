@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:chirp_journal/models/app_data_model.dart';
+import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/services/controllers.dart';
+import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
@@ -121,6 +125,55 @@ class Places {
     return result;
   }
 
+  /// Gives the new entry [entryId] the phone's position, when Save places
+  /// is on and the entry is dated today (a calendar entry for another day
+  /// wasn't written here). The fix can take seconds, so the entry is looked
+  /// up again before writing: one discarded or let go meanwhile stays gone,
+  /// and a place set meanwhile is kept.
+  Future<void> stampNew(String entryId) async {
+    try {
+      if (!appData.value.saveLocation) return;
+      final start = findEntry(entryId);
+      if (start == null || start.isDeleted || hasPlace(start)) return;
+      if (!_isToday(start.timestamp)) return;
+      if (await source.access() != LocationAccess.granted) return;
+      final fix = await source.currentFix();
+      if (fix == null) return;
+      await _apply(entryId, fix);
+    } catch (_) {
+      // * A missing place is never worth an error.
+    }
+  }
+
+  /// Fills a missing place on [entry] from the first of [imageNames] whose
+  /// photo has GPS, when Save places is on. Call after the photos are saved.
+  Future<void> fillFromPhotos(
+    JournalModel entry,
+    List<String> imageNames,
+  ) async {
+    try {
+      final id = entry.id;
+      if (!appData.value.saveLocation || id == null || hasPlace(entry)) return;
+      final fix = await firstPhotoGps(imageNames);
+      if (fix == null) return;
+      await _apply(id, fix);
+    } catch (_) {}
+  }
+
+  /// Writes [fix] (and its name, if lookups are on) to entry [id] unless it
+  /// is gone or already has a place by then.
+  Future<bool> _apply(String id, PlaceFix fix) async {
+    final name = await nameFor(fix.lat, fix.lon);
+    final e = findEntry(id);
+    if (e == null || e.isDeleted || hasPlace(e)) return false;
+    e
+      ..latitude = fix.lat
+      ..longitude = fix.lon;
+    if (name != null && (e.address?.trim().isEmpty ?? true)) e.address = name;
+    await JournalEntriesController.instance.saveEntriesToLocalStorage(e);
+    return true;
+  }
+
   /// Turns Save places off if permission was taken away since it was
   /// turned on. Returns whether it is on afterwards.
   Future<bool> checkSavePlaces() async {
@@ -129,6 +182,40 @@ class Places {
     await saveAppData(appData.value..saveLocation = false);
     return false;
   }
+}
+
+/// Whether [e] already has coordinates.
+bool hasPlace(JournalModel e) => e.latitude != null && e.longitude != null;
+
+bool _isToday(DateTime? t) {
+  if (t == null) return false;
+  final now = DateTime.now();
+  return t.year == now.year && t.month == now.month && t.day == now.day;
+}
+
+/// EXIF sits at the start of a JPEG; reading this much is enough.
+const _exifWindow = 256 * 1024;
+
+/// GPS from the first stored photo in [imageNames] that has it.
+Future<PlaceFix?> firstPhotoGps(List<String> imageNames) async {
+  final dir = appData.value.directory;
+  if (dir == null || dir.isEmpty) return null;
+  for (final name in imageNames) {
+    if (name.isEmpty) continue;
+    final f = File('$dir/media/images/$name');
+    try {
+      if (!await f.exists()) continue;
+      final raf = await f.open();
+      try {
+        final bytes = await raf.read(_exifWindow);
+        final fix = photoGps(bytes);
+        if (fix != null) return fix;
+      } finally {
+        await raf.close();
+      }
+    } catch (_) {}
+  }
+  return null;
 }
 
 final _houseNumber = RegExp(r'^\d+[a-zA-Z]?$');

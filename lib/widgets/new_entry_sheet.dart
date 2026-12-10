@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
@@ -5,6 +7,7 @@ import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/variables.dart';
+import 'package:chirp_journal/services/places.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -58,6 +61,7 @@ Future<void> startEntry(
     case NewEntryKind.rant:
       final rant = _newEntry(kind: 'rant');
       DraftEntries.start(rant);
+      unawaited(Places.instance.stampNew(rant.id!));
       await Get.toNamed(RouteClass.rant, arguments: rant.id);
     case NewEntryKind.tea:
       await createTeaEntry(page: page, button: button);
@@ -93,6 +97,7 @@ Future<void> _createEntry(
 }) async {
   NewEntries.mark(entry.id!);
   await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
+  unawaited(Places.instance.stampNew(entry.id!));
   selectedEntryId.value = entry.id!;
   Analytics.logEntryCreate(
     page: page ?? NewEntryPageType.home,

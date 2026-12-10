@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chirp_journal/config/quick_actions.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/analytics.dart';
@@ -13,6 +15,7 @@ import 'package:get/get.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/services/prompt_library.dart';
 import 'package:chirp_journal/widgets/new_entry_sheet.dart';
+import 'package:chirp_journal/services/places.dart';
 
 /// Actions started from outside the app's own screens: notification taps
 /// and home-screen quick actions.
@@ -109,6 +112,7 @@ class AppActions {
     attachMedia(entry, media);
     NewEntries.mark(entry.id!);
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
+    unawaited(_placeNewMediaEntry(entry, media));
     selectedEntryId.value = entry.id!;
     Analytics.logEntryCreate(
       page: NewEntryPageType.home,
@@ -126,6 +130,7 @@ class AppActions {
     );
     NewEntries.mark(entry.id!);
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
+    unawaited(Places.instance.stampNew(entry.id!));
     selectedEntryId.value = entry.id!;
     Analytics.logEntryCreate(
       page: NewEntryPageType.home,
@@ -150,6 +155,7 @@ class AppActions {
     );
     NewEntries.mark(entry.id!);
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
+    unawaited(Places.instance.stampNew(entry.id!));
     if (overCurrentScreen) {
       openEntry(entry.id!);
     } else {
@@ -167,4 +173,16 @@ class AppActions {
     final matches = onThisDayEntries(journalEntriesList, DateTime.now());
     if (matches.isNotEmpty) selectedEntryId.value = matches.first.id!;
   }
+}
+
+/// A photo's own location beats where the phone is now; fall back to the
+/// phone only when no photo has one.
+Future<void> _placeNewMediaEntry(
+  JournalModel entry,
+  CapturedMedia media,
+) async {
+  if (media.kind == Filetype.image) {
+    await Places.instance.fillFromPhotos(entry, media.names);
+  }
+  await Places.instance.stampNew(entry.id!);
 }

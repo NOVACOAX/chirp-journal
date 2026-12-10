@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
@@ -12,6 +14,7 @@ import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/local_thumbnail.dart';
+import 'package:chirp_journal/services/places.dart';
 import 'package:scrollable_clean_calendar/controllers/clean_calendar_controller.dart';
 import 'package:scrollable_clean_calendar/scrollable_clean_calendar.dart';
 import 'package:scrollable_clean_calendar/utils/enums.dart';
@@ -70,6 +73,7 @@ class _CalendarState extends State<Calendar> {
                   NewEntries.mark(newEntry.id!);
                   await JournalEntriesController.instance
                       .saveEntriesToLocalStorage(newEntry);
+                  unawaited(Places.instance.stampNew(newEntry.id!));
                   Navigator.of(Get.overlayContext!).pop();
                   Analytics.logEntryCreate(
                     page: NewEntryPageType.calendar,

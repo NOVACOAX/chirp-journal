@@ -41,6 +41,7 @@ import 'package:chirp_journal/services/prompt_library.dart';
 import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/services/tea.dart';
 import 'package:chirp_journal/widgets/people_chips.dart';
+import 'package:chirp_journal/services/places.dart';
 
 class Journal extends StatefulWidget {
   final String entryId;
@@ -408,7 +409,10 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
     }
     if (imageList.isNotEmpty) {
       entry.value!.images = [...(entry.value!.images ?? []), ...imageList];
-      JournalEntriesController().saveEntriesToLocalStorage(entry.value);
+      await JournalEntriesController().saveEntriesToLocalStorage(entry.value);
+      unawaited(
+        Places.instance.fillFromPhotos(entry.value!, imageList.cast<String>()),
+      );
       Analytics.logAddMedia(type: FileSelectType.image);
     }
     return null;

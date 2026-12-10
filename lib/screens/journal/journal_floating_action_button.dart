@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 import 'package:get/get.dart';
@@ -5,6 +7,7 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/entry_media.dart';
 import 'package:chirp_journal/shared/variables.dart';
+import 'package:chirp_journal/services/places.dart';
 
 class JournalFAB extends StatelessWidget {
   final JournalModel entry;
@@ -88,5 +91,8 @@ class JournalFAB extends StatelessWidget {
     if (media.isEmpty) return;
     attachMedia(entry, media);
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
+    if (media.kind == Filetype.image) {
+      unawaited(Places.instance.fillFromPhotos(entry, media.names));
+    }
   }
 }
