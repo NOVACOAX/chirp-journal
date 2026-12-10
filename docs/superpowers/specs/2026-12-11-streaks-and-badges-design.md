@@ -183,8 +183,8 @@ miss it" when one is held. (My call.)
 ## Full-screen moments
 
 Each is a full-screen route with Nib, a title, one line, and one or two
-buttons. Only one shows at a time; if several are due, they queue in the order
-below, and the rest wait for the next check.
+buttons. Only one shows at a time; if several are due, they show one after
+another in the order below.
 
 | Moment | When | Nib | Buttons |
 |---|---|---|---|
