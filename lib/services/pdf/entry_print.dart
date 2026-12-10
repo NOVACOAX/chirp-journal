@@ -58,7 +58,7 @@ EntryPrint entryPrint(
   final score = o.mood ? moodScore(e.mood) : null;
   final feelingIds = o.mood ? e.feelings : const <String>[];
   final moodParts = [
-    ?score?.word,
+    if (score != null) score.word,
     if (feelingIds.isNotEmpty) feelingIds.join(', '),
   ];
 

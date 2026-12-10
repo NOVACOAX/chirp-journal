@@ -70,7 +70,7 @@ class _PdfOptionsSheetState extends State<PdfOptionsSheet> {
   }
 
   List<JournalModel> _entries(PdfOptions o) {
-    if (!_export) return [?widget.entry];
+    if (!_export) return [if (widget.entry != null) widget.entry!];
     DateTime? earliest;
     for (final e in allJournalEntries) {
       final t = e.timestamp;
