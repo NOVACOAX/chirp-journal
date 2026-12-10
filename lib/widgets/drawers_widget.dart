@@ -86,6 +86,14 @@ class AppDrawers {
               searchController.openView();
             },
           ),
+          ListTile(
+            leading: const Icon(Icons.map_outlined),
+            title: Text('Map', style: Get.theme.textTheme.titleMedium),
+            onTap: () {
+              Navigator.of(Get.overlayContext!).pop();
+              Get.toNamed(RouteClass.map);
+            },
+          ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.info_outline),

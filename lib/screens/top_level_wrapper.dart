@@ -12,7 +12,6 @@ import 'package:chirp_journal/screens/calendar/calendar.dart';
 import 'package:chirp_journal/screens/home/home.dart';
 import 'package:chirp_journal/screens/journal/journal.dart';
 import 'package:chirp_journal/screens/media/media.dart';
-// import 'package:chirp_journal/screens/map/map.dart';
 import 'package:chirp_journal/screens/other/entry_list.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';

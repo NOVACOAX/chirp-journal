@@ -14,7 +14,7 @@ import 'package:chirp_journal/screens/private/private_screen.dart';
 import 'package:chirp_journal/screens/prompts/prompts_screen.dart';
 import 'package:chirp_journal/screens/rant/rant_page.dart';
 // import 'package:chirp_journal/screens/media/media.dart';
-import 'package:chirp_journal/screens/map/map.dart';
+import 'package:chirp_journal/screens/map/map_screen.dart';
 import 'package:chirp_journal/screens/other/image_generation.dart';
 import 'package:chirp_journal/screens/auth/welcome.dart';
 import 'package:chirp_journal/screens/settings/info.dart';
@@ -190,7 +190,7 @@ class RouteClass {
     ),
     GetPage(
       name: map,
-      page: () => const MapWidget(),
+      page: () => const MapScreen(),
       middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.fadeIn,
     ),
