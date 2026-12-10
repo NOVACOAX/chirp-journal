@@ -2,45 +2,16 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/services/new_entries.dart';
+import 'package:chirp_journal/services/tea_headings.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/mood/mood_prompt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 
+export 'tea_headings.dart' show teaUpdateHeading;
+
 /// Tea (gossip) entries: dated updates, the people in an entry, and the
 /// question asked as a new tea entry is closed.
-
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-const _updatePrefix = 'Update · ';
-
-String _two(int n) => n.toString().padLeft(2, '0');
-
-bool _sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
-
-/// "Update · 12 Dec 2026", or "Update · 12 Dec 2026, 14:05" when
-/// [lastUpdate] was the same day, so two updates that day can be told apart.
-String teaUpdateHeading(DateTime now, {DateTime? lastUpdate}) {
-  final date = '${now.day} ${_months[now.month - 1]} ${now.year}';
-  final withTime = lastUpdate != null && _sameDay(lastUpdate, now);
-  return withTime
-      ? '$_updatePrefix$date, ${_two(now.hour)}:${_two(now.minute)}'
-      : '$_updatePrefix$date';
-}
 
 /// Adds an update heading (header 3, [teaUpdateHeading]) on a new line at
 /// the end of [c]'s document, then a blank line with the cursor on it.
@@ -73,10 +44,6 @@ void addTeaUpdate(
   c.updateSelection(TextSelection.collapsed(offset: blank), ChangeSource.local);
 }
 
-final _headingPattern = RegExp(
-  r'^Update · (\d{1,2}) ([A-Z][a-z]{2}) (\d{4})(?:, (\d{2}):(\d{2}))?$',
-);
-
 /// When the last update heading in [d] was written: that day at midnight
 /// when the heading has no time. Null when there is none.
 DateTime? lastTeaUpdate(Document d) {
@@ -84,19 +51,8 @@ DateTime? lastTeaUpdate(Document d) {
   for (final node in d.root.children) {
     if (node is! Line) continue;
     if (node.style.attributes[Attribute.header.key]?.value != 3) continue;
-    final match = _headingPattern.firstMatch(
-      node.toPlainText().replaceAll('\n', ''),
-    );
-    if (match == null) continue;
-    final month = _months.indexOf(match.group(2)!) + 1;
-    if (month == 0) continue;
-    last = DateTime(
-      int.parse(match.group(3)!),
-      month,
-      int.parse(match.group(1)!),
-      int.parse(match.group(4) ?? '0'),
-      int.parse(match.group(5) ?? '0'),
-    );
+    final at = parseTeaUpdateHeading(node.toPlainText().replaceAll('\n', ''));
+    if (at != null) last = at;
   }
   return last;
 }
