@@ -193,19 +193,21 @@ void main() {
     });
 
     test('the next freeze needs 7 more written days after a frozen one', () {
-      final six = computeStreak({
-        ...run(d(5), d(11)),
-        ...run(d(13), d(18)),
-      }, DateTime(2026, 12, 18, 20));
-      expect(six.days[d(12)], StreakDay.frozen);
-      expect(six.freezes, 0);
+      // * 1–10 earns a freeze on the 7th, 11 spends it. Without the reset,
+      // * run would reach 14 on the 15th and earn another.
+      final four = computeStreak({
+        ...run(d(1), d(10)),
+        ...run(d(12), d(15)),
+      }, DateTime(2026, 12, 15, 20));
+      expect(four.days[d(11)], StreakDay.frozen);
+      expect(four.freezes, 0);
       final seven = computeStreak({
-        ...run(d(5), d(11)),
-        ...run(d(13), d(19)),
-      }, now);
+        ...run(d(1), d(10)),
+        ...run(d(12), d(18)),
+      }, DateTime(2026, 12, 18, 20));
       expect(seven.freezes, 1);
-      expect(seven.current, 14);
-      expect(seven.currentStart, d(5));
+      expect(seven.current, 17);
+      expect(seven.currentStart, d(1));
     });
 
     test('a gap with no freeze ends the streak; longest keeps the old run', () {
