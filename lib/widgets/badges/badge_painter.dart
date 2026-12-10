@@ -76,7 +76,7 @@ const Color unearnedMetal = Color(0xFFDDDDDD);
 const List<List<(double, double, double)>> _sparkles = [
   [(75, 13, 14)],
   [(76, 12, 16), (15.5, 25.5, 11)],
-  [(77, 11, 18), (14, 24, 12), (79, 55, 10)],
+  [(77, 11, 18), (14, 24, 12), (89, 42, 10)],
 ];
 
 /// Draws one badge: the trinket in its metal, tucked in the nest, with

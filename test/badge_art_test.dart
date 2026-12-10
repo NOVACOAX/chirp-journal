@@ -1,6 +1,9 @@
+import 'dart:ui' show PictureRecorder;
+
 import 'package:chirp_journal/services/badges.dart';
 import 'package:chirp_journal/widgets/badges/badge_art.dart';
 import 'package:chirp_journal/widgets/badges/badge_painter.dart';
+import 'package:chirp_journal/widgets/badges/trinkets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -146,6 +149,49 @@ void main() {
         for (var i = 0; i < 3; i++) {
           final s = sparkleScale(Duration(milliseconds: ms), i);
           expect(s, inInclusiveRange(0.35, 1));
+        }
+      }
+    });
+  });
+
+  group('trinkets', () {
+    for (final kind in BadgeKind.values) {
+      test('${kind.name} has a metal outline inside the unit box', () {
+        final b = trinketPath(kind).getBounds();
+        expect(b.isEmpty, isFalse);
+        expect(b.width, greaterThan(0.3));
+        expect(b.height, greaterThan(0.3));
+        expect(b.left, greaterThanOrEqualTo(0));
+        expect(b.top, greaterThanOrEqualTo(0));
+        expect(b.right, lessThanOrEqualTo(1));
+        expect(b.bottom, lessThanOrEqualTo(1));
+      });
+    }
+
+    test('every kind has its own trinket', () {
+      // Sample a grid of points: each trinket covers a different set.
+      String coverage(BadgeKind kind) {
+        final path = trinketPath(kind);
+        final buffer = StringBuffer();
+        for (var y = 0.025; y < 1; y += 0.05) {
+          for (var x = 0.025; x < 1; x += 0.05) {
+            buffer.write(path.contains(Offset(x, y)) ? '#' : '.');
+          }
+        }
+        return buffer.toString();
+      }
+
+      final shapes = {for (final k in BadgeKind.values) coverage(k)};
+      expect(shapes, hasLength(BadgeKind.values.length));
+    });
+
+    test('details paint for every kind, tier and unearned', () {
+      for (final kind in BadgeKind.values) {
+        for (final tier in [...BadgeTier.values, null]) {
+          final recorder = PictureRecorder();
+          final canvas = Canvas(recorder);
+          paintTrinketDetails(canvas, const Size(76, 76), kind, tier);
+          recorder.endRecording().dispose();
         }
       }
     });
