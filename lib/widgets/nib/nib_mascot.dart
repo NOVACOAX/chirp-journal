@@ -304,6 +304,22 @@ class NibMascot extends StatefulWidget {
     );
   }
 
+  /// Paints [expression] at rest into [size] on [canvas], for images made
+  /// outside the widget tree (the PDF's mood faces).
+  static void paintStill(
+    Canvas canvas,
+    Size size,
+    NibExpression expression, {
+    bool closeUp = true,
+  }) {
+    final clip = _clipFor(expression);
+    _NibPainter(
+      clip.frame(clip.rest),
+      null,
+      _viewFor(expression, closeUp),
+    ).paint(canvas, size);
+  }
+
   /// Length of the main cycle and the optional intro, for exports.
   @visibleForTesting
   static (Duration, Duration?) durationOf(
