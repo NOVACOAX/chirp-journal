@@ -357,8 +357,21 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
   /// by pasting can be what makes a new entry worth asking about.
   Worker? _entriesWorker;
 
+  /// The place the editor last drew, to rebuild only when it changes.
+  String? _shownPlace;
+
+  static String _placeKey(JournalModel? e) =>
+      '${e?.latitude},${e?.longitude},${e?.address}';
+
   void _onEntriesChanged(int _) {
-    if (_moodCardOpen || !widget.isTwoPane || !mounted) return;
+    if (!mounted) return;
+    // * Places.stampNew names a new entry's place after it opens: show it.
+    final place = _placeKey(entry.value);
+    if (place != _shownPlace) {
+      _shownPlace = place;
+      setState(() {});
+    }
+    if (_moodCardOpen || !widget.isTwoPane) return;
     _maybeOpenMoodCard();
     if (_moodCardOpen) setState(() {});
   }
@@ -458,6 +471,7 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
         (_) => _keepDraftText(),
       );
     }
+    _shownPlace = _placeKey(entry.value);
     _entriesWorker = ever(entryRevision, _onEntriesChanged);
   }
 

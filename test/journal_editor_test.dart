@@ -87,6 +87,24 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   }
 
+  group('Place', () {
+    testWidgets('shows a place saved while the entry is open', (tester) async {
+      await show(tester, open: true);
+      expect(find.text('Kew Gardens'), findsNothing);
+
+      // What Places.stampNew does when the fix arrives: changes the entry
+      // and saves it, and every save bumps entryRevision.
+      journalEntriesList.first
+        ..latitude = 51.47
+        ..longitude = -0.29
+        ..address = 'Kew Gardens';
+      entryRevision.value++;
+      await tester.pump();
+
+      expect(find.text('Kew Gardens'), findsOneWidget);
+    });
+  });
+
   group('Journal closing', () {
     testWidgets('does not save an entry that was only looked at', (
       tester,
