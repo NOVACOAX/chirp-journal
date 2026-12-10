@@ -92,4 +92,14 @@ class AppData extends HiveObject {
   /// Make every new tea entry private.
   @HiveField(25, defaultValue: false)
   bool alwaysPrivateTea = false;
+
+  /// Save where the writer is on new entries, and fill a missing place
+  /// from added photos. Off until the writer turns it on.
+  @HiveField(26, defaultValue: false)
+  bool saveLocation = false;
+
+  /// Turn coordinates into a place name with the phone's geocoder (on
+  /// Android that asks Google). Off keeps coordinates and typed names only.
+  @HiveField(27, defaultValue: true)
+  bool lookUpPlaceNames = true;
 }

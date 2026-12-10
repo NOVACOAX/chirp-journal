@@ -30,6 +30,8 @@
 		<string>Chirp Journal needs permission to access your calendar.</string> -->
 		<key>NSCameraUsageDescription</key>
 		<string>Chirp Journal needs permission to access your camera to take photos and record videos.</string>
+		<key>NSLocationWhenInUseUsageDescription</key>
+		<string>Chirp saves where you write when you turn on Save places.</string>
 		<key>NSMicrophoneUsageDescription</key>
 		<string>Chirp Journal needs permission to access your microphone to record audio for videos or
 			voice notes.</string>

@@ -43,7 +43,6 @@ import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/services/storage.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:path/path.dart' as path;
-import 'package:pdf/widgets.dart' as pw;
 import 'package:side_sheet/side_sheet.dart';
 import 'package:get_thumbnail_video/video_thumbnail.dart';
 
@@ -2106,127 +2105,66 @@ class AppFunctions {
     }
   }
 
-  /// The `exportJournal` function exports journal entries either as a PDF file or a zip file containing
-  /// JSON data and media files.
-  ///
-  /// Args:
-  ///   exportPDF (bool): The `exportJournal` function is responsible for exporting journal entries
-  /// either as a PDF file or a ZIP file containing JSON data and media files. Defaults to false.
-  ///
-  /// Returns:
-  ///   The `exportJournal` function returns a `Future<void>`.
-  Future<void> exportJournal({bool exportPDF = false}) async {
+  /// Exports the journal as a zip of JSON data and media files. PDF
+  /// exports live in `lib/services/pdf/`.
+  Future<void> exportJournal() async {
     try {
       File? createdFile;
-      if (exportPDF) {
-        // * Export as pdf
-        DialogHelper.hideLoading();
-        return;
-        // ignore: dead_code
-        final pdf = pw.Document();
+      File? jsonFile;
+      // * Convert the journal entries to a list of maps
+      List<Map<String, dynamic>> journalEntries = allJournalEntries
+          .map((journalEntry) => journalEntry.toJson())
+          .toList();
 
-        // * Add journal entries to the PDF
-        for (JournalModel journalEntry in allJournalEntries) {
-          pdf.addPage(
-            pw.Page(
-              build: (pw.Context context) {
-                return pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text('Journal Entry ID: ${journalEntry.id}'),
-                    pw.Text('Content: ${journalEntry.json ?? ""}'),
-                    pw.Text(
-                      'Images: ${journalEntry.images?.join(", ") ?? "None"}',
-                    ),
-                    pw.Text(
-                      'Videos: ${journalEntry.videos?.join(", ") ?? "None"}',
-                    ),
-                    pw.Text(
-                      'Audio: ${journalEntry.audio?.join(", ") ?? "None"}',
-                    ),
-                    pw.Text(
-                      'Labels: ${journalEntry.labels?.join(", ") ?? "None"}',
-                    ),
-                    pw.Text(
-                      'Location: ${journalEntry.latitude}, ${journalEntry.longitude}',
-                    ),
-                    pw.Text('Address: ${journalEntry.address ?? ""}'),
-                    pw.Text('Timestamp: ${journalEntry.timestamp}'),
-                    pw.Text('Last Backup: ${journalEntry.lastBackup}'),
-                    pw.Text('Favorite: ${journalEntry.favorite}'),
-                    pw.Text('Local Changes: ${journalEntry.localChanges}'),
-                    pw.SizedBox(height: 20),
-                  ],
-                );
-              },
-            ),
-          );
-        }
+      // * Encode the list to JSON
+      String jsonString = jsonEncode(journalEntries);
 
-        // * Get the directory to save the file
-        Directory directory = await getApplicationDocumentsDirectory();
-        String pdfFilePath = '${directory.path}/journal_entries.pdf';
+      // * Create a JSON file
+      Directory directory = await getApplicationDocumentsDirectory();
+      String path = '${directory.path}/journal_entries.json';
 
-        // * Write the PDF to a file
-        createdFile = File(pdfFilePath);
-        await createdFile.writeAsBytes(await pdf.save());
-      } else {
-        File? jsonFile;
-        // * Convert the journal entries to a list of maps
-        List<Map<String, dynamic>> journalEntries = allJournalEntries
-            .map((journalEntry) => journalEntry.toJson())
-            .toList();
+      // * Write the JSON string to the file
+      jsonFile = File(path);
+      await jsonFile.writeAsString(jsonString);
 
-        // * Encode the list to JSON
-        String jsonString = jsonEncode(journalEntries);
-
-        // * Create a JSON file
-        Directory directory = await getApplicationDocumentsDirectory();
-        String path = '${directory.path}/journal_entries.json';
-
-        // * Write the JSON string to the file
-        jsonFile = File(path);
-        await jsonFile.writeAsString(jsonString);
-
-        // * Create a zip encoder
-        final encoder = ZipFileEncoder();
-        final now = DateTime.now();
-        final formattedDate =
-            '${now.day.toString().padLeft(2, '0')}-${now.month.toString().padLeft(2, '0')}-${now.year}';
-        String zipFilePath =
-            '${directory.path}/chirp_journal_entries_$formattedDate.zip';
-        encoder.create(zipFilePath);
-        await encoder.addFile(jsonFile);
-        // * Its own file: journal_entries.json stays a list older versions
-        // * can import.
-        final letGoFile = File('${directory.path}/$letGoExportName');
-        await letGoFile.writeAsString(letGoExportJson(LetGoLog.instance.times));
-        await encoder.addFile(letGoFile, letGoExportName);
-        Directory? mediaDirectory;
-        if (appData.value.directory != null) {
-          mediaDirectory = Directory(appData.value.directory!);
-        }
-        if (mediaDirectory != null) {
-          mediaDirectory = Directory('${mediaDirectory.path}/media');
-          if (await mediaDirectory.exists()) {
-            // * Add files one by one so cached calendar thumbnails
-            // * (`*_150_resized.png`) stay out of the export.
-            final String mediaParent = mediaDirectory.parent.path;
-            await for (final entity in mediaDirectory.list(recursive: true)) {
-              if (entity is! File || isDerivedThumbnail(entity.path)) continue;
-              final String zipName = entity.path
-                  .substring(mediaParent.length + 1)
-                  .replaceAll(Platform.pathSeparator, '/');
-              await encoder.addFile(entity, zipName);
-            }
+      // * Create a zip encoder
+      final encoder = ZipFileEncoder();
+      final now = DateTime.now();
+      final formattedDate =
+          '${now.day.toString().padLeft(2, '0')}-${now.month.toString().padLeft(2, '0')}-${now.year}';
+      String zipFilePath =
+          '${directory.path}/chirp_journal_entries_$formattedDate.zip';
+      encoder.create(zipFilePath);
+      await encoder.addFile(jsonFile);
+      // * Its own file: journal_entries.json stays a list older versions
+      // * can import.
+      final letGoFile = File('${directory.path}/$letGoExportName');
+      await letGoFile.writeAsString(letGoExportJson(LetGoLog.instance.times));
+      await encoder.addFile(letGoFile, letGoExportName);
+      Directory? mediaDirectory;
+      if (appData.value.directory != null) {
+        mediaDirectory = Directory(appData.value.directory!);
+      }
+      if (mediaDirectory != null) {
+        mediaDirectory = Directory('${mediaDirectory.path}/media');
+        if (await mediaDirectory.exists()) {
+          // * Add files one by one so cached calendar thumbnails
+          // * (`*_150_resized.png`) stay out of the export.
+          final String mediaParent = mediaDirectory.parent.path;
+          await for (final entity in mediaDirectory.list(recursive: true)) {
+            if (entity is! File || isDerivedThumbnail(entity.path)) continue;
+            final String zipName = entity.path
+                .substring(mediaParent.length + 1)
+                .replaceAll(Platform.pathSeparator, '/');
+            await encoder.addFile(entity, zipName);
           }
         }
-
-        encoder.closeSync();
-
-        // * Assign the created zip file to createdFile
-        createdFile = File(zipFilePath);
       }
+
+      encoder.closeSync();
+
+      // * Assign the created zip file to createdFile
+      createdFile = File(zipFilePath);
       if (createdFile.existsSync()) {
         File? file;
         Directory? directory;
@@ -2252,7 +2190,7 @@ class AppFunctions {
             print('Download directory: ${directory.path}');
           }
           file = File(
-            "${directory.path}${Platform.pathSeparator}$fileName.${exportPDF ? 'pdf' : 'zip'}",
+            "${directory.path}${Platform.pathSeparator}$fileName.zip",
           );
           if (!file.existsSync()) {
             await file.create(recursive: true);
@@ -2264,11 +2202,7 @@ class AppFunctions {
           await createdFile.copy(file.path);
           DialogHelper.hideLoading();
           DialogHelper.successSnackBar(body: 'Entries exported successfully');
-          Analytics.logExportJournal(
-            exportType: exportPDF
-                ? JournalExportType.pdf
-                : JournalExportType.zip,
-          );
+          Analytics.logExportJournal(exportType: JournalExportType.zip);
           return;
         } catch (e) {
           DialogHelper.hideLoading();

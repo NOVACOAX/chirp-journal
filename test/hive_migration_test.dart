@@ -151,6 +151,8 @@ void main() {
       expect(data.followSystemColors, isTrue);
       expect(data.customSeedColor, isNull);
       expect(data.askMoodOnNewEntry, isTrue);
+      expect(data.saveLocation, isFalse);
+      expect(data.lookUpPlaceNames, isTrue);
 
       // The defaulted lists must be growable so later code can add to them.
       data.addedMedia.add('a.png');
