@@ -301,6 +301,11 @@ sparkles, and no motion.
   fade back, one after another, on a ~2.8-second cycle.
 - Each badge in a grid starts at a different offset, so the grid never pulses
   in step.
+- **Trinket motion** (the writer asked for it after seeing the art): the
+  lantern's flame flickers gently (a small sway and a slight change in height,
+  never fully still and never jumpy), and the pocket watch's hands turn
+  slowly (the minute hand about one turn a minute, the hour hand in step with
+  it). No visible jump when the motion loop repeats.
 - All motion stops when the phone's "Remove animations" setting is on
   (`MediaQuery.disableAnimations`), and when the badge is off screen
   (`TickerMode`).
