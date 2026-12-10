@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/controllers.dart';
+import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:geocoding/geocoding.dart';
@@ -160,6 +161,93 @@ class Places {
     } catch (_) {}
   }
 
+  /// The one-time sweep behind "Find places from your photos": every kept
+  /// entry (private ones too) with photos and no place takes the first
+  /// photo location it finds; with lookups on, entries with coordinates but
+  /// no name get one. Works whether or not Save places is on, because the
+  /// writer asked for it. Never changes a place that is already set.
+  ///
+  /// Name lookups are spaced by [lookupGap] (iOS throttles them).
+  Future<BackfillResult> findPlacesFromPhotos({
+    void Function(int done, int total)? onProgress,
+    Duration lookupGap = const Duration(milliseconds: 1100),
+  }) async {
+    final lookups = appData.value.lookUpPlaceNames;
+    final needPlace = <String>[];
+    final needName = <String>[];
+    for (final e in allJournalEntries.toList()) {
+      final id = e.id;
+      if (id == null || e.isDeleted || DraftEntries.isDraft(id)) continue;
+      if (!hasPlace(e)) {
+        if (e.images?.isNotEmpty ?? false) needPlace.add(id);
+      } else if (lookups && (e.address?.trim().isEmpty ?? true)) {
+        needName.add(id);
+      }
+    }
+    final total = needPlace.length + needName.length;
+    var done = 0, found = 0, named = 0;
+    var looked = false;
+
+    Future<String?> name(double lat, double lon) async {
+      if (!lookups) return null;
+      if (looked && lookupGap > Duration.zero) {
+        await Future<void>.delayed(lookupGap);
+      }
+      looked = true;
+      return nameFor(lat, lon);
+    }
+
+    for (final id in needPlace) {
+      final e = findEntry(id);
+      if (e != null && !e.isDeleted && !hasPlace(e)) {
+        final fix = await firstPhotoGps(e.images ?? const []);
+        if (fix != null) {
+          final placeName = (e.address?.trim().isEmpty ?? true)
+              ? await name(fix.lat, fix.lon)
+              : null;
+          final now = findEntry(id);
+          if (now != null && !now.isDeleted && !hasPlace(now)) {
+            now
+              ..latitude = fix.lat
+              ..longitude = fix.lon;
+            if (placeName != null && (now.address?.trim().isEmpty ?? true)) {
+              now.address = placeName;
+            }
+            await JournalEntriesController.instance.saveEntriesToLocalStorage(
+              now,
+            );
+            found++;
+          }
+        }
+      }
+      onProgress?.call(++done, total);
+    }
+
+    for (final id in needName) {
+      final e = findEntry(id);
+      if (e != null && hasPlace(e) && (e.address?.trim().isEmpty ?? true)) {
+        final placeName = await name(e.latitude!, e.longitude!);
+        final now = findEntry(id);
+        if (placeName != null &&
+            now != null &&
+            !now.isDeleted &&
+            (now.address?.trim().isEmpty ?? true)) {
+          now.address = placeName;
+          await JournalEntriesController.instance.saveEntriesToLocalStorage(
+            now,
+          );
+          named++;
+        }
+      }
+      onProgress?.call(++done, total);
+    }
+    return BackfillResult(
+      checked: needPlace.length,
+      found: found,
+      named: named,
+    );
+  }
+
   /// Writes [fix] (and its name, if lookups are on) to entry [id] unless it
   /// is gone or already has a place by then.
   Future<bool> _apply(String id, PlaceFix fix) async {
@@ -182,6 +270,24 @@ class Places {
     await saveAppData(appData.value..saveLocation = false);
     return false;
   }
+}
+
+/// What "Find places from your photos" did.
+class BackfillResult {
+  const BackfillResult({
+    required this.checked,
+    required this.found,
+    required this.named,
+  });
+
+  /// Entries with photos and no place.
+  final int checked;
+
+  /// Of those, how many got a place from a photo.
+  final int found;
+
+  /// Entries that already had coordinates and got a name.
+  final int named;
 }
 
 /// Whether [e] already has coordinates.

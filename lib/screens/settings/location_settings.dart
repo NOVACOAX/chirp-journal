@@ -1,5 +1,6 @@
 import 'package:chirp_journal/services/places.dart';
 import 'package:chirp_journal/shared/variables.dart';
+import 'package:chirp_journal/widgets/places_backfill.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -129,7 +130,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
             subtitle: Text(
               'Give old entries a place from the location in their photos',
             ),
-            enabled: false,
+            onTap: runPhotoBackfillWithUi,
           ),
         ],
       ),
