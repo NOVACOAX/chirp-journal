@@ -12,7 +12,6 @@ import 'package:chirp_journal/services/drive_client.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/let_go_log.dart';
 import 'package:chirp_journal/services/sync/device_identity.dart';
-import 'package:chirp_journal/services/sync/drive_sync_backend.dart';
 import 'package:chirp_journal/services/sync/journal_crypto.dart';
 import 'package:chirp_journal/services/sync/server_client.dart';
 import 'package:chirp_journal/services/sync/server_sync_backend.dart';
@@ -212,6 +211,9 @@ class SyncService extends GetxService with WidgetsBindingObserver {
 
   /// The user signed out: forget everything about the last account.
   Future<void> signedOut() async {
+    // * Drive's folder belongs to the Google account: the next Chirp account
+    // * must choose one itself.
+    await signOutOfDrive();
     _debounceTimer?.cancel();
     _periodic?.cancel();
     status.clear();
@@ -285,8 +287,9 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     final previous = status[target];
     SyncBackend? backend;
     final uid = userData.value.id;
+    if (uid == null) return; // * Signed out meanwhile.
     try {
-      backend = await _open(target, interactive);
+      backend = await _open(target, uid, interactive);
       final engine = SyncEngine(
         backend: backend,
         entries: _HiveEntryStore(),
@@ -297,9 +300,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
         deviceName: deviceName,
         retiredDeviceIds: _retiredDeviceIds,
         // * Only this account's log: left out if it isn't open.
-        letGo: uid != null && LetGoLog.instance.uid == uid
-            ? _LetGoStore()
-            : null,
+        letGo: LetGoLog.instance.uid == uid ? _LetGoStore() : null,
       );
       if (backend is ServerSyncBackend) await _claimSession(backend.client);
       final lockFlagsKey = '${SyncTarget.server.name}/lockFlagsSent';
@@ -342,9 +343,13 @@ class SyncService extends GetxService with WidgetsBindingObserver {
       if (entry.privacyLevel > 0 && entry.id != null) entry.id!,
   ];
 
-  Future<SyncBackend> _open(SyncTarget target, bool interactive) async {
+  Future<SyncBackend> _open(
+    SyncTarget target,
+    String uid,
+    bool interactive,
+  ) async {
     if (target == SyncTarget.drive) {
-      return DriveSyncBackend(await openDriveClient(interactive: interactive));
+      return openDriveBackend(uid, interactive: interactive);
     }
     final session = serverSession.value;
     if (session == null) throw ServerSignedOut();

@@ -12,12 +12,17 @@ import 'package:chirp_journal/services/sync/sync_backend.dart';
 ///   an entry so it travels the same way; older versions skip it
 /// - `media-<md5>`: one file per media content
 /// - `device-<id>.json`: one [SyncDevice] per phone
+/// - `owner.json`: the Chirp account the folder belongs to ([claim])
 ///
 /// Backups made before sync (version 2.2 and older) are one
 /// `journal_entries_backup.json` plus media files named as on the phone.
 /// [readLegacy] reads that JSON and renames the media to `media-<md5>` on
 /// Drive, with no download or upload. A phone still on 2.2 can write the old
 /// backup again; it is then merged again.
+///
+/// The folder belongs to the Google account, not to the Chirp account, so
+/// [claim] must succeed before syncing: otherwise two Chirp accounts using
+/// the same Google account would merge their journals.
 class DriveSyncBackend implements SyncBackend {
   DriveSyncBackend(this.drive, {this.readConcurrency = 8});
 
@@ -25,6 +30,7 @@ class DriveSyncBackend implements SyncBackend {
   final int readConcurrency;
 
   static const legacyJsonName = 'journal_entries_backup.json';
+  static const ownerName = 'owner.json';
   static const _entryPrefix = 'entry-';
   static const _mediaPrefix = 'media-';
   static const _devicePrefix = 'device-';
@@ -36,7 +42,8 @@ class DriveSyncBackend implements SyncBackend {
   static bool isSyncFile(String name) =>
       name.startsWith(_entryPrefix) ||
       name.startsWith(_mediaPrefix) ||
-      name.startsWith(_devicePrefix);
+      name.startsWith(_devicePrefix) ||
+      name == ownerName;
 
   /// Drive file id per entry id, learned while pulling, so pushes update in
   /// place without a lookup.
@@ -46,6 +53,36 @@ class DriveSyncBackend implements SyncBackend {
 
   /// What [readLegacy] found, for [finishLegacy] to remove.
   final _legacyFileIds = <String>[];
+
+  // ── Owner ────────────────────────────────────────────────────────────────
+
+  /// Makes sure the folder is the journal of the Chirp account [uid]. A
+  /// folder with no owner (empty, or synced before owners were recorded) is
+  /// claimed for [uid]. Throws [DriveOwnedByOther] if another account owns
+  /// it; nothing is written then.
+  Future<void> claim(String uid) async {
+    for (final file in await drive.findAppDataFiles(ownerName)) {
+      final owner = _ownerOf(await drive.readBytes(file.id));
+      if (owner == null) continue; // * Damaged: rewritten below.
+      if (owner == uid) return;
+      throw DriveOwnedByOther();
+    }
+    await drive.writeBytes(
+      name: ownerName,
+      bytes: utf8.encode(jsonEncode({'uid': uid})),
+      mimeType: 'application/json',
+    );
+  }
+
+  static String? _ownerOf(List<int> bytes) {
+    try {
+      final json = jsonDecode(utf8.decode(bytes));
+      final uid = json is Map ? json['uid'] : null;
+      return uid is String && uid.isNotEmpty ? uid : null;
+    } on FormatException {
+      return null;
+    }
+  }
 
   // ── Legacy backups ───────────────────────────────────────────────────────
 
@@ -406,4 +443,12 @@ class DriveSyncBackend implements SyncBackend {
 
   @override
   Future<void> close() async => drive.close();
+}
+
+/// The Drive folder holds another Chirp account's journal.
+class DriveOwnedByOther implements Exception {
+  @override
+  String toString() =>
+      "This Google account's Drive already holds another Chirp account's "
+      'journal. Sync with a different Google account.';
 }

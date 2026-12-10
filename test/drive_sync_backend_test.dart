@@ -369,5 +369,52 @@ void main() {
       expect(fake.names, ['media-${md5Of('photo')}']);
       expect(await backend.readLegacy(), isEmpty);
     });
+
+    test('finishLegacy keeps the owner file', () async {
+      await backend.claim('alice');
+      await backend.readLegacy();
+      await backend.finishLegacy();
+
+      expect(fake.names, [
+        'media-${md5Of('photo')}',
+        DriveSyncBackend.ownerName,
+      ]);
+    });
+  });
+
+  group('owner', () {
+    test('an empty folder is claimed for the account', () async {
+      await backend.claim('alice');
+
+      expect(fake.names, [DriveSyncBackend.ownerName]);
+      await fake.backend().claim('alice'); // * Same account: fine.
+      expect(fake.names, [DriveSyncBackend.ownerName]);
+    });
+
+    test('a folder with sync files and no owner is claimed', () async {
+      await backend.push(SyncRecord(entry('e1')));
+
+      await fake.backend().claim('alice');
+
+      expect(fake.names, contains(DriveSyncBackend.ownerName));
+    });
+
+    test('another account is refused', () async {
+      await backend.claim('alice');
+
+      await expectLater(
+        fake.backend().claim('bob'),
+        throwsA(isA<DriveOwnedByOther>()),
+      );
+      expect(fake.names, [DriveSyncBackend.ownerName]);
+    });
+
+    test('the owner file is never pulled as an entry', () async {
+      await backend.claim('alice');
+      await backend.push(SyncRecord(entry('e1')));
+
+      final full = await fake.backend().pull(null);
+      expect(full.records.map((r) => r.entry.id), ['e1']);
+    });
   });
 }
