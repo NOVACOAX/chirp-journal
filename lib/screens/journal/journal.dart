@@ -42,6 +42,7 @@ import 'package:chirp_journal/services/prompt_library.dart';
 import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/services/tea.dart';
 import 'package:chirp_journal/widgets/people_chips.dart';
+import 'package:chirp_journal/screens/map/entry_place_map.dart';
 import 'package:chirp_journal/services/places.dart';
 
 class Journal extends StatefulWidget {
@@ -357,6 +358,21 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
   /// by pasting can be what makes a new entry worth asking about.
   Worker? _entriesWorker;
 
+  /// Set on the writer's first scroll: the place map at the bottom loads
+  /// only then, so opening an entry never loads one.
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollUpdateNotification n) {
+    // * depth 0 and vertical: the photo carousel scrolls sideways inside.
+    if (!_scrolled &&
+        n.depth == 0 &&
+        n.metrics.axis == Axis.vertical &&
+        n.metrics.pixels > 0) {
+      setState(() => _scrolled = true);
+    }
+    return false;
+  }
+
   /// The place the editor last drew, to rebuild only when it changes.
   String? _shownPlace;
 
@@ -557,184 +573,202 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
   Widget _editorBody(String title, bool isKeyboardVisible) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        return SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ..._promptArea(),
-              if (mediaCount >= 1)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8.0),
-                  child: JournalCarousel(
-                    journalId: widget.entryId,
-                    isTwoPane: widget.isTwoPane,
-                    title: title,
+        final e = entry.value;
+        return NotificationListener<ScrollUpdateNotification>(
+          onNotification: _onScroll,
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ..._promptArea(),
+                if (mediaCount >= 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8.0),
+                    child: JournalCarousel(
+                      journalId: widget.entryId,
+                      isTwoPane: widget.isTwoPane,
+                      title: title,
+                    ),
                   ),
-                ),
-              if (mediaCount >= 1)
-                Padding(
-                  padding: const EdgeInsets.only(right: 4.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                if (mediaCount >= 1)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () {
+                            Get.toNamed(
+                              RouteClass.journalGrid,
+                              arguments: {
+                                'entryId': widget.entryId,
+                                'title': title,
+                                'isTwoPane': widget.isTwoPane,
+                              },
+                            );
+                          },
+                          child: const Text('Show all'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: mediaCount >= 1
+                        ? constraints.maxHeight < 250
+                              ? 0
+                              : constraints.maxHeight - 256.0
+                        : constraints.maxHeight,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      TextButton(
-                        onPressed: () {
-                          Get.toNamed(
-                            RouteClass.journalGrid,
-                            arguments: {
-                              'entryId': widget.entryId,
-                              'title': title,
-                              'isTwoPane': widget.isTwoPane,
-                            },
-                          );
-                        },
-                        child: const Text('Show all'),
-                      ),
-                    ],
-                  ),
-                ),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: mediaCount >= 1
-                      ? constraints.maxHeight < 250
-                            ? 0
-                            : constraints.maxHeight - 256.0
-                      : constraints.maxHeight,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: mediaCount >= 1 ? 200 : 400,
-                        maxHeight: double.infinity,
-                      ),
-                      child: QuillEditor.basic(
-                        controller: _controller,
-                        focusNode: _quillFocusNode,
-                        config: const QuillEditorConfig(
-                          scrollPhysics: NeverScrollableScrollPhysics(),
-                          scrollable: false,
-                          expands: false,
-                          placeholder: 'How was your day?',
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 12,
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: mediaCount >= 1 ? 200 : 400,
+                          maxHeight: double.infinity,
+                        ),
+                        child: QuillEditor.basic(
+                          controller: _controller,
+                          focusNode: _quillFocusNode,
+                          config: const QuillEditorConfig(
+                            scrollPhysics: NeverScrollableScrollPhysics(),
+                            scrollable: false,
+                            expands: false,
+                            placeholder: 'How was your day?',
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 12,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!isKeyboardVisible)
-                          Padding(
-                            padding: const EdgeInsets.all(8.0),
-                            child: SizedBox(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    AppFunctions().formatFirebaseTimestamp(
-                                      Timestamp.fromDate(
-                                        entry.value!.timestamp!,
-                                      ),
-                                      TimeFormatType.time,
-                                    ),
-                                    style: Get.theme.textTheme.labelLarge!
-                                        .copyWith(
-                                          color: Get.theme.colorScheme.outline,
-                                        ),
-                                  ),
-                                  if (entry.value?.address?.isNotEmpty ?? false)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (!isKeyboardVisible)
+                            Padding(
+                              padding: const EdgeInsets.all(8.0),
+                              child: SizedBox(
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
                                     Text(
-                                      '  .',
+                                      AppFunctions().formatFirebaseTimestamp(
+                                        Timestamp.fromDate(
+                                          entry.value!.timestamp!,
+                                        ),
+                                        TimeFormatType.time,
+                                      ),
                                       style: Get.theme.textTheme.labelLarge!
                                           .copyWith(
                                             color:
                                                 Get.theme.colorScheme.outline,
                                           ),
                                     ),
-                                  if (entry.value?.address?.isNotEmpty ?? false)
-                                    Expanded(
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          left: 8.0,
-                                        ),
-                                        child: GestureDetector(
-                                          onTap: _editPlace,
-                                          child: Text(
-                                            '${entry.value?.address}',
-                                            style: Get
-                                                .theme
-                                                .textTheme
-                                                .labelLarge!
-                                                .copyWith(
-                                                  color: Get
-                                                      .theme
-                                                      .colorScheme
-                                                      .outline,
-                                                ),
+                                    if (entry.value?.address?.isNotEmpty ??
+                                        false)
+                                      Text(
+                                        '  .',
+                                        style: Get.theme.textTheme.labelLarge!
+                                            .copyWith(
+                                              color:
+                                                  Get.theme.colorScheme.outline,
+                                            ),
+                                      ),
+                                    if (entry.value?.address?.isNotEmpty ??
+                                        false)
+                                      Expanded(
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(
+                                            left: 8.0,
+                                          ),
+                                          child: GestureDetector(
+                                            onTap: _editPlace,
+                                            child: Text(
+                                              '${entry.value?.address}',
+                                              style: Get
+                                                  .theme
+                                                  .textTheme
+                                                  .labelLarge!
+                                                  .copyWith(
+                                                    color: Get
+                                                        .theme
+                                                        .colorScheme
+                                                        .outline,
+                                                  ),
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                        if ((entry.value?.labels?.isNotEmpty ?? false) &&
-                            !isKeyboardVisible)
-                          Padding(
-                            padding: const EdgeInsets.all(8.0),
-                            child: Wrap(
-                              alignment: WrapAlignment.start,
-                              spacing: 4.0,
-                              runSpacing: 4.0,
-                              children: entry.value!.labels!.map((label) {
-                                return InkWell(
-                                  onTap: () {
-                                    final search = widget.searchController;
-                                    if (search == null) return;
-                                    if (!widget.isTwoPane) {
-                                      Navigator.of(context).maybePop();
-                                    }
-                                    search.text = 'tags > $label';
-                                    search.openView();
-                                  },
-                                  child: Chip(
-                                    label: Text(label),
-                                    backgroundColor: Get
-                                        .theme
-                                        .colorScheme
-                                        .secondaryContainer,
-                                    labelStyle: Get.theme.textTheme.labelMedium
-                                        ?.copyWith(
-                                          color: Get
-                                              .theme
-                                              .colorScheme
-                                              .onSecondaryContainer,
-                                        ),
-                                  ),
-                                );
-                              }).toList(),
+                          if ((entry.value?.labels?.isNotEmpty ?? false) &&
+                              !isKeyboardVisible)
+                            Padding(
+                              padding: const EdgeInsets.all(8.0),
+                              child: Wrap(
+                                alignment: WrapAlignment.start,
+                                spacing: 4.0,
+                                runSpacing: 4.0,
+                                children: entry.value!.labels!.map((label) {
+                                  return InkWell(
+                                    onTap: () {
+                                      final search = widget.searchController;
+                                      if (search == null) return;
+                                      if (!widget.isTwoPane) {
+                                        Navigator.of(context).maybePop();
+                                      }
+                                      search.text = 'tags > $label';
+                                      search.openView();
+                                    },
+                                    child: Chip(
+                                      label: Text(label),
+                                      backgroundColor: Get
+                                          .theme
+                                          .colorScheme
+                                          .secondaryContainer,
+                                      labelStyle: Get
+                                          .theme
+                                          .textTheme
+                                          .labelMedium
+                                          ?.copyWith(
+                                            color: Get
+                                                .theme
+                                                .colorScheme
+                                                .onSecondaryContainer,
+                                          ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
                             ),
-                          ),
-                        if ((entry.value?.isTea ?? false) ||
-                            (entry.value?.isRant ?? false))
-                          PeopleChips(
-                            key: ValueKey('people-${entry.value!.id}'),
-                            entry: entry.value!,
-                          ),
-                        _moodRow(),
-                      ],
-                    ),
-                  ],
+                          if ((entry.value?.isTea ?? false) ||
+                              (entry.value?.isRant ?? false))
+                            PeopleChips(
+                              key: ValueKey('people-${entry.value!.id}'),
+                              entry: entry.value!,
+                            ),
+                          _moodRow(),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                // * Below the first screen: it comes into view on scrolling.
+                if (!isKeyboardVisible && e != null && hasPlace(e))
+                  EntryPlaceMap(
+                    lat: e.latitude!,
+                    lon: e.longitude!,
+                    live: _scrolled,
+                    onTap: _editPlace,
+                  ),
+              ],
+            ),
           ),
         );
       },

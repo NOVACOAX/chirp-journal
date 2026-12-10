@@ -2,6 +2,7 @@ import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/journal/journal.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
+import 'package:chirp_journal/screens/map/entry_place_map.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/new_entries.dart';
@@ -102,6 +103,51 @@ void main() {
       await tester.pump();
 
       expect(find.text('Kew Gardens'), findsOneWidget);
+    });
+
+    group('map at the bottom', () {
+      const fakeMap = Key('fake-entry-map');
+      setUp(() {
+        EntryPlaceMap.debugMapBuilder = (_, _) => const SizedBox(key: fakeMap);
+      });
+      tearDown(() => EntryPlaceMap.debugMapBuilder = null);
+
+      Future<void> scroll(WidgetTester tester) async {
+        await tester.drag(
+          find.byType(SingleChildScrollView).first,
+          const Offset(0, -300),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('shows only after scrolling an entry with a place', (
+        tester,
+      ) async {
+        journalEntriesList.first
+          ..latitude = 51.47
+          ..longitude = -0.29;
+        await show(tester, open: true);
+        expect(find.byKey(fakeMap), findsNothing);
+
+        await scroll(tester);
+        expect(find.byKey(fakeMap), findsOneWidget);
+      });
+
+      testWidgets('never shows for an entry without a place', (tester) async {
+        await show(tester, open: true);
+        expect(find.byType(EntryPlaceMap), findsNothing);
+        await scroll(tester);
+        expect(find.byKey(fakeMap), findsNothing);
+      });
+
+      testWidgets('is hidden while typing', (tester) async {
+        journalEntriesList.first
+          ..latitude = 51.47
+          ..longitude = -0.29;
+        KeyboardVisibilityTesting.setVisibilityForTesting(true);
+        await show(tester, open: true);
+        expect(find.byType(EntryPlaceMap), findsNothing);
+      });
     });
   });
 
