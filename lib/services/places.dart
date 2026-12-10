@@ -326,6 +326,13 @@ Future<PlaceFix?> firstPhotoGps(List<String> imageNames) async {
 
 final _houseNumber = RegExp(r'^\d+[a-zA-Z]?$');
 
+/// Open Location Codes ("MRPF+FGJ"), which Android's geocoder gives as the
+/// name of a spot with no named place.
+final _plusCode = RegExp(
+  r'^[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]*\b',
+  caseSensitive: false,
+);
+
 /// "Westlands, Nairobi": the neighbourhood or named place, then the town.
 String? formatPlaceName(Placemark p) {
   String? clean(String? s) {
@@ -336,7 +343,10 @@ String? formatPlaceName(Placemark p) {
   final street = clean(p.street);
   var name = clean(p.name);
   // * Android often puts the house number or the street itself in `name`.
-  if (name != null && (_houseNumber.hasMatch(name) || name == street)) {
+  if (name != null &&
+      (_houseNumber.hasMatch(name) ||
+          _plusCode.hasMatch(name) ||
+          name == street)) {
     name = null;
   }
   final near = clean(p.subLocality) ?? name;

@@ -15,7 +15,9 @@ void main() {
 
   test('formatPlaceName prefers sub-locality then locality', () {
     expect(
-      formatPlaceName(const Placemark(subLocality: 'Westlands', locality: 'Nairobi')),
+      formatPlaceName(
+        const Placemark(subLocality: 'Westlands', locality: 'Nairobi'),
+      ),
       'Westlands, Nairobi',
     );
     expect(
@@ -38,7 +40,11 @@ void main() {
     );
     expect(
       formatPlaceName(
-        const Placemark(name: '12 Main St', street: '12 Main St', locality: 'Leeds'),
+        const Placemark(
+          name: '12 Main St',
+          street: '12 Main St',
+          locality: 'Leeds',
+        ),
       ),
       'Leeds',
     );
@@ -46,6 +52,20 @@ void main() {
       formatPlaceName(const Placemark(subLocality: 'Leeds', locality: 'Leeds')),
       'Leeds',
     );
+  });
+
+  test('formatPlaceName skips Plus Codes', () {
+    expect(
+      formatPlaceName(const Placemark(name: 'MRPF+FGJ', locality: 'Nairobi')),
+      'Nairobi',
+    );
+    expect(
+      formatPlaceName(
+        const Placemark(name: '6GCRMRPF+FGJ', subLocality: 'Upper Hill'),
+      ),
+      'Upper Hill',
+    );
+    expect(formatPlaceName(const Placemark(name: 'MRPF+FG Nairobi')), isNull);
   });
 
   test('photoGps reads north-west and south-east', () {
