@@ -4,6 +4,7 @@ library;
 
 import 'package:chirp_journal/services/home_rows.dart';
 import 'package:chirp_journal/services/prompt_library.dart';
+import 'package:chirp_journal/services/streaks.dart';
 
 /// The user's notification settings.
 class NotificationPrefs {
@@ -96,30 +97,20 @@ bool isPlannedNotificationId(int id) =>
 
 DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
 
-/// Consecutive days with an entry, counting back from [day].
-int streakEndingOn(Set<DateTime> days, DateTime day) {
-  var count = 0;
-  var cursor = _day(day);
-  while (days.contains(cursor)) {
-    count++;
-    cursor = DateTime(cursor.year, cursor.month, cursor.day - 1);
-  }
-  return count;
-}
-
 /// Plans the notifications for the next [notificationWindowDays] days.
 ///
 /// - Daily reminder at the chosen time, but not today if there is already
 ///   an entry today.
 /// - On This Day at 9:00 on days that have entries from past years.
-/// - Streak alert at 20:00 today when today has no entry and the streak
-///   through yesterday is at least 2 days. When today already has an entry,
-///   tomorrow's alert is planned instead; writing tomorrow re-plans and
-///   removes it.
+/// - Streak alert at 20:00 today when [streak] isn't written today and its
+///   `current` (through yesterday) is at least 2 days. When today is
+///   already written, tomorrow's alert is planned instead; writing tomorrow
+///   re-plans and removes it. No alert without a [streak].
 List<PlannedNotification> planNotifications({
   required NotificationPrefs prefs,
   required Iterable<DateTime> entryTimes,
   required DateTime now,
+  StreakState? streak,
   Prompt Function(DateTime day)? dailyPrompt,
 }) {
   if (!prefs.anyEnabled) return [];
@@ -189,32 +180,28 @@ List<PlannedNotification> planNotifications({
     }
   }
 
-  if (prefs.streakEnabled) {
-    if (!wroteToday) {
-      final yesterday = DateTime(today.year, today.month, today.day - 1);
-      final streak = streakEndingOn(days, yesterday);
+  if (prefs.streakEnabled && streak != null && streak.current >= 2) {
+    if (!streak.writtenToday) {
       final at = DateTime(today.year, today.month, today.day, streakHour);
-      if (streak >= 2 && at.isAfter(now)) {
-        plan.add(_streak(_streakIdBase, at, streak));
-      }
+      if (at.isAfter(now)) plan.add(_streak(_streakIdBase, at, streak));
     } else {
-      final streak = streakEndingOn(days, today);
-      if (streak >= 2) {
-        final at = DateTime(today.year, today.month, today.day + 1, streakHour);
-        plan.add(_streak(_streakIdBase + 1, at, streak));
-      }
+      final at = DateTime(today.year, today.month, today.day + 1, streakHour);
+      plan.add(_streak(_streakIdBase + 1, at, streak));
     }
   }
 
   return plan;
 }
 
-PlannedNotification _streak(int id, DateTime at, int streak) =>
+PlannedNotification _streak(int id, DateTime at, StreakState streak) =>
     PlannedNotification(
       id: id,
       kind: NotificationKind.streak,
       at: at,
-      title: 'Keep your $streak-day streak',
-      body: "You haven't written today yet.",
+      title: 'Keep your ${streak.current}-day streak',
+      body: streak.freezes > 0
+          ? "You haven't written today yet. "
+                'A freeze will cover today if you miss it.'
+          : "You haven't written today yet.",
       payload: newEntryPayload,
     );

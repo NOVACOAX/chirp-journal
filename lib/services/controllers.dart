@@ -13,6 +13,7 @@ import 'package:chirp_journal/services/app_actions.dart';
 import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/let_go_log.dart';
+import 'package:chirp_journal/services/streak_service.dart';
 import 'package:chirp_journal/services/media_cleanup.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/notifications.dart';
@@ -80,6 +81,7 @@ class UserController extends GetxController {
       _openUid = user.uid;
       await AppFunctions().initializeJournalBox(user.uid);
       await LetGoLog.instance.open(user.uid);
+      await StreakService.instance.open(user.uid);
       if (!Get.isRegistered<JournalEntriesController>()) {
         Get.put<JournalEntriesController>(
           JournalEntriesController(),
@@ -161,6 +163,7 @@ class UserController extends GetxController {
     await DraftEntries.discardAll();
     await AppFunctions().closeJournalBox();
     await LetGoLog.instance.close();
+    await StreakService.instance.close();
   }
 }
 
@@ -352,6 +355,7 @@ class JournalEntriesController extends GetxController {
   Future<void> clear() async {
     await journalBox.clear();
     await LetGoLog.instance.clear();
+    await StreakService.instance.clear();
     // * Update journalEntriesList after clearing
     updateJournalEntriesList();
     AppFunctions().getConsecutiveDaysWithEntries(allJournalEntries);

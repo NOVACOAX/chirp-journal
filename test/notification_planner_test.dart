@@ -1,5 +1,6 @@
 import 'package:chirp_journal/services/notification_planner.dart';
 import 'package:chirp_journal/services/prompt_library.dart';
+import 'package:chirp_journal/services/streaks.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -10,7 +11,13 @@ void main() {
     NotificationPrefs prefs,
     List<DateTime> entries, {
     DateTime? at,
-  }) => planNotifications(prefs: prefs, entryTimes: entries, now: at ?? now);
+    StreakState? streak,
+  }) => planNotifications(
+    prefs: prefs,
+    entryTimes: entries,
+    now: at ?? now,
+    streak: streak,
+  );
 
   test('nothing is planned when every type is off', () {
     expect(plan(const NotificationPrefs(), [DateTime(2025, 12, 7)]), isEmpty);
@@ -123,47 +130,76 @@ void main() {
   group('streak alert', () {
     const prefs = NotificationPrefs(streakEnabled: true);
 
+    StreakState streak(int current, {bool today = false, int freezes = 0}) =>
+        StreakState(
+          current: current,
+          longest: current,
+          freezes: freezes,
+          writtenToday: today,
+          currentStart: null,
+          days: const {},
+          repairable: null,
+        );
+
+    List<PlannedNotification> alerts(StreakState state, {DateTime? at}) =>
+        planNotifications(
+          prefs: prefs,
+          entryTimes: const [],
+          now: at ?? now,
+          streak: state,
+        );
+
     test('tonight when today is missing and the streak is 2+', () {
-      final alerts = plan(prefs, [
-        DateTime(2026, 12, 5),
-        DateTime(2026, 12, 6),
-      ]);
-      expect(alerts.single.at, DateTime(2026, 12, 7, streakHour));
-      expect(alerts.single.title, 'Keep your 2-day streak');
+      final planned = alerts(streak(2));
+      expect(planned.single.at, DateTime(2026, 12, 7, streakHour));
+      expect(planned.single.title, 'Keep your 2-day streak');
+      expect(planned.single.body, "You haven't written today yet.");
     });
 
     test('nothing for a 1-day streak', () {
-      expect(plan(prefs, [DateTime(2026, 12, 6)]), isEmpty);
+      expect(alerts(streak(1)), isEmpty);
     });
 
-    test('tomorrow when today already has an entry', () {
-      final alerts = plan(prefs, [
-        DateTime(2026, 12, 6),
-        DateTime(2026, 12, 7, 9),
-      ]);
-      expect(alerts.single.at, DateTime(2026, 12, 8, streakHour));
-      expect(alerts.single.title, 'Keep your 2-day streak');
+    test('tomorrow when today is already written', () {
+      final planned = alerts(streak(2, today: true));
+      expect(planned.single.at, DateTime(2026, 12, 8, streakHour));
+      expect(planned.single.title, 'Keep your 2-day streak');
+    });
+
+    test('nothing tomorrow for a 1-day streak written today', () {
+      expect(alerts(streak(1, today: true)), isEmpty);
+    });
+
+    test('says a freeze will cover today when one is held', () {
+      final planned = alerts(streak(9, freezes: 1));
+      expect(planned.single.title, 'Keep your 9-day streak');
+      expect(
+        planned.single.body,
+        "You haven't written today yet. "
+        'A freeze will cover today if you miss it.',
+      );
+    });
+
+    test('counts from the streak, not the entry times', () {
+      final planned = planNotifications(
+        prefs: prefs,
+        entryTimes: [DateTime(2026, 12, 6)],
+        now: now,
+        streak: streak(12),
+      );
+      expect(planned.single.title, 'Keep your 12-day streak');
     });
 
     test('nothing once the evening has passed', () {
+      expect(alerts(streak(2), at: DateTime(2026, 12, 7, 21)), isEmpty);
+    });
+
+    test('nothing without a streak', () {
       expect(
-        plan(prefs, [
-          DateTime(2026, 12, 5),
-          DateTime(2026, 12, 6),
-        ], at: DateTime(2026, 12, 7, 21)),
+        planNotifications(prefs: prefs, entryTimes: const [], now: now),
         isEmpty,
       );
     });
-  });
-
-  test('streakEndingOn crosses month boundaries', () {
-    final days = {
-      DateTime(2026, 11, 30),
-      DateTime(2026, 12, 1),
-      DateTime(2026, 12, 2),
-    };
-    expect(streakEndingOn(days, DateTime(2026, 12, 2)), 3);
-    expect(streakEndingOn(days, DateTime(2026, 12, 3)), 0);
   });
 
   test('every planned id is recognised for cancelling', () {
@@ -177,7 +213,17 @@ void main() {
         for (var i = 1; i <= 400; i++)
           DateTime(2026, 12, 7).subtract(Duration(days: i)),
       ],
+      streak: const StreakState(
+        current: 400,
+        longest: 400,
+        freezes: 2,
+        writtenToday: false,
+        currentStart: null,
+        days: {},
+        repairable: null,
+      ),
     );
+    expect(all.any((n) => n.kind == NotificationKind.streak), isTrue);
     expect(all.length, lessThanOrEqualTo(64));
     expect(all.every((n) => isPlannedNotificationId(n.id)), isTrue);
   });

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:chirp_journal/services/app_actions.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/notification_planner.dart';
+import 'package:chirp_journal/services/streak_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -200,6 +201,8 @@ class NotificationService with WidgetsBindingObserver {
               entry.timestamp!,
         ],
         now: now,
+        // * Worked out again so a state from before midnight isn't used.
+        streak: (StreakService.instance..recompute()).state.value,
         dailyPrompt: (day) =>
             promptForDay(day, lean: lean, entries: journalEntriesList),
       );

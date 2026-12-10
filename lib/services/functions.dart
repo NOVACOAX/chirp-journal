@@ -39,6 +39,7 @@ import 'package:chirp_journal/services/database.dart';
 import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/services/journal_import.dart';
 import 'package:chirp_journal/services/let_go_log.dart';
+import 'package:chirp_journal/services/streak_service.dart';
 import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/services/storage.dart';
 import 'package:chirp_journal/shared/variables.dart';
@@ -1896,49 +1897,15 @@ class AppFunctions {
     }).toList();
   }
 
-  /// The function calculates the number of consecutive days with journal entries and updates the streak
-  /// value in the app data.
-  ///
-  /// Args:
-  ///   journalEntriesList (List<JournalModel>): A list of journal entries containing timestamp
-  /// information.
-  ///
-  /// Returns:
-  ///   The function `getConsecutiveDaysWithEntries` is returning `void`, which means it does not return
-  /// any value. It updates the streak value in the `AppData` object and then updates the data using
-  /// `AppDataController()`.
+  /// Works the streak out again ([StreakService.recompute]) and keeps
+  /// `AppData.streak` at its `current` value for the drawer.
+  /// [journalEntriesList] is ignored: the streak always counts every live
+  /// entry in `allJournalEntries`, plus let-gos.
   void getConsecutiveDaysWithEntries(List<JournalModel> journalEntriesList) {
-    // * Create a set to store the dates with entries
-    Set<DateTime> entryDates = {};
-
-    // * Fill the set with dates from the journal entries
-    for (var entry in journalEntriesList) {
-      DateTime entryDate = DateTime(
-        entry.timestamp!.year,
-        entry.timestamp!.month,
-        entry.timestamp!.day,
-      );
-      entryDates.add(entryDate);
-    }
-
-    // * Get today's date without time
-    DateTime today = DateTime.now();
-    DateTime todayDate = DateTime(today.year, today.month, today.day);
-
-    // * Initialize variables for counting consecutive days and the previous date
-    int consecutiveDays = 0;
-    DateTime previousDate = todayDate;
-
-    // * Check each date going backwards until we reach a date without an entry
-    while (entryDates.contains(previousDate)) {
-      consecutiveDays++;
-      previousDate = previousDate.subtract(const Duration(days: 1));
-    }
-
-    AppData initialData = appData.value;
-    initialData.streak = consecutiveDays;
-    AppDataController().updateData(initialData);
-    return;
+    final service = StreakService.instance..recompute();
+    final data = appData.value;
+    data.streak = service.state.value.current;
+    AppDataController().updateData(data);
   }
 
   /// The function `compileJournalEntries` compiles journal entries based on favorite status, labels,
