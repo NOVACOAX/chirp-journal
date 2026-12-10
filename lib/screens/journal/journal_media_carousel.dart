@@ -1,17 +1,18 @@
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:carousel_slider_plus/carousel_slider_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
 import 'package:chirp_journal/services/controllers.dart';
+import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/audio_player_widget.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:chirp_journal/widgets/video_play_widget.dart';
+import 'package:chirp_journal/widgets/zoomable_media.dart';
 import 'package:share_plus/share_plus.dart';
 
 class MediaCarousel extends StatefulWidget {
@@ -19,11 +20,17 @@ class MediaCarousel extends StatefulWidget {
   final String title;
   final int startAt;
 
+  /// Shows a button in the top bar that closes the viewer and opens the
+  /// entry the item on screen belongs to. Off when opened from inside
+  /// that entry.
+  final bool showEntryButton;
+
   const MediaCarousel({
     super.key,
     required this.mediaList,
     this.title = 'Media',
     this.startAt = 0,
+    this.showEntryButton = false,
   });
 
   @override
@@ -31,15 +38,81 @@ class MediaCarousel extends StatefulWidget {
 }
 
 class _MediaCarouselState extends State<MediaCarousel> {
-  final CarouselControllerPlus carouselControllerPlus =
-      CarouselControllerPlus();
-  var currentIndex = 0.obs;
+  late final PageController _pages = PageController(initialPage: _startIndex);
+  late final currentIndex = _startIndex.obs;
 
-  // @override
-  // void dispose() {
-  //   carouselController.dispose();
-  //   super.dispose();
-  // }
+  /// While a photo or video is zoomed, a swipe pans it instead of moving to
+  /// the next item or closing the viewer.
+  bool _zoomed = false;
+
+  int get _startIndex => widget.mediaList.isEmpty
+      ? 0
+      : widget.startAt.clamp(0, widget.mediaList.length - 1);
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _onZoomChanged(bool zoomed) {
+    if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
+  }
+
+  /// The entry the item on screen belongs to, if it is still there.
+  String? get _currentEntryId {
+    if (widget.mediaList.isEmpty) return null;
+    final id = widget.mediaList[currentIndex.value]['entryId'];
+    if (id is! String || id.isEmpty) return null;
+    final entry = findEntry(id);
+    return entry == null || entry.isDeleted ? null : id;
+  }
+
+  void _goToEntry() {
+    final id = _currentEntryId;
+    if (id == null) return;
+    Navigator.of(context).pop();
+    selectedEntryId.value = id;
+  }
+
+  Widget _page(Map<String, dynamic> media) {
+    final type = media['type'];
+    if (type == MediaType.image) {
+      final uri = Uri.tryParse(media['path']);
+      final isUrl = uri != null && uri.hasScheme && uri.host.isNotEmpty;
+      return ZoomableMedia(
+        onZoomChanged: _onZoomChanged,
+        child: Center(
+          child: isUrl
+              ? CachedNetworkImage(
+                  imageUrl: media['path'],
+                  placeholder: (context, url) =>
+                      const CircularProgressIndicator(),
+                  errorWidget: (context, url, error) => Center(
+                    child: Icon(
+                      Icons.error,
+                      color: Get.theme.colorScheme.onTertiaryContainer,
+                    ),
+                  ),
+                  fit: BoxFit.contain,
+                )
+              : Image.file(File(media['path']), fit: BoxFit.contain),
+        ),
+      );
+    }
+    if (type == MediaType.video) {
+      // * Pinch only: a double-tap would hold back the tap that plays it.
+      return ZoomableMedia(
+        doubleTapZoom: false,
+        onZoomChanged: _onZoomChanged,
+        child: Center(child: VideoPlayerWidget(link: media['path'])),
+      );
+    }
+    if (type == MediaType.audio) {
+      return AudioPlayerWidget(link: media['path']);
+    }
+    return const SizedBox();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,50 +120,12 @@ class _MediaCarouselState extends State<MediaCarousel> {
       SystemUiMode.manual,
       overlays: [SystemUiOverlay.bottom, SystemUiOverlay.top],
     );
-    List<Widget> widgetList = [];
-    currentIndex.value = widget.startAt;
     if (widget.mediaList.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Navigator.of(context).maybePop();
         DialogHelper.errorSnackBar(top: true, body: 'No media to show');
       });
-    } else {
-      for (var media in widget.mediaList) {
-        if (media['type'] == MediaType.image) {
-          final uri = Uri.tryParse(media['path']);
-          final isUrl = uri != null && uri.hasScheme && uri.host.isNotEmpty;
-          Widget imageWidget = Center(
-            child: InteractiveViewer(
-              // boundaryMargin: const EdgeInsets.all(
-              //     20), // * Allows panning beyond boundaries
-              clipBehavior: Clip.none,
-              minScale: 1.0,
-              maxScale: 5.0,
-              child: isUrl
-                  ? CachedNetworkImage(
-                      imageUrl: media['path'],
-                      placeholder: (context, url) =>
-                          const CircularProgressIndicator(),
-                      errorWidget: (context, url, error) => Center(
-                        child: Icon(
-                          Icons.error,
-                          color: Get.theme.colorScheme.onTertiaryContainer,
-                        ),
-                      ),
-                      fit: BoxFit.fill,
-                    )
-                  : Image.file(File(media['path']), fit: BoxFit.cover),
-            ),
-          );
-          widgetList.add(imageWidget);
-        } else if (media['type'] == MediaType.video) {
-          Widget videoWidget = VideoPlayerWidget(link: media['path']);
-          widgetList.add(videoWidget);
-        } else if (media['type'] == MediaType.audio) {
-          Widget audioWidget = AudioPlayerWidget(link: media['path']);
-          widgetList.add(audioWidget);
-        }
-      }
+      return const Scaffold();
     }
     return Scaffold(
       appBar: AppBar(
@@ -98,6 +133,16 @@ class _MediaCarouselState extends State<MediaCarousel> {
         elevation: 2,
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (widget.showEntryButton)
+            Obx(
+              () => currentIndex.value >= 0 && _currentEntryId != null
+                  ? IconButton(
+                      tooltip: 'Go to entry',
+                      onPressed: _goToEntry,
+                      icon: const Icon(Icons.article_outlined),
+                    )
+                  : const SizedBox.shrink(),
+            ),
           SizedBox(
             width: 41,
             child: PopupMenuButton(
@@ -201,27 +246,22 @@ class _MediaCarouselState extends State<MediaCarousel> {
       body: SafeArea(
         child: Dismissible(
           key: const Key('key'),
-          direction: DismissDirection.vertical,
+          direction: _zoomed
+              ? DismissDirection.none
+              : DismissDirection.vertical,
           background: Container(color: Get.theme.colorScheme.surface),
           onDismissed: (_) => Navigator.of(context).pop(),
           resizeDuration: const Duration(milliseconds: 5),
-          child: Center(
-            child: RepaintBoundary(
-              child: CarouselSlider(
-                controller: carouselControllerPlus,
-                options: CarouselOptions(
-                  height: double.infinity,
-                  enableInfiniteScroll: true,
-                  onPageChanged: (index, reason) {
-                    currentIndex.value = index;
-                  },
-                  reverse: false,
-                  viewportFraction: 0.97,
-                  enlargeCenterPage: true,
-                  initialPage: widget.startAt,
-                ),
-                items: widgetList,
-              ),
+          child: PageView.builder(
+            controller: _pages,
+            physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
+            itemCount: widget.mediaList.length,
+            onPageChanged: (index) {
+              currentIndex.value = index;
+            },
+            itemBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: _page(widget.mediaList[index]),
             ),
           ),
         ),

@@ -109,7 +109,6 @@ class _MediaState extends State<Media> {
                         final JournalModel entry = mediaItem['entry'];
                         final String mediaPathValue = mediaItem['media'];
                         final String type = mediaItem['type'];
-                        final MediaType mediaType = mediaItem['mediaType'];
 
                         bool isSelected = false;
                         if (widget.selectedEntries != null &&
@@ -152,25 +151,29 @@ class _MediaState extends State<Media> {
                           onTap: () {
                             if (widget.selectedEntries?.isEmpty ?? true) {
                               // selectedEntryId.value = entry.id!;
+                              // * Every item, so a swipe moves to the next.
                               Get.toNamed(
                                 RouteClass.mediaCarousel,
                                 arguments: {
                                   'mediaList': [
-                                    {
-                                      'type': mediaType,
-                                      'path':
-                                          AppFunctions().getFilePath(
-                                            type: _convertMediaTypeToFiletype(
-                                              mediaType,
-                                            ),
-                                            name: mediaPathValue,
-                                          ) ??
-                                          mediaPathValue,
-                                      'entryId': entry.id,
-                                    },
+                                    for (final item in mediaItems)
+                                      {
+                                        'type': item['mediaType'],
+                                        'path':
+                                            AppFunctions().getFilePath(
+                                              type: _convertMediaTypeToFiletype(
+                                                item['mediaType'],
+                                              ),
+                                              name: item['media'],
+                                            ) ??
+                                            item['media'],
+                                        'entryId':
+                                            (item['entry'] as JournalModel).id,
+                                      },
                                   ],
                                   'title': 'Media',
-                                  'startAt': 0,
+                                  'startAt': index,
+                                  'showEntryButton': true,
                                 },
                               );
                             } else {

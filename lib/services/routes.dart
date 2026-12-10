@@ -109,6 +109,7 @@ class RouteClass {
         mediaList: Get.arguments['mediaList'],
         title: Get.arguments['title'],
         startAt: Get.arguments['startAt'],
+        showEntryButton: Get.arguments['showEntryButton'] ?? false,
       ),
       transition: Transition.fadeIn,
     ),

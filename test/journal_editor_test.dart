@@ -108,6 +108,44 @@ void main() {
       expect(entries.saved, ['[{"insert":"Rain. Went for a walk.\\n"}]']);
     });
 
+    testWidgets('saves a new entry when the app goes to the background', (
+      tester,
+    ) async {
+      journalEntriesList[0] = JournalModel(
+        id: 'e1',
+        timestamp: DateTime(2026, 12, 9, 9),
+      );
+      NewEntries.mark('e1');
+      await show(tester, open: true);
+      final controller = tester
+          .widget<QuillEditor>(find.byType(QuillEditor))
+          .controller;
+      // Typed bit by bit: the first letters save, the rest must too.
+      controller.replaceText(0, 0, 'Half', null);
+      await tester.pump();
+      controller.replaceText(4, 0, ' a thought', null);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(entries.saved.last, '[{"insert":"Half a thought\\n"}]');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+
+    testWidgets('saves shortly after typing stops, mid-word', (tester) async {
+      journalEntriesList[0].json = '[{"insert":"Went for a walk\\n"}]';
+      await show(tester, open: true);
+      tester
+          .widget<QuillEditor>(find.byType(QuillEditor))
+          .controller
+          .replaceText(0, 0, 'Sun', null);
+      await tester.pump();
+      expect(entries.saved, isEmpty);
+      await tester.pump(const Duration(seconds: 2));
+      expect(entries.saved, ['[{"insert":"SunWent for a walk\\n"}]']);
+    });
+
     testWidgets('forgets that the entry is new', (tester) async {
       NewEntries.mark('e1');
       await show(tester, open: true);

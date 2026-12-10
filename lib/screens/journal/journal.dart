@@ -65,7 +65,7 @@ class Journal extends StatefulWidget {
   State<Journal> createState() => _JournalState();
 }
 
-class _JournalState extends State<Journal> {
+class _JournalState extends State<Journal> with WidgetsBindingObserver {
   late QuillController _controller;
   final TextEditingController labelController = TextEditingController();
   final RxList<MapEntry<MediaType, String>> selectedMedia =
@@ -191,6 +191,29 @@ class _JournalState extends State<Journal> {
         onUse: () => _setPrompt(suggested.id),
       ),
     ];
+  }
+
+  /// Saves a moment after typing stops. Before this the editor saved new
+  /// entries only when it closed, so a phone that killed the app in the
+  /// background lost everything written since it opened.
+  static const _saveDelay = Duration(seconds: 1);
+  Timer? _saveTimer;
+  StreamSubscription<DocChange>? _docChanges;
+
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(_saveDelay, saveJournal);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // * Leaving the app: the phone may kill it without closing the editor.
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _saveTimer?.cancel();
+      saveJournal();
+    }
   }
 
   void _onTextChanged() {
@@ -338,6 +361,9 @@ class _JournalState extends State<Journal> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _saveTimer?.cancel();
+    _docChanges?.cancel();
     _entriesWorker?.dispose();
     _draftChanges?.cancel();
     saveJournal();
@@ -405,34 +431,21 @@ class _JournalState extends State<Journal> {
       String jsonString = entry.value?.json ?? '';
       if (jsonString.isNotEmpty) {
         _controller.document = quillDocumentFromJsonString(jsonString);
-        addListenerToController(_controller);
       }
     }
     _lastLength = _controller.document.length;
     _hasText = _controller.document.toPlainText().trim().isNotEmpty;
     _maybeOpenMoodCard();
     _controller.addListener(_onTextChanged);
+    // * Text changes only, not cursor moves.
+    _docChanges = _controller.document.changes.listen((_) => _scheduleSave());
+    WidgetsBinding.instance.addObserver(this);
     if (_draft) {
       _draftChanges = _controller.document.changes.listen(
         (_) => _keepDraftText(),
       );
     }
     _entriesWorker = ever(entryRevision, _onEntriesChanged);
-  }
-
-  void addListenerToController(QuillController controller) {
-    controller.addListener(() {
-      final journalString = controller.document.toDelta().toString();
-      if ((journalString.endsWith(' ⏎ ⟩') || journalString.endsWith('.⏎ ⟩')) &&
-          !journalString.endsWith('insert⟨ ⏎ ⟩') &&
-          !(entry.value?.isDeleted ?? true)) {
-        final jsonString = jsonEncode(controller.document.toDelta().toJson());
-        entry.value!.json = jsonString;
-        JournalEntriesController.instance.saveEntriesToLocalStorage(
-          entry.value,
-        );
-      }
-    });
   }
 
   void saveJournal() {
