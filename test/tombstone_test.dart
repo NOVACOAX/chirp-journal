@@ -108,15 +108,16 @@ void main() {
     });
   });
 
-  test('a restore skips ids that are tombstoned locally', () {
+  test('an import restores ids that are tombstoned locally', () {
     final local = [JournalModel(id: 'gone')..markDeleted(DateTime(2025))];
     final toWrite = entriesToMerge(
       imported: [
         JournalModel(id: 'gone'),
         JournalModel(id: 'new'),
       ],
-      existingIds: local.map((e) => e.id).toSet(),
+      existing: local,
     );
-    expect(toWrite.map((e) => e.id), ['new']);
+    expect(toWrite.map((e) => e.id), ['gone', 'new']);
+    expect(toWrite.first.isDeleted, isFalse);
   });
 }

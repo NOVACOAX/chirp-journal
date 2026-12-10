@@ -263,19 +263,36 @@ JournalZipImportResult processJournalZip({
   );
 }
 
-/// Returns the imported entries that should be written, keeping the local copy
-/// whenever an entry with the same id already exists, so an import never
-/// overwrites edits made since the export.
+/// Returns the imported entries that should be written. A live local copy
+/// is kept whenever one has the same id, so an import never overwrites edits
+/// made since the export. An entry deleted here is restored from the
+/// import, changed at [now] (later than the deletion), so sync spreads the
+/// restore instead of deleting it again.
 List<JournalModel> entriesToMerge({
   required Iterable<JournalModel> imported,
-  required Set<String?> existingIds,
+  required Iterable<JournalModel> existing,
+  DateTime? now,
 }) {
+  final local = {
+    for (final entry in existing)
+      if (entry.id != null) entry.id!: entry,
+  };
+  final restoredAt = now ?? DateTime.now();
   final seen = <String>{};
-  return [
-    for (final entry in imported)
-      if (entry.id != null &&
-          !existingIds.contains(entry.id) &&
-          seen.add(entry.id!))
-        entry,
-  ];
+  final result = <JournalModel>[];
+  for (final entry in imported) {
+    final id = entry.id;
+    if (id == null || !seen.add(id)) continue;
+    final here = local[id];
+    if (here == null) {
+      result.add(entry);
+    } else if (here.isDeleted && !entry.isDeleted) {
+      final deletedAt = here.updatedAt;
+      entry.updatedAt = restoredAt.isAfter(deletedAt)
+          ? restoredAt
+          : deletedAt.add(const Duration(milliseconds: 1));
+      result.add(entry);
+    }
+  }
+  return result;
 }

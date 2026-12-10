@@ -8,10 +8,12 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/services/account.dart';
+import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/app_actions.dart';
 import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/let_go_log.dart';
+import 'package:chirp_journal/services/media_cleanup.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
@@ -189,6 +191,11 @@ class JournalEntriesController extends GetxController {
     // * Here, not in main(): it needs the box's entries. Queued before any
     // * rant a quick action opens below can track new media.
     DraftEntries.sweepOnStart(journalBox.values);
+    // * Media no journal on this phone lists any more. A day's grace keeps
+    // * files just added to an entry that isn't saved yet.
+    deleteUnusedMedia(
+      olderThan: DateTime.now().subtract(const Duration(days: 1)),
+    );
     // * A notification tap or quick action may be waiting for the journal.
     AppActions.journalReady();
     _sync?.journalOpened();
@@ -298,10 +305,36 @@ class JournalEntriesController extends GetxController {
     return;
   }
 
-  /// Ids of every record in the box, tombstones included. Restores and
-  /// imports skip these ids, so a deleted entry is never brought back.
-  Set<String?> get allEntryIds =>
-      journalBox.values.map((entry) => entry.id).toSet();
+  /// Deletes media files that no entry on this phone lists, in any account
+  /// or open draft. See [deleteUnusedMediaFiles] for [olderThan] and [only].
+  /// Never throws.
+  Future<void> deleteUnusedMedia({
+    DateTime? olderThan,
+    Iterable<String>? only,
+  }) async {
+    try {
+      final root = appData.value.directory;
+      if (root == null || root.isEmpty || !journalBox.isOpen) return;
+      final inUse = await mediaInUseOnPhone(
+        File(journalBox.path!).parent,
+        extra: DraftEntries.all,
+      );
+      final deleted = await deleteUnusedMediaFiles(
+        mediaRoot: Directory('$root/media'),
+        inUse: inUse,
+        olderThan: olderThan,
+        only: only,
+        onDeleted: (file) {
+          if (file.parent.path.endsWith('/videos')) {
+            AppFunctions().deleteVideoThumbnail(file.uri.pathSegments.last);
+          }
+        },
+      );
+      if (deleted > 0) debugPrint('Deleted $deleted unused media');
+    } catch (e) {
+      Analytics.logError(errorMessage: 'Unused media cleanup failed: $e');
+    }
+  }
 
   SyncService? get _sync =>
       Get.isRegistered<SyncService>() ? SyncService.instance : null;

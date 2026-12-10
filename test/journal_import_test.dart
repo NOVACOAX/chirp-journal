@@ -307,9 +307,64 @@ void main() {
       JournalModel(id: 'new', timestamp: DateTime(2025)),
       JournalModel(timestamp: DateTime(2024)),
     ];
-    final merged = entriesToMerge(imported: imported, existingIds: {'local'});
+    final merged = entriesToMerge(
+      imported: imported,
+      existing: [JournalModel(id: 'local', timestamp: DateTime(2024))],
+    );
     expect(merged.map((e) => e.id), ['new']);
     expect(merged.single.timestamp, DateTime(2024));
+  });
+
+  group('entriesToMerge with deleted entries', () {
+    final now = DateTime(2026, 12, 10, 12);
+    JournalModel deleted(String id, DateTime at) =>
+        JournalModel(id: id, timestamp: DateTime(2024))..markDeleted(at);
+
+    test('restores an entry deleted here, changed now', () {
+      final imported = JournalModel(
+        id: 'gone',
+        json: 'back',
+        images: ['a.jpg'],
+        timestamp: DateTime(2024),
+        updatedAt: DateTime(2024, 6),
+      );
+
+      final merged = entriesToMerge(
+        imported: [imported],
+        existing: [deleted('gone', DateTime(2026, 12, 1))],
+        now: now,
+      );
+
+      expect(merged.single.json, 'back');
+      expect(merged.single.images, ['a.jpg']);
+      expect(merged.single.isDeleted, isFalse);
+      expect(merged.single.updatedAt, now);
+    });
+
+    test(
+      'a restore is newer than the deletion even if the clock is behind',
+      () {
+        final deletedAt = now.add(const Duration(hours: 1));
+
+        final merged = entriesToMerge(
+          imported: [JournalModel(id: 'gone', timestamp: DateTime(2024))],
+          existing: [deleted('gone', deletedAt)],
+          now: now,
+        );
+
+        expect(merged.single.updatedAt.isAfter(deletedAt), isTrue);
+      },
+    );
+
+    test('an imported deletion does not restore anything', () {
+      final merged = entriesToMerge(
+        imported: [deleted('gone', DateTime(2025))],
+        existing: [deleted('gone', DateTime(2026))],
+        now: now,
+      );
+
+      expect(merged, isEmpty);
+    });
   });
 
   test('safeJoin rejects paths outside the root', () {

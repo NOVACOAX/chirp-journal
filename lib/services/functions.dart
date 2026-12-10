@@ -2351,7 +2351,7 @@ class AppFunctions {
 
       final toWrite = entriesToMerge(
         imported: result.entries,
-        existingIds: JournalEntriesController.instance.allEntryIds,
+        existing: journalBox.values,
       );
 
       DialogHelper.hideLoading();
@@ -2362,6 +2362,10 @@ class AppFunctions {
 
       await JournalEntriesController.instance.saveEntriesToLocalStorage(
         toWrite,
+      );
+      // * Media of entries that were skipped (already here) stays unused.
+      await JournalEntriesController.instance.deleteUnusedMedia(
+        only: result.mediaPaths,
       );
       final alreadyPresent = result.entries.length - toWrite.length;
       DialogHelper.successSnackBar(

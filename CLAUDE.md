@@ -85,6 +85,7 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/services/backgrounds.dart` | `moodScene(entry, settingOn:)`: which mood background an entry gets, or none (`backgroundId == 'none'` switches it off) |
 | `lib/services/draft_entries.dart` | `DraftEntries`: a rant lives here in memory until the writer picks Keep it, Keep it private or Let it go. Tracks media added during the rant so Let it go can delete it. `JournalEntriesController.saveEntriesToLocalStorage` sends draft ids here, never to Hive. |
 | `lib/services/entry_lookup.dart` | `findEntry(id)`: finds an entry by id, drafts first, then every live entry including private ones. Use it instead of searching `journalEntriesList`. |
+| `lib/services/media_cleanup.dart` | Deletes media files no journal on the phone lists (every account's box, open drafts). Runs when the journal opens (files over a day old) and after an import. |
 | `lib/services/let_go_log.dart` | `LetGoLog`: the times rants were let go, nothing else. Hive box `letgo_<uid>`; feeds the "Let go N times" line on `/moods`. |
 | `lib/services/tea.dart` | Tea entries: Add update heading, people names, the Keep it / Keep it private sheet. |
 | `lib/services/private_auth.dart` | `authenticatePrivate()`: fingerprint or device PIN for the Private screen (never `exit`s). |

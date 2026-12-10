@@ -39,6 +39,9 @@ class DraftEntries {
 
   static JournalModel? get(String id) => _drafts[id];
 
+  /// Every open draft.
+  static Iterable<JournalModel> get all => _drafts.values;
+
   /// Stores the latest copy of a draft and tells the editor's widgets.
   static void update(JournalModel entry) {
     _drafts[entry.id!] = entry;
