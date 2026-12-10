@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/widgets/pdf/pdf_options_sheet.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
@@ -49,21 +50,13 @@ class _ImportExportScreenState extends State<ImportExportScreen> {
                 await AppFunctions().exportJournal();
               },
             ),
-            // ListTile(
-            //   title: Text(
-            //     'Export as PDF',
-            //     style: Get.theme.textTheme.bodyLarge,
-            //   ),
-            //   onTap: () async {
-            //     DialogHelper.infoSnackBar(
-            //       title: 'Coming Soon',
-            //       body: 'This feature is not available yet.',
-            //     );
-
-            //     // DialogHelper.showLoading('Creating pdf file');
-            //     // await AppFunctions().exportJournal(exportPDF: true);
-            //   },
-            // ),
+            ListTile(
+              title: Text(
+                'Export as PDF',
+                style: Get.theme.textTheme.bodyLarge,
+              ),
+              onTap: showExportPdfSheet,
+            ),
             const Divider(),
             Padding(
               padding: const EdgeInsets.symmetric(

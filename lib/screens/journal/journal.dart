@@ -31,6 +31,7 @@ import 'package:chirp_journal/widgets/mood/mood_inline_card.dart';
 import 'package:chirp_journal/widgets/mood/mood_prompt.dart';
 import 'package:chirp_journal/widgets/mood/mood_sheet.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:chirp_journal/widgets/pdf/pdf_options_sheet.dart';
 import 'package:chirp_journal/services/backgrounds.dart';
 import 'package:chirp_journal/widgets/backgrounds/mood_background.dart';
 import 'package:chirp_journal/widgets/prompts/prompt_suggestion.dart';
@@ -1050,6 +1051,14 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
                               }
                             },
                           ),
+                        ListTile(
+                          title: const Text('Share as PDF'),
+                          onTap: () {
+                            Navigator.of(Get.overlayContext!).pop();
+                            final current = entry.value;
+                            if (current != null) sharePdfForEntry(current);
+                          },
+                        ),
                         ListTile(
                           title: const Text('Customized image'),
                           onTap: () {
