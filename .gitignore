@@ -61,3 +61,6 @@ graphify-out/
 
 # Local test credentials
 .env
+
+# Brainstorming mockups
+.superpowers/
