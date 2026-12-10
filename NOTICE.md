@@ -35,6 +35,8 @@ These are licensed under
 - The code that draws Nib: `lib/widgets/nib/`.
 - The mood background doodles and the code that draws and lays them out:
   `lib/widgets/backgrounds/`.
+- The badge art (Nib's nest, the trinkets, their metals and motion) and the
+  code that draws it: `lib/widgets/badges/`.
 - The writing prompts, written in Nib's voice: `lib/services/prompt_library.dart`.
 - The let-go paper crumple and the code that draws it:
   `lib/widgets/rant/crumple_painter.dart`.

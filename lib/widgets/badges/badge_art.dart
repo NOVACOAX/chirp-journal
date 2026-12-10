@@ -1,12 +1,18 @@
+// Badge art. Artwork, licensed like Nib under CC BY-NC-SA 4.0,
+// not the GPL: no commercial use. See NOTICE.md.
+
 import 'package:chirp_journal/services/badges.dart';
+import 'package:chirp_journal/widgets/badges/badge_painter.dart';
 import 'package:flutter/material.dart';
 
-/// A badge: a round medal for [kind] in the colour of [tier], or a faded
-/// grey one when [tier] is null (not earned yet).
+/// A badge: the trinket for [kind] in the metal of [tier], tucked in Nib's
+/// nest, or the same drawing in faded greys when [tier] is null (not earned
+/// yet).
 ///
-/// Placeholder body. The constructor is the contract the rest of the app
-/// builds on; [animate] and [phase] are for the final artwork.
-class BadgeArt extends StatelessWidget {
+/// An earned badge glints and twinkles while [animate] is on, the phone's
+/// "Remove animations" setting is off and it is on screen. [phase] offsets
+/// where its motion starts, so a grid of badges doesn't pulse in step.
+class BadgeArt extends StatefulWidget {
   const BadgeArt({
     super.key,
     required this.kind,
@@ -22,41 +28,67 @@ class BadgeArt extends StatelessWidget {
   final bool animate;
   final Duration phase;
 
-  static const _bronze = Color(0xFFC47F3E);
-  static const _silver = Color(0xFFB9C3CF);
-  static const _gold = Color(0xFFF2C230);
+  @override
+  State<BadgeArt> createState() => _BadgeArtState();
+}
 
-  static Color _colour(BadgeTier tier) => switch (tier) {
-    BadgeTier.bronze => _bronze,
-    BadgeTier.silver => _silver,
-    BadgeTier.gold => _gold,
-  };
+class _BadgeArtState extends State<BadgeArt>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _motion;
 
-  static IconData _icon(BadgeKind kind) => switch (kind) {
-    BadgeKind.streak => Icons.local_fire_department,
-    BadgeKind.entries => Icons.edit,
-    BadgeKind.moods => Icons.mood,
-    BadgeKind.photos => Icons.photo,
-    BadgeKind.prompts => Icons.lightbulb,
-    BadgeKind.weekends => Icons.weekend,
-  };
+  bool _running = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _motion = AnimationController(vsync: this, duration: badgeMotionLoop);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(BadgeArt oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  /// Starts or stops the motion to match the badge and the settings.
+  void _sync() {
+    final run =
+        widget.tier != null &&
+        widget.animate &&
+        !(MediaQuery.maybeDisableAnimationsOf(context) ?? false) &&
+        TickerMode.valuesOf(context).enabled;
+    if (run == _running) return;
+    _running = run;
+    if (run) {
+      _motion.repeat();
+    } else {
+      _motion.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final t = tier;
-    final base = t == null ? Colors.grey : _colour(t);
-    final fill = t == null ? base.withValues(alpha: 0.35) : base;
-    final ink = ThemeData.estimateBrightnessForColor(fill) == Brightness.dark
-        ? Colors.white
-        : Colors.black87;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
-      child: Icon(
-        _icon(kind),
-        size: size * 0.55,
-        color: t == null ? ink.withValues(alpha: 0.6) : ink,
+    return SizedBox.square(
+      dimension: widget.size,
+      child: CustomPaint(
+        painter: BadgePainter(
+          kind: widget.kind,
+          tier: widget.tier,
+          motion: _running ? _motion : null,
+          phase: widget.phase,
+        ),
       ),
     );
   }
