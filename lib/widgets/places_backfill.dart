@@ -21,6 +21,8 @@ String backfillMessage(BackfillResult r) {
 /// Runs the sweep behind a progress dialog, then shows what it found.
 Future<BackfillResult> runPhotoBackfillWithUi() async {
   final done = ValueNotifier<(int, int)>((0, 0));
+  // * Name lookups are a second apart, so a big journal can take minutes.
+  var cancelled = false;
   Get.dialog(
     PopScope(
       canPop: false,
@@ -44,6 +46,12 @@ Future<BackfillResult> runPhotoBackfillWithUi() async {
             ],
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => cancelled = true,
+            child: const Text('Cancel'),
+          ),
+        ],
       ),
     ),
     barrierDismissible: false,
@@ -52,6 +60,7 @@ Future<BackfillResult> runPhotoBackfillWithUi() async {
   try {
     result = await Places.instance.findPlacesFromPhotos(
       onProgress: (d, t) => done.value = (d, t),
+      isCancelled: () => cancelled,
     );
   } finally {
     if (Get.isDialogOpen ?? false) Get.back();

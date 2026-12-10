@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/map/pick_place_screen.dart';
 import 'package:chirp_journal/screens/settings/location_settings.dart';
@@ -55,8 +57,24 @@ class _PlaceSheetState extends State<_PlaceSheet> {
 
   JournalModel get _e => widget.entry;
 
+  /// The name as the sheet opened, so closing it can tell a typed change.
+  late final String _startName;
+
+  /// Set once a button or submit has saved: closing then saves nothing
+  /// more (Remove or a new place must not get the old name back).
+  bool _saved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startName = _name.text.trim();
+  }
+
   @override
   void dispose() {
+    // * Swiping the sheet away keeps a name that was typed but not submitted.
+    final typed = _name.text.trim();
+    if (!_saved && typed != _startName) unawaited(_applyName(typed));
     _name.dispose();
     super.dispose();
   }
@@ -68,10 +86,14 @@ class _PlaceSheetState extends State<_PlaceSheet> {
     if (mounted) Navigator.of(context).maybePop();
   }
 
-  Future<void> _rename(String text) async {
-    final name = text.trim();
+  Future<void> _applyName(String name) {
+    _saved = true;
     _e.address = name.isEmpty ? null : name;
-    await _save();
+    return _save();
+  }
+
+  Future<void> _rename(String text) async {
+    await _applyName(text.trim());
     _close();
   }
 
@@ -102,6 +124,7 @@ class _PlaceSheetState extends State<_PlaceSheet> {
       }
       return;
     }
+    _saved = true;
     await setPlace(_e, fix);
     _close();
   }
@@ -112,11 +135,13 @@ class _PlaceSheetState extends State<_PlaceSheet> {
       start: lat != null && lon != null ? PlaceFix(lat, lon) : null,
     );
     if (fix == null) return;
+    _saved = true;
     await setPlace(_e, fix);
     _close();
   }
 
   Future<void> _remove() async {
+    _saved = true;
     _e
       ..latitude = null
       ..longitude = null

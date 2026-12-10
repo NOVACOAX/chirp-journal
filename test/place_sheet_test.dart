@@ -73,6 +73,24 @@ void main() {
     expect(saved().updatedAt.isAfter(before), isTrue);
   });
 
+  testWidgets('a typed name is kept when the sheet is dismissed', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.enterText(find.byType(TextField), 'Home');
+    await tester.tapAt(const Offset(20, 20)); // outside the sheet
+    await tester.pumpAndSettle();
+    expect(find.text('Place'), findsNothing);
+    expect(saved().address, 'Home');
+  });
+
+  testWidgets('a name left untouched is not saved on dismiss', (tester) async {
+    await open(tester);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(saved().updatedAt, before);
+  });
+
   testWidgets('Use where I am now sets coordinates and looks up the name', (
     tester,
   ) async {

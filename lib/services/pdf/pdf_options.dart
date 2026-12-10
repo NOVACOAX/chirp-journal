@@ -42,7 +42,8 @@ class PdfOptions {
       place: read('place', d.place),
       people: read('people', d.people),
       labels: read('labels', d.labels),
-      includePrivate: read('includePrivate', d.includePrivate),
+      // * Never remembered: private entries are opted into each time.
+      includePrivate: d.includePrivate,
     );
   }
 
@@ -59,7 +60,6 @@ class PdfOptions {
     'place': place,
     'people': people,
     'labels': labels,
-    'includePrivate': includePrivate,
   };
 }
 

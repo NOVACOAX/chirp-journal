@@ -164,4 +164,24 @@ void main() {
     expect(r.found, 2);
     expect(progress.last, 5);
   });
+
+  test('Cancel stops the sweep and keeps what it already found', () async {
+    for (final id in ['a', 'b', 'c']) {
+      h.photo('$id.jpg', jpegWithGps(51.4787, -0.2956));
+      await h.save(e(id, images: ['$id.jpg']));
+    }
+    var cancel = false;
+    final r = await places.findPlacesFromPhotos(
+      lookupGap: Duration.zero,
+      onProgress: (done, _) => cancel = done >= 1,
+      isCancelled: () => cancel,
+    );
+    expect(r.found, 1);
+    final placed = [
+      'a',
+      'b',
+      'c',
+    ].where((id) => journalBox.get(id)!.latitude != null).length;
+    expect(placed, 1);
+  });
 }

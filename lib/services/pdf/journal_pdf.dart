@@ -8,7 +8,7 @@ import 'package:chirp_journal/services/pdf/pdf_images.dart';
 import 'package:chirp_journal/services/pdf/pdf_options.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:flutter/widgets.dart' show Locale;
+import 'package:flutter/widgets.dart' show Locale, WidgetsBinding;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -23,6 +23,11 @@ PdfPageFormat pageFormatFor(Locale l) =>
     const {'US', 'CA'}.contains(l.countryCode)
     ? PdfPageFormat.letter
     : PdfPageFormat.a4;
+
+/// The paper for the phone's own region. The app's locale won't do: it
+/// sets no supportedLocales, so Flutter resolves every phone to en_US.
+PdfPageFormat devicePageFormat() =>
+    pageFormatFor(WidgetsBinding.instance.platformDispatcher.locale);
 
 const _fontDir = '.assets/fonts/pdf';
 
@@ -295,8 +300,11 @@ Future<List<pw.Widget>> _entry(
   final out = <pw.Widget>[head, ...renderBlocks(p.body, styles)];
 
   final photos = <Uint8List>[];
+  // * Two to a row print at under half the page width: 1000 px is plenty,
+  // * and keeps a big export's memory down.
+  final longEdge = p.photoNames.length == 1 ? 1600 : 1000;
   for (final name in p.photoNames) {
-    final bytes = await _photo(name);
+    final bytes = await _photo(name, longEdge);
     if (bytes != null) photos.add(bytes);
   }
   if (photos.isNotEmpty) {
@@ -352,8 +360,8 @@ Future<List<pw.Widget>> _entry(
   return out;
 }
 
-Future<Uint8List?> _photo(String name) async {
+Future<Uint8List?> _photo(String name, int longEdge) async {
   final dir = appData.value.directory;
   if (dir == null || name.isEmpty) return null;
-  return printablePhoto(File('$dir/media/images/$name'));
+  return printablePhoto(File('$dir/media/images/$name'), longEdge: longEdge);
 }

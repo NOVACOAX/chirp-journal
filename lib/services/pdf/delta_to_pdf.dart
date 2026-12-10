@@ -256,7 +256,11 @@ List<pw.Widget> renderBlocks(List<PdfBlock> blocks, PdfTextStyles styles) {
         margin: const pw.EdgeInsets.symmetric(vertical: 3),
         padding: const pw.EdgeInsets.all(6),
         color: PdfColors.grey200,
-        child: pw.Text(text, style: styles.code),
+        child: pw.Text(
+          text,
+          style: styles.code,
+          overflow: pw.TextOverflow.span,
+        ),
       ),
     });
   }
@@ -309,7 +313,10 @@ pw.Widget _checkBox(bool checked, PdfTextStyles styles) => pw.Padding(
   ),
 );
 
+// * span: a paragraph longer than a page flows on to the next page
+// * instead of failing the whole PDF.
 pw.Widget _rich(List<PdfSpan> spans, pw.TextStyle base) => pw.RichText(
+  overflow: pw.TextOverflow.span,
   text: pw.TextSpan(
     style: base,
     children: [

@@ -67,6 +67,27 @@ void main() {
     });
   });
 
+  testWidgets(
+    'a paragraph, quote or code block longer than a page spans pages',
+    (tester) async {
+      final long = List.filled(1500, 'word').join(' ');
+      final json =
+          '[{"insert":"$long\\n$long"},'
+          '{"insert":"\\n","attributes":{"blockquote":true}},'
+          '{"insert":"$long"},'
+          '{"insert":"\\n","attributes":{"code-block":true}}]';
+      await tester.runAsync(() async {
+        final doc = await buildJournalDocument(
+          [JournalModel(id: 'a', json: json, timestamp: DateTime(2026, 12, 9))],
+          PdfOptions.defaults(PdfJob.share),
+          job: PdfJob.share,
+        );
+        await doc.save();
+        expect(doc.document.pdfPageList.pages.length, greaterThan(3));
+      });
+    },
+  );
+
   testWidgets('export adds a cover page', (tester) async {
     await tester.runAsync(() async {
       final doc = await buildJournalDocument(
@@ -102,6 +123,38 @@ void main() {
         job: PdfJob.export,
       );
       expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+    });
+  });
+
+  testWidgets('photos are stored at the size they print', (tester) async {
+    await tester.runAsync(() async {
+      for (final n in ['p1', 'p2', 'p3']) {
+        File(
+          '${dir.path}/media/images/$n.jpg',
+        ).writeAsBytesSync(_jpeg(2400, 1800));
+      }
+      final doc = await buildJournalDocument(
+        [
+          _e(
+            'a',
+            DateTime(2026, 12, 8, 9),
+            'Pair',
+            images: ['p1.jpg', 'p2.jpg'],
+          ),
+          _e('b', DateTime(2026, 12, 9, 9), 'One', images: ['p3.jpg']),
+        ],
+        PdfOptions.defaults(PdfJob.export),
+        job: PdfJob.export,
+      );
+      await doc.save();
+      final widths =
+          doc.document.objects
+              .whereType<PdfImage>()
+              .map((i) => i.width)
+              .toList()
+            ..sort();
+      // Nib faces are not in this export (no moods), so these are the photos.
+      expect(widths, [1000, 1000, 1600]);
     });
   });
 
@@ -178,5 +231,16 @@ void main() {
     expect(pageFormatFor(const Locale('fr', 'CA')), PdfPageFormat.letter);
     expect(pageFormatFor(const Locale('en', 'KE')), PdfPageFormat.a4);
     expect(pageFormatFor(const Locale('en')), PdfPageFormat.a4);
+  });
+
+  testWidgets('devicePageFormat follows the phone, not the app locale', (
+    tester,
+  ) async {
+    // The app sets no supportedLocales, so the app locale is always en_US.
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    tester.platformDispatcher.localeTestValue = const Locale('en', 'GB');
+    expect(devicePageFormat(), PdfPageFormat.a4);
+    tester.platformDispatcher.localeTestValue = const Locale('en', 'US');
+    expect(devicePageFormat(), PdfPageFormat.letter);
   });
 }

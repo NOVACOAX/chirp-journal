@@ -58,6 +58,14 @@ void main() {
     expect((await loadPdfOptions(PdfJob.export)).includePrivate, isFalse);
   });
 
+  test('"Include private entries" is never remembered', () async {
+    // Ticked once for a personal copy, it must not carry into the next
+    // export, which may be for a friend.
+    final export = PdfOptions.defaults(PdfJob.export)..includePrivate = true;
+    await savePdfOptions(PdfJob.export, export);
+    expect((await loadPdfOptions(PdfJob.export)).includePrivate, isFalse);
+  });
+
   test(
     'selectEntriesForExport keeps the range inclusive and sorts oldest first',
     () {

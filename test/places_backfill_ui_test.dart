@@ -11,13 +11,21 @@ import 'support/fake_location.dart';
 class _Places extends Places {
   _Places() : super(FakeLocationSource());
   int runs = 0;
+  bool waitForCancel = false;
 
   @override
   Future<BackfillResult> findPlacesFromPhotos({
     void Function(int done, int total)? onProgress,
     Duration lookupGap = const Duration(milliseconds: 1100),
+    bool Function()? isCancelled,
   }) async {
     runs++;
+    if (waitForCancel) {
+      while (!(isCancelled?.call() ?? false)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      return const BackfillResult(checked: 120, found: 3, named: 0);
+    }
     onProgress?.call(1, 2);
     return const BackfillResult(checked: 120, found: 37, named: 0);
   }
@@ -63,5 +71,23 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Found places'), findsNothing);
+  });
+
+  testWidgets('Cancel stops the sweep and shows what it found', (tester) async {
+    appData.value = AppData();
+    final places = _Places()..waitForCancel = true;
+    Places.instance = places;
+    await tester.pumpWidget(
+      const GetMaterialApp(home: LocationSettingsScreen()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Find places from your photos'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('Cancel'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Found places for 3 of 120'), findsOneWidget);
   });
 }

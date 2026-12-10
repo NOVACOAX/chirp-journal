@@ -167,10 +167,12 @@ class Places {
   /// no name get one. Works whether or not Save places is on, because the
   /// writer asked for it. Never changes a place that is already set.
   ///
-  /// Name lookups are spaced by [lookupGap] (iOS throttles them).
+  /// Name lookups are spaced by [lookupGap] (iOS throttles them). When
+  /// [isCancelled] turns true the sweep stops; what it saved stays.
   Future<BackfillResult> findPlacesFromPhotos({
     void Function(int done, int total)? onProgress,
     Duration lookupGap = const Duration(milliseconds: 1100),
+    bool Function()? isCancelled,
   }) async {
     final lookups = appData.value.lookUpPlaceNames;
     final needPlace = <String>[];
@@ -197,7 +199,9 @@ class Places {
       return nameFor(lat, lon);
     }
 
+    bool stop() => isCancelled?.call() ?? false;
     for (final id in needPlace) {
+      if (stop()) break;
       final e = findEntry(id);
       if (e != null && !e.isDeleted && !hasPlace(e)) {
         final fix = await firstPhotoGps(e.images ?? const []);
@@ -224,6 +228,7 @@ class Places {
     }
 
     for (final id in needName) {
+      if (stop()) break;
       final e = findEntry(id);
       if (e != null && hasPlace(e) && (e.address?.trim().isEmpty ?? true)) {
         final placeName = await name(e.latitude!, e.longitude!);

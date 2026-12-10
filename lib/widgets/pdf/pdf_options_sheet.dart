@@ -207,7 +207,6 @@ class _PdfOptionsSheetState extends State<PdfOptionsSheet> {
 
 /// Builds the PDF behind a progress dialog, then opens the preview.
 PdfConfirm _buildAndPreview(PdfJob job, BuildContext context) {
-  final locale = Localizations.maybeLocaleOf(context) ?? Get.deviceLocale;
   final seed = Theme.of(context).colorScheme.primary;
   // * The light scheme's primary is dark enough to read on paper and in
   // * greyscale, whatever theme the app is in.
@@ -252,18 +251,24 @@ PdfConfirm _buildAndPreview(PdfJob job, BuildContext context) {
       ),
     );
     try {
-      final bytes = await buildJournalPdf(
+      final doc = await buildJournalDocument(
         entries,
         o,
         job: job,
-        format: locale == null ? null : pageFormatFor(locale),
+        format: devicePageFormat(),
         accent: PdfColor.fromInt(accent.toARGB32()),
         onProgress: (d, _) => done.value = d,
         isCancelled: () => cancelled,
       );
+      final bytes = await doc.save();
+      final pageCount = doc.document.pdfPageList.pages.length;
       if (Get.isDialogOpen ?? false) Get.back();
       await Get.to(
-        () => PdfPreviewScreen(bytes: bytes, fileName: pdfFileName(entries)),
+        () => PdfPreviewScreen(
+          bytes: bytes,
+          fileName: pdfFileName(entries),
+          pageCount: pageCount,
+        ),
       );
     } on PdfCancelled {
       if (Get.isDialogOpen ?? false) Get.back();
