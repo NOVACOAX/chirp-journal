@@ -173,6 +173,9 @@ miss it" when one is held. (My call.)
    ...
 ```
 
+- Written days use a light tint of the theme colour, not a solid fill;
+  today's ring keeps the strong colour. (The writer's choice after seeing
+  the screen.)
 - The month grid can step back through earlier months. Missed days are left
   plain. (My call.)
 - With no entries yet, the screen shows Nib `idle` and "Write today to start a
@@ -291,7 +294,8 @@ their own colours in every tier.
 
 **Dark mode** (the writer's choice): each badge sits on a soft, light,
 paper-coloured disc so the dark outline and the greys still read; the art
-itself is unchanged. Light mode has no disc.
+itself is unchanged. Light mode has no disc. Behind a badge not yet earned
+the disc is dimmer, so earned badges stand out in a grid.
 
 **Not yet earned**: the same drawing in greys at about 35% opacity, with no
 sparkles, and no motion.
