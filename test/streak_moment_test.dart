@@ -16,6 +16,7 @@ import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/services/streak_moments.dart';
 import 'package:chirp_journal/services/streak_service.dart';
+import 'package:chirp_journal/services/sync/sync_backend.dart';
 import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/badges/badge_art.dart';
@@ -26,6 +27,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'sync_engine_test.dart' show FakeBackend;
 
 /// The real controller on an in-memory Hive box, without the start-up work
 /// that needs the rest of the app.
@@ -98,6 +101,40 @@ class _LiveSync extends SyncService {
 
   @override
   String get deviceId => 'phone';
+}
+
+/// The real sync run against [backend], for Drive only.
+class _RunSync extends SyncService {
+  _RunSync(this.backend);
+
+  final FakeBackend backend;
+
+  @override
+  List<SyncTarget> get enabledTargets => const [SyncTarget.drive];
+
+  @override
+  String get deviceId => 'phoneB';
+
+  @override
+  String get deviceName => 'Phone B';
+
+  @override
+  void scheduleSoon() {}
+
+  @override
+  Future<SyncBackend> openBackend(
+    SyncTarget target,
+    String uid,
+    bool interactive,
+  ) async => backend;
+
+  @override
+  // ignore: must_call_super
+  void onInit() {}
+
+  @override
+  // ignore: must_call_super
+  void onClose() {}
 }
 
 /// Who is signed in, without Firebase.
@@ -279,6 +316,143 @@ void main() {
       expect(moment(), findsNothing);
       expect(service.earned.keys, containsAll(['entries-1', 'streak-1']));
       expect(service.memory.baselined, isTrue);
+    });
+  });
+
+  group('after sync', () {
+    late FakeBackend backend;
+    late _RunSync run;
+
+    setUp(() async {
+      backend = FakeBackend();
+      // * In memory, like the other boxes; the run finds it open.
+      await Hive.openBox<dynamic>('sync_state_user1', bytes: Uint8List(0));
+      Get.delete<SyncService>(force: true);
+      run = Get.put<SyncService>(_RunSync(backend)) as _RunSync;
+      userData.value = UserModel(id: 'user1');
+    });
+
+    tearDown(() => userData.value = UserModel());
+
+    /// Phone A's entry on [day] at 8:00, waiting on the backend.
+    void fromPhoneA(DateTime day) {
+      final at = DateTime(day.year, day.month, day.day, 8);
+      backend.putRecord(
+        SyncRecord(
+          JournalModel(
+            id: '${at.microsecondsSinceEpoch}',
+            timestamp: at,
+            json: _text,
+          ),
+        ),
+      );
+    }
+
+    /// Writing on this phone: an editor opens, an entry made now is kept
+    /// (unless [makeEntry] is false: an old entry is only read or tidied)
+    /// and the editor closes.
+    Future<void> write(
+      WidgetTester tester, {
+      bool makeEntry = true,
+      Future<void> Function()? meanwhile,
+    }) async {
+      service.editorOpened();
+      if (makeEntry) {
+        final made = JournalModel(
+          id: '${now.microsecondsSinceEpoch}',
+          timestamp: now,
+          json: _text,
+        );
+        NewEntries.mark(made.id!);
+        await journalBox.put(made.id!, made);
+      }
+      await meanwhile?.call();
+      service.editorClosed();
+      await settle(tester);
+      // * The search index rebuild after the sync's refresh.
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('history that lands after the open check timed out is not '
+        'celebrated', (tester) async {
+      await tester.pumpWidget(app());
+      // * A new phone: the first sync takes longer than the open check
+      // * waits, so the first run marks an empty journal.
+      unawaited(service.checkOnOpen());
+      await tester.pump(const Duration(seconds: 16));
+      expect(service.memory.baselined, isTrue);
+      expect(service.earned, isEmpty);
+
+      // * 30 days in a row, up to this morning.
+      for (var d = 0; d < 30; d++) {
+        fromPhoneA(DateTime(2027, 3, 10 - d));
+      }
+      await run.syncNow();
+      await settle(tester);
+      expect(moment(), findsNothing);
+      expect(service.state.value.current, 30);
+      expect(service.earned.keys, containsAll(['streak-2', 'entries-1']));
+
+      await write(tester);
+      expect(find.text('30 days in a row'), findsNothing);
+      expect(moment(), findsNothing);
+    });
+
+    testWidgets("a milestone phone A's writing reached shows nothing here, "
+        'even with an editor open', (tester) async {
+      await put([4, 5, 6, 7, 8, 9]);
+      await baselined();
+      await tester.pumpWidget(app());
+      unawaited(service.checkOnOpen());
+      await run.syncNow();
+      await settle(tester);
+      expect(moment(), findsNothing);
+      expect(service.state.value.current, 6);
+
+      // * Phone A wrote this morning: 7 days. It arrives while an old
+      // * entry is open here.
+      fromPhoneA(DateTime(2027, 3, 10));
+      await write(
+        tester,
+        makeEntry: false,
+        meanwhile: () async {
+          await run.syncNow();
+          await settle(tester);
+        },
+      );
+
+      expect(service.state.value.current, 7);
+      expect(find.text('7 days in a row'), findsNothing);
+      expect(moment(), findsNothing);
+      expect(service.earned.keys, contains('streak-1'));
+    });
+
+    testWidgets('writing here still celebrates when a sync lands meanwhile', (
+      tester,
+    ) async {
+      await put([4, 5, 6, 7, 8, 9]);
+      await baselined();
+      await tester.pumpWidget(app());
+      unawaited(service.checkOnOpen());
+      await run.syncNow();
+      await settle(tester);
+      expect(moment(), findsNothing);
+
+      // * Something old from phone A, while this phone writes today.
+      fromPhoneA(DateTime(2027, 2, 1));
+      await write(
+        tester,
+        meanwhile: () async {
+          await run.syncNow();
+          await settle(tester);
+        },
+      );
+
+      expect(find.text('7 days in a row'), findsOneWidget);
+      await press(tester, 'Keep going');
+      expect(find.text('Nib found something shiny'), findsOneWidget);
+      await press(tester, 'Close');
+      expect(moment(), findsNothing);
     });
   });
 

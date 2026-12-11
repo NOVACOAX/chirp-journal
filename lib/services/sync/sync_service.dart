@@ -348,7 +348,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     final uid = userData.value.id;
     if (uid == null) return; // * Signed out meanwhile.
     try {
-      backend = await _open(target, uid, interactive);
+      backend = await openBackend(target, uid, interactive);
       final engine = SyncEngine(
         backend: backend,
         entries: _HiveEntryStore(),
@@ -403,7 +403,10 @@ class SyncService extends GetxService with WidgetsBindingObserver {
       if (entry.privacyLevel > 0 && entry.id != null) entry.id!,
   ];
 
-  Future<SyncBackend> _open(
+  /// The backend for [target]. Tests give their own.
+  @protected
+  @visibleForTesting
+  Future<SyncBackend> openBackend(
     SyncTarget target,
     String uid,
     bool interactive,
@@ -568,6 +571,8 @@ class _HiveEntryStore implements SyncEntryStore {
     final controller = JournalEntriesController.instance;
     controller.updateJournalEntriesList();
     AppFunctions().getConsecutiveDaysWithEntries(allJournalEntries);
+    // * What another phone's writing reached is never celebrated here.
+    StreakService.instance.syncLanded();
   }
 }
 
@@ -577,7 +582,11 @@ class _LetGoStore implements SyncLetGoStore {
   Set<int> read() => LetGoLog.instance.times.toSet();
 
   @override
-  Future<void> write(Set<int> times) => LetGoLog.instance.merge(times);
+  Future<void> write(Set<int> times) async {
+    if (await LetGoLog.instance.merge(times)) {
+      StreakService.instance.syncLanded();
+    }
+  }
 }
 
 /// The signed-in account's earned badges. Ones that arrive by sync don't

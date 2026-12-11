@@ -129,6 +129,16 @@ List<int> _milestonesUpTo(int n) => [
   for (var m = 400; m <= n; m += 100) m,
 ];
 
+/// Marks every milestone up to [state]'s current streak as shown in
+/// [memory], for the streak's current run.
+void markMilestonesShown(MomentMemory memory, StreakState state) {
+  final start = state.currentStart;
+  if (start == null) return;
+  for (final m in _milestonesUpTo(state.current)) {
+    memory.shownMilestones.add('${_key(start)}@$m');
+  }
+}
+
 /// Works out the moments due now. [reached] is every badge the entries
 /// reach and [earned] is every badge stored as earned; the difference comes
 /// back as `newlyEarned` whether or not it is shown. Milestones and badges
@@ -149,12 +159,7 @@ planMoments({
   final today = _midnight(now);
   final start = state.currentStart;
 
-  void markMilestones() {
-    if (start == null) return;
-    for (final m in _milestonesUpTo(state.current)) {
-      next.shownMilestones.add('${_key(start)}@$m');
-    }
-  }
+  void markMilestones() => markMilestonesShown(next, state);
 
   if (!next.baselined) {
     for (final e in state.days.entries) {

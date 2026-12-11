@@ -4,6 +4,7 @@ import 'package:chirp_journal/screens/streaks/streak_moment_screen.dart';
 import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/badges.dart' as badges;
 import 'package:chirp_journal/services/let_go_log.dart';
+import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/streak_moments.dart';
 import 'package:chirp_journal/services/streaks.dart';
 import 'package:chirp_journal/services/sync/sync_service.dart';
@@ -53,6 +54,9 @@ class StreakService with WidgetsBindingObserver {
   static const _retryEvery = Duration(seconds: 1);
 
   bool _observing = false;
+
+  /// A check after sync is already waiting for the run to end.
+  bool _afterSyncQueued = false;
 
   /// Goes up on [close], so a check from before doesn't touch the next one.
   int _session = 0;
@@ -107,6 +111,7 @@ class StreakService with WidgetsBindingObserver {
     _pending = false;
     _pendingCelebrate = false;
     _later = const [];
+    _afterSyncQueued = false;
     earned.clear();
     _memory = MomentMemory();
     state.value = StreakState.empty;
@@ -212,6 +217,50 @@ class StreakService with WidgetsBindingObserver {
   bool _signedIn(String uid) =>
       !Get.isRegistered<AccountService>() || AccountService.instance.uid == uid;
 
+  /// Entries, let-gos or badges came in by sync. What they reach without
+  /// this phone's own writing (entries made and rants let go here since
+  /// sign-in) is marked shown and earned now, without a screen, even while
+  /// an editor is open: the next check after an editor closes then
+  /// celebrates only what this phone's writing reached. A check without
+  /// celebrations follows once the run is done (held, like any check,
+  /// while an editor, sheet or dialog is open).
+  void syncLanded() {
+    final uid = _uid;
+    if (uid == null || !_signedIn(uid) || !(_box?.isOpen ?? false)) return;
+    recompute();
+    final now = clock();
+    final ownLetGos = LetGoLog.instance.recordedHere;
+    final others = [
+      for (final e in allJournalEntries)
+        if (e.id == null || !NewEntries.isCreated(e.id!)) e,
+    ];
+    final synced = computeStreak(
+      writtenDays(
+        others,
+        LetGoLog.instance.times.where((t) => !ownLetGos.contains(t)),
+        now,
+      ),
+      now,
+    );
+    final next = _memory.copy();
+    markMilestonesShown(next, synced);
+    // * Both change what is held in memory before their first await, so a
+    // * check that starts meanwhile already sees them.
+    unawaited(saveMemory(next));
+    final reached = badges.reachedBadges(badges.badgeCounts(others, synced));
+    final fresh = reached.difference(earned.keys.toSet());
+    if (fresh.isNotEmpty) unawaited(addEarned(fresh, now));
+
+    if (_afterSyncQueued) return;
+    _afterSyncQueued = true;
+    final session = _session;
+    unawaited(
+      _checkAfterSync().whenComplete(() {
+        if (_session == session) _afterSyncQueued = false;
+      }),
+    );
+  }
+
   /// Entries came in from a file: new badges and milestones are stored
   /// without a screen. The streak is up to date when this returns its
   /// future; the check itself may wait for a sheet or dialog.
@@ -279,7 +328,11 @@ class StreakService with WidgetsBindingObserver {
       }
       // * Another account opened meanwhile: this plan isn't its memory.
       if (_session != session) return;
-      await saveMemory(plan.memory);
+      // * Milestones a sync marked while the badges were stored stay
+      // * marked.
+      await saveMemory(
+        plan.memory..shownMilestones.addAll(_memory.shownMilestones),
+      );
       if (_session != session) return;
       await _show(_queue(plan.moments), session);
     } finally {

@@ -21,6 +21,11 @@ class LetGoLog {
   Box<dynamic>? _box;
   String? _uid;
 
+  final Set<int> _recordedHere = {};
+
+  /// The times let go on this phone since the log opened, in memory only.
+  Set<int> get recordedHere => Set.unmodifiable(_recordedHere);
+
   /// The account whose log is open, if any.
   String? get uid => _uid;
 
@@ -40,12 +45,15 @@ class LetGoLog {
     _box = null;
     _uid = null;
     times.clear();
+    _recordedHere.clear();
     await box?.close();
   }
 
   /// Notes that a rant was let go at [at] (now by default), and syncs soon.
   Future<void> record([DateTime? at]) async {
-    times.add((at ?? DateTime.now()).millisecondsSinceEpoch);
+    final time = (at ?? DateTime.now()).millisecondsSinceEpoch;
+    times.add(time);
+    _recordedHere.add(time);
     await _save();
     if (Get.isRegistered<SyncService>()) SyncService.instance.scheduleSoon();
   }

@@ -63,6 +63,21 @@ void main() {
     expect(sync.scheduled, 1);
   });
 
+  test(
+    'recordedHere holds only times let go on this phone, until close',
+    () async {
+      final here = DateTime.utc(2026, 12, 9, 10);
+      final there = DateTime.utc(2026, 12, 8, 10);
+      await log.record(here);
+      await log.merge({there.millisecondsSinceEpoch});
+      expect(log.recordedHere, {here.millisecondsSinceEpoch});
+      await log.close();
+      await log.open('user1');
+      expect(log.recordedHere, isEmpty);
+      expect(log.times, hasLength(2));
+    },
+  );
+
   test('the log survives closing and opening again', () async {
     await log.record(DateTime.utc(2026, 12, 9));
     await log.close();
