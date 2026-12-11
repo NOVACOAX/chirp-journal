@@ -1898,7 +1898,8 @@ class AppFunctions {
   }
 
   /// Works the streak out again ([StreakService.recompute]) and keeps
-  /// `AppData.streak` at its `current` value for the drawer.
+  /// `AppData.streak` at its `current` value. Nothing reads that field any
+  /// more (the drawer reads [StreakService.state]); it is only kept current.
   /// [journalEntriesList] is ignored: the streak always counts every live
   /// entry in `allJournalEntries`, plus let-gos.
   void getConsecutiveDaysWithEntries(List<JournalModel> journalEntriesList) {

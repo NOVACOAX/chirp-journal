@@ -89,7 +89,7 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/services/streaks.dart` | `computeStreak(written, now)` and `StreakState`: pure-Dart streak rule (written days, freezes, repair, longest streak) worked out from the entries each time. No streak state is synced. |
 | `lib/services/badges.dart` | `BadgeKind`/`BadgeTier`, thresholds, `badgeCounts`, `badgeId`, and `mergeEarned`. Pure Dart. |
 | `lib/services/streak_moments.dart` | Which full-screen streak moment is due (freeze used, repair, restored, about to end, milestone, badges earned) and in what order. Pure Dart. |
-| `lib/services/streak_service.dart` | `StreakService`: runs the checks (open, resume, after sync, editor close), keeps per-phone memory in Hive box `streak_<uid>` and the earned badges, shows the moments. |
+| `lib/services/streak_service.dart` | `StreakService`: runs the checks (open, resume, after sync, editor close), keeps per-phone memory in Hive box `streak_<uid>` and the earned badges, shows the moments. `syncLanded()` (called when a sync writes entries or let-gos) marks what another phone's writing reached as shown at once, so only writing on this phone celebrates. |
 | `lib/services/tea_headings.dart` | The "Add update" heading pattern, split out of `tea.dart` so `streaks.dart` can count tea updates as written days. |
 | `lib/screens/streaks/` | `StreaksScreen` (`/streaks`): streak, freezes, month calendar, badge grid; and the full-screen moment page with Nib. |
 | `lib/widgets/badges/` | `BadgeArt`: badge trinkets in Nib's nest drawn in code, with glint, twinkle and trinket motion. CC BY-NC-SA like Nib |
