@@ -12,6 +12,7 @@ class JournalZipImportResult {
     required this.mediaPaths,
     required this.skippedEntries,
     this.letGo = const [],
+    this.badges = const {},
   });
 
   final List<JournalModel> entries;
@@ -24,6 +25,9 @@ class JournalZipImportResult {
 
   /// Let-go times (UTC milliseconds) in the export.
   final List<int> letGo;
+
+  /// Earned badges in the export: id to the time earned (UTC milliseconds).
+  final Map<String, int> badges;
 }
 
 /// The file in a Chirp export holding the let-go log, next to
@@ -34,6 +38,16 @@ const letGoExportName = 'let_go.json';
 /// The contents of [letGoExportName]: `{"letGo": [...]}`.
 String letGoExportJson(Iterable<int> times) =>
     jsonEncode({'letGo': times.toList()..sort()});
+
+/// The file in a Chirp export holding the earned badges. Its own file for
+/// the same reason as [letGoExportName].
+const badgesExportName = 'badges.json';
+
+/// The contents of [badgesExportName]: `{"badges": {"<id>": <ms>, ...}}`,
+/// ids in order so the file is the same every time.
+String badgesExportJson(Map<String, int> earned) => jsonEncode({
+  'badges': {for (final id in earned.keys.toList()..sort()) id: earned[id]},
+});
 
 /// Matches thumbnails cached next to the originals: current
 /// `<name>_512_resized.jpg` (plus its `.partial` while being written) and
@@ -173,6 +187,7 @@ JournalZipImportResult processJournalZip({
   final entries = <JournalModel>[];
   final mediaPaths = <String>[];
   final letGo = <int>[];
+  final badges = <String, int>{};
   var skipped = 0;
 
   try {
@@ -200,6 +215,22 @@ JournalZipImportResult processJournalZip({
           final decoded = jsonDecode(utf8.decode(file.content as List<int>));
           final times = decoded is Map ? decoded['letGo'] : null;
           if (times is List) letGo.addAll(times.whereType<int>());
+        } on FormatException {
+          // * Damaged: the entries still import.
+        }
+        continue;
+      }
+
+      if (format == JournalZipFormat.chirp && name == badgesExportName) {
+        try {
+          final decoded = jsonDecode(utf8.decode(file.content as List<int>));
+          final earned = decoded is Map ? decoded['badges'] : null;
+          if (earned is Map) {
+            for (final e in earned.entries) {
+              final id = e.key, at = e.value;
+              if (id is String && at is int) badges[id] = at;
+            }
+          }
         } on FormatException {
           // * Damaged: the entries still import.
         }
@@ -260,6 +291,7 @@ JournalZipImportResult processJournalZip({
     mediaPaths: mediaPaths,
     skippedEntries: skipped,
     letGo: letGo,
+    badges: badges,
   );
 }
 

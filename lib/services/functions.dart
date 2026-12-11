@@ -2108,6 +2108,11 @@ class AppFunctions {
       final letGoFile = File('${directory.path}/$letGoExportName');
       await letGoFile.writeAsString(letGoExportJson(LetGoLog.instance.times));
       await encoder.addFile(letGoFile, letGoExportName);
+      final badgesFile = File('${directory.path}/$badgesExportName');
+      await badgesFile.writeAsString(
+        badgesExportJson(Map<String, int>.of(StreakService.instance.earned)),
+      );
+      await encoder.addFile(badgesFile, badgesExportName);
       Directory? mediaDirectory;
       if (appData.value.directory != null) {
         mediaDirectory = Directory(appData.value.directory!);
@@ -2249,6 +2254,9 @@ class AppFunctions {
           Get.isRegistered<SyncService>()) {
         SyncService.instance.scheduleSoon();
       }
+      // * Badges earned on another phone; the streak is rebuilt once the
+      // * imported entries are saved below.
+      await StreakService.instance.mergeEarned(result.badges);
 
       final toWrite = entriesToMerge(
         imported: result.entries,
@@ -2264,6 +2272,8 @@ class AppFunctions {
       await JournalEntriesController.instance.saveEntriesToLocalStorage(
         toWrite,
       );
+      // * Task 8 swaps this for checkAfterImport().
+      StreakService.instance.recompute();
       // * Media of entries that were skipped (already here) stays unused.
       await JournalEntriesController.instance.deleteUnusedMedia(
         only: result.mediaPaths,

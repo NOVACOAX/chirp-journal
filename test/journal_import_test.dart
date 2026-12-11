@@ -253,6 +253,89 @@ void main() {
       );
       expect(result.letGo, [1, 3]);
     });
+
+    test('reads earned badges written next to the entries', () {
+      final zipPath = writeZip({
+        'journal_entries.json': utf8.encode(jsonEncode([])),
+        badgesExportName: utf8.encode(
+          badgesExportJson({'streak-3': 10, 'entries-1': 20}),
+        ),
+      });
+
+      final result = processJournalZip(
+        zipPath: zipPath,
+        appDirectory: appDir.path,
+        format: JournalZipFormat.chirp,
+      );
+
+      expect(jsonDecode(badgesExportJson({'streak-3': 10, 'entries-1': 20})), {
+        'badges': {'entries-1': 20, 'streak-3': 10},
+      });
+      expect(result.badges, {'entries-1': 20, 'streak-3': 10});
+      // * Not media: nothing is written to the app's folders.
+      expect(result.mediaPaths, isEmpty);
+    });
+
+    test('an export without badges reads none', () {
+      final zipPath = writeZip({
+        'journal_entries.json': utf8.encode(jsonEncode([])),
+      });
+
+      final result = processJournalZip(
+        zipPath: zipPath,
+        appDirectory: appDir.path,
+        format: JournalZipFormat.chirp,
+      );
+
+      expect(result.badges, isEmpty);
+    });
+
+    test('malformed badge values are skipped', () {
+      final zipPath = writeZip({
+        'journal_entries.json': utf8.encode(jsonEncode([])),
+        badgesExportName: utf8.encode(
+          '{"badges": {"entries-1": 5, "a": "x", "b": 2.5, "c": null, '
+          '"streak-3": 7}}',
+        ),
+      });
+
+      final result = processJournalZip(
+        zipPath: zipPath,
+        appDirectory: appDir.path,
+        format: JournalZipFormat.chirp,
+      );
+
+      expect(result.badges, {'entries-1': 5, 'streak-3': 7});
+    });
+
+    test(
+      'a damaged or oddly shaped badges file is skipped, not the import',
+      () {
+        for (final body in [
+          '{"badges": {"entries-1": 5}',
+          '[1, 2]',
+          '{"badges": [1]}',
+        ]) {
+          final zipPath = writeZip({
+            'journal_entries.json': utf8.encode(
+              jsonEncode([
+                {'id': 'e1'},
+              ]),
+            ),
+            badgesExportName: utf8.encode(body),
+          });
+
+          final result = processJournalZip(
+            zipPath: zipPath,
+            appDirectory: appDir.path,
+            format: JournalZipFormat.chirp,
+          );
+
+          expect(result.entries.single.id, 'e1', reason: body);
+          expect(result.badges, isEmpty, reason: body);
+        }
+      },
+    );
   });
 
   group('processJournalZip (Day One format)', () {
