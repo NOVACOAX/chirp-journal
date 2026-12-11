@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:chirp_journal/screens/other/feedback.dart';
 import 'package:chirp_journal/services/routes.dart';
-import 'package:chirp_journal/shared/variables.dart';
+import 'package:chirp_journal/services/streak_service.dart';
 
 /// The `AppDrawers` class defines a main drawer widget with various list items for navigation
 /// in a Flutter application using the GetX package.
@@ -21,17 +21,18 @@ class AppDrawers {
             ),
           ),
           Obx(() {
-            var streak = appData.value.streak;
-            String string;
-            if (streak == 1) {
-              string = '$streak day';
-            } else {
-              string = '$streak days';
-            }
+            final streak = StreakService.instance.state.value.current;
             return ListTile(
               leading: const Icon(Icons.local_fire_department_outlined),
               title: Text('Streaks', style: Get.theme.textTheme.titleMedium),
-              trailing: Text(string, style: Get.theme.textTheme.titleMedium),
+              trailing: Text(
+                streak == 1 ? '1 day' : '$streak days',
+                style: Get.theme.textTheme.titleMedium,
+              ),
+              onTap: () {
+                Navigator.of(Get.overlayContext!).pop();
+                Get.toNamed(RouteClass.streaks);
+              },
             );
           }),
           ListTile(

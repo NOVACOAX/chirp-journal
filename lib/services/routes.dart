@@ -13,6 +13,7 @@ import 'package:chirp_journal/screens/moods/moods_screen.dart';
 import 'package:chirp_journal/screens/private/private_screen.dart';
 import 'package:chirp_journal/screens/prompts/prompts_screen.dart';
 import 'package:chirp_journal/screens/rant/rant_page.dart';
+import 'package:chirp_journal/screens/streaks/streaks_screen.dart';
 // import 'package:chirp_journal/screens/media/media.dart';
 import 'package:chirp_journal/screens/map/map_screen.dart';
 import 'package:chirp_journal/screens/other/image_generation.dart';
@@ -54,6 +55,7 @@ class RouteClass {
   static String prompts = '/prompts';
   static String private = '/private';
   static String rant = '/rant';
+  static String streaks = '/streaks';
 
   static String getWrapperRoute() => wrapper;
   static String getTopLevelWrapperRoute() => topLevelWrapper;
@@ -167,6 +169,12 @@ class RouteClass {
     GetPage(
       name: prompts,
       page: () => const PromptsScreen(),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.rightToLeft,
+    ),
+    GetPage(
+      name: streaks,
+      page: () => const StreaksScreen(),
       middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.rightToLeft,
     ),
