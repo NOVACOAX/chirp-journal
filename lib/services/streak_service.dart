@@ -1,9 +1,13 @@
+import 'dart:async';
+
+import 'package:chirp_journal/screens/streaks/streak_moment_screen.dart';
 import 'package:chirp_journal/services/badges.dart' as badges;
 import 'package:chirp_journal/services/let_go_log.dart';
 import 'package:chirp_journal/services/streak_moments.dart';
 import 'package:chirp_journal/services/streaks.dart';
 import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 
@@ -12,7 +16,12 @@ import 'package:hive/hive.dart';
 /// milliseconds) under `'earned'`, and [MomentMemory] as JSON under
 /// `'memory'`. Badges sync; the memory stays on this phone. The streak
 /// itself is never stored, only worked out from the journal.
-class StreakService {
+///
+/// It also decides when the full-screen moments show ([check]): when the
+/// journal opens and when the app comes back (after the first sync), when
+/// the last editor closes, and after an import. Never while an editor, a
+/// sheet or a dialog is open: such a check waits and runs later.
+class StreakService with WidgetsBindingObserver {
   StreakService._();
 
   static final _instance = StreakService._();
@@ -34,6 +43,28 @@ class StreakService {
   MomentMemory _memory = MomentMemory();
   Box<dynamic>? _box;
   String? _uid;
+
+  /// How long after the last editor closes the check runs, so the entry's
+  /// save and any closing sheet are done.
+  static const _editorGrace = Duration(milliseconds: 500);
+
+  /// How often a check held back by a sheet or dialog tries again.
+  static const _retryEvery = Duration(seconds: 1);
+
+  bool _observing = false;
+
+  /// Goes up on [close], so a check from before doesn't touch the next one.
+  int _session = 0;
+  int _editors = 0;
+  bool _checking = false;
+  bool _pending = false;
+  bool _pendingCelebrate = false;
+  Timer? _afterEditor;
+  Timer? _retry;
+
+  /// Celebrations left unshown because a moment's button opened an editor.
+  /// They come first at the next check.
+  List<StreakMoment> _later = const [];
 
   /// The account whose box is open, if any.
   String? get uid => _uid;
@@ -67,6 +98,14 @@ class StreakService {
     final box = _box;
     _box = null;
     _uid = null;
+    _afterEditor?.cancel();
+    _retry?.cancel();
+    // * A check still waiting on a screen belongs to the last account.
+    _session++;
+    _checking = false;
+    _pending = false;
+    _pendingCelebrate = false;
+    _later = const [];
     earned.clear();
     _memory = MomentMemory();
     state.value = StreakState.empty;
@@ -131,5 +170,168 @@ class StreakService {
     final box = _box;
     if (box == null || !box.isOpen) return;
     await box.put(key, value);
+  }
+
+  /// The journal is open (the wrapper's first frame): checks once this
+  /// session's first sync is done, and from now on each time the app comes
+  /// back to the front.
+  Future<void> checkOnOpen() async {
+    if (!_observing) {
+      _observing = true;
+      WidgetsBinding.instance.addObserver(this);
+    }
+    await _checkAfterSync();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    unawaited(() async {
+      // * Sync starts its own resume run from this same round of
+      // * observers; once it has, [SyncService.settled] waits for it.
+      await Future<void>.value();
+      await _checkAfterSync();
+    }());
+  }
+
+  Future<void> _checkAfterSync() async {
+    if (_uid == null) return;
+    if (Get.isRegistered<SyncService>()) {
+      await SyncService.instance.settled();
+    }
+    await check(celebrate: false);
+  }
+
+  /// Entries came in from a file: new badges and milestones are stored
+  /// without a screen. The streak is up to date when this returns its
+  /// future; the check itself may wait for a sheet or dialog.
+  Future<void> checkAfterImport() async {
+    recompute();
+    await check(celebrate: false);
+  }
+
+  /// An editor (the entry editor or the rant page) is on screen.
+  void editorOpened() {
+    _editors++;
+    _afterEditor?.cancel();
+  }
+
+  /// An editor has gone. Once none is left, writing on this phone gets its
+  /// celebrations, after a moment for the save and any closing sheet.
+  void editorClosed() {
+    if (_editors > 0) _editors--;
+    if (_editors > 0 || _uid == null) return;
+    _afterEditor?.cancel();
+    _afterEditor = Timer(_editorGrace, () => check(celebrate: true));
+  }
+
+  bool get _overlayOpen =>
+      (Get.isDialogOpen ?? false) ||
+      (Get.isBottomSheetOpen ?? false) ||
+      Get.routing.route is PopupRoute;
+
+  /// Works the streak out, stores new badges and what was shown, then
+  /// shows the moments due, one after another. [celebrate] only after
+  /// writing on this phone: otherwise milestones and badges are stored
+  /// without a screen. Held back while an editor, sheet or dialog is open,
+  /// or another check is running, and run later.
+  Future<void> check({required bool celebrate}) async {
+    final uid = _uid;
+    if (uid == null) return;
+    if (_editors > 0 || _checking || _overlayOpen) {
+      _pending = true;
+      _pendingCelebrate |= celebrate;
+      if (_editors == 0 && !_checking) _retryLater();
+      return;
+    }
+    celebrate |= _pendingCelebrate;
+    _pending = false;
+    _pendingCelebrate = false;
+    _retry?.cancel();
+    _checking = true;
+    final session = _session;
+    try {
+      recompute();
+      final now = clock();
+      final streak = state.value;
+      final plan = planMoments(
+        state: streak,
+        memory: _memory,
+        reached: badges.reachedBadges(
+          badges.badgeCounts(allJournalEntries, streak),
+        ),
+        earned: earned.keys.toSet(),
+        now: now,
+        celebrate: celebrate,
+      );
+      if (plan.newlyEarned.isNotEmpty) {
+        await addEarned(plan.newlyEarned, now);
+      }
+      await saveMemory(plan.memory);
+      if (_session != session) return;
+      await _show(_queue(plan.moments), session);
+    } finally {
+      if (_session == session) _checking = false;
+    }
+    if (_pending && _session == session) unawaited(check(celebrate: false));
+  }
+
+  void _retryLater() {
+    _retry?.cancel();
+    _retry = Timer(_retryEvery, () {
+      if (_pending) check(celebrate: false);
+    });
+  }
+
+  /// [fresh] after any celebrations left from last time, in show order,
+  /// with one milestone (the highest) and one badges screen.
+  List<StreakMoment> _queue(List<StreakMoment> fresh) {
+    final all = [..._later, ...fresh];
+    _later = const [];
+    StreakMoment? milestone;
+    final badgeIds = <String>{};
+    final rest = <StreakMoment>[];
+    for (final m in all) {
+      switch (m.kind) {
+        case MomentKind.milestone:
+          if (milestone == null || m.count > milestone.count) milestone = m;
+        case MomentKind.badges:
+          badgeIds.addAll(m.badgeIds);
+        default:
+          rest.add(m);
+      }
+    }
+    return [
+      for (final kind in MomentKind.values)
+        for (final m in rest)
+          if (m.kind == kind) m,
+      ?milestone,
+      if (badgeIds.isNotEmpty)
+        StreakMoment(
+          kind: MomentKind.badges,
+          badgeIds: badgeIds.toList()..sort(),
+        ),
+    ];
+  }
+
+  /// Shows [moments] in turn. One whose button opened an editor ends the
+  /// run; celebrations after it wait for the next check.
+  Future<void> _show(List<StreakMoment> moments, int session) async {
+    for (var i = 0; i < moments.length; i++) {
+      if (_session != session || Get.key.currentState == null) return;
+      final wrote = await Get.to<bool>(
+        () => StreakMomentScreen(moment: moments[i]),
+        fullscreenDialog: true,
+        preventDuplicates: false,
+      );
+      if (wrote == true) {
+        _later = [
+          for (final m in moments.skip(i + 1))
+            if (m.kind == MomentKind.milestone || m.kind == MomentKind.badges)
+              m,
+        ];
+        return;
+      }
+    }
   }
 }

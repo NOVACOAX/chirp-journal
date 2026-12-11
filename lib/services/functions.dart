@@ -2272,8 +2272,9 @@ class AppFunctions {
       await JournalEntriesController.instance.saveEntriesToLocalStorage(
         toWrite,
       );
-      // * Task 8 swaps this for checkAfterImport().
-      StreakService.instance.recompute();
+      // * New badges and milestones are stored without a screen. Not
+      // * awaited: a moment it shows mustn't hold up the import.
+      unawaited(StreakService.instance.checkAfterImport());
       // * Media of entries that were skipped (already here) stays unused.
       await JournalEntriesController.instance.deleteUnusedMedia(
         only: result.mediaPaths,

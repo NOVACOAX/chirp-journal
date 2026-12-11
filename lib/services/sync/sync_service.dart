@@ -82,6 +82,14 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   bool _again = false;
   DateTime? _lastStart;
   Box<dynamic>? _stateBox;
+
+  /// [journalOpened] still loading the server session: whether sync is on
+  /// isn't known yet.
+  Future<void>? _opening;
+
+  /// A run has finished since the journal opened or the app came back.
+  bool _ranSinceOpen = false;
+  Completer<void>? _settle;
   String? _stateBoxUser;
 
   List<SyncTarget> get enabledTargets => [
@@ -111,6 +119,8 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       final last = _lastStart;
       if (last == null || DateTime.now().difference(last) > _resumeGap) {
+        // * A new session: [settled] waits for this run.
+        _ranSinceOpen = false;
         syncNow();
       }
       _startTimer();
@@ -125,10 +135,38 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   }
 
   /// The journal box for the signed-in user is open.
-  Future<void> journalOpened() async {
+  Future<void> journalOpened() {
+    _ranSinceOpen = false;
+    final opening = _opening = _openJournal();
+    return opening.whenComplete(() {
+      if (_opening == opening) _opening = null;
+      _maybeSettle();
+    });
+  }
+
+  Future<void> _openJournal() async {
     _loadStatus();
     await _loadServerSession();
     _onSettingsChanged();
+  }
+
+  bool get _isSettled =>
+      _opening == null && (!enabled || (_ranSinceOpen && !_running));
+
+  /// Completes once this session's first sync is done, so a day written on
+  /// another phone is here before the streak is checked: at once when sync
+  /// is off, else when the first run since [journalOpened] (or since the
+  /// app came back) has finished and none is running, or at [timeout].
+  Future<void> settled({Duration timeout = const Duration(seconds: 15)}) {
+    if (_isSettled) return Future<void>.value();
+    final waiter = _settle ??= Completer<void>();
+    return waiter.future.timeout(timeout, onTimeout: () {});
+  }
+
+  void _maybeSettle() {
+    if (!_isSettled) return;
+    _settle?.complete();
+    _settle = null;
   }
 
   Future<void> _loadServerSession() async {
@@ -219,6 +257,11 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     _periodic?.cancel();
     status.clear();
     serverSession.value = null;
+    _opening = null;
+    _ranSinceOpen = false;
+    // * Nobody is waiting for this account's sync any more.
+    _settle?.complete();
+    _settle = null;
     await _stateBox?.close();
     _stateBox = null;
     _stateBoxUser = null;
@@ -271,11 +314,13 @@ class SyncService extends GetxService with WidgetsBindingObserver {
       }
     } finally {
       _running = false;
+      _ranSinceOpen = true;
       syncing.value = false;
       if (_again) {
         _again = false;
         scheduleSoon();
       }
+      _maybeSettle();
     }
   }
 

@@ -8,6 +8,7 @@ import 'package:chirp_journal/services/entry_media.dart';
 import 'package:chirp_journal/services/home_rows.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/notification_planner.dart';
+import 'package:chirp_journal/services/streak_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -118,6 +119,21 @@ class AppActions {
       page: NewEntryPageType.home,
       buttonClicked: NewEntryButtonType.quickAction,
     );
+  }
+
+  /// Creates an empty entry dated [day], at this hour and minute as the
+  /// calendar does, and opens it over the current screen. For writing about
+  /// a missed day, or today, from a streak moment. Returns once the editor
+  /// has closed.
+  static Future<void> newEntryOn(DateTime day) async {
+    final now = StreakService.instance.clock();
+    final entry = JournalModel(
+      id: now.microsecondsSinceEpoch.toString(),
+      timestamp: DateTime(day.year, day.month, day.day, now.hour, now.minute),
+    );
+    NewEntries.mark(entry.id!);
+    await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
+    await openEntry(entry.id!);
   }
 
   /// Creates an empty entry and opens it, like the + button does.

@@ -6,6 +6,7 @@ import 'package:chirp_journal/services/let_go_log.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/nib_rhymes.dart';
 import 'package:chirp_journal/services/quill_json.dart';
+import 'package:chirp_journal/services/streak_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/mood/mood_prompt.dart';
 import 'package:chirp_journal/widgets/rant/let_go_animation.dart';
@@ -39,6 +40,20 @@ class _RantPageState extends State<RantPage> {
   bool _busy = false;
 
   String get _id => widget.entryId;
+
+  @override
+  void initState() {
+    super.initState();
+    // * Counts as an editor for the whole page, so no streak moment shows
+    // * over the crumple after the rant's editor has gone.
+    StreakService.instance.editorOpened();
+  }
+
+  @override
+  void dispose() {
+    StreakService.instance.editorClosed();
+    super.dispose();
+  }
 
   /// Whether the draft holds anything to lose. The editor keeps the
   /// draft's text current as it changes.

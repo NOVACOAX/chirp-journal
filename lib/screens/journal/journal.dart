@@ -15,6 +15,7 @@ import 'package:chirp_journal/screens/journal/journal_text_edit_toolbar.dart';
 import 'package:chirp_journal/screens/other/feedback.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
+import 'package:chirp_journal/services/streak_service.dart';
 import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/services/functions.dart';
@@ -415,6 +416,7 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
     _controller.dispose();
     labelController.dispose();
     _quillFocusNode.dispose();
+    StreakService.instance.editorClosed();
     super.dispose();
   }
 
@@ -458,6 +460,8 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    // * Streak moments wait until every editor has closed.
+    StreakService.instance.editorOpened();
     _controller = QuillController.basic(
       config: QuillControllerConfig(
         // * Image paste is only available through Quill's experimental

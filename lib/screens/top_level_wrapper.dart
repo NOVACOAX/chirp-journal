@@ -2,6 +2,7 @@ import 'package:chirp_journal/widgets/profile_image.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/widgets/search_results.dart';
 import 'package:chirp_journal/services/routes.dart';
+import 'package:chirp_journal/services/streak_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -46,6 +47,10 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
   @override
   void initState() {
     super.initState();
+    // * The journal is open: streak moments, once the first sync is in.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => StreakService.instance.checkOnOpen(),
+    );
   }
 
   @override
