@@ -289,6 +289,10 @@ image files. Licensed CC BY-NC-SA like Nib, and listed in `NOTICE.md`. Files in
 aren't metal (the ring's stone, the locket's photo, the lantern's flame) keep
 their own colours in every tier.
 
+**Dark mode** (the writer's choice): each badge sits on a soft, light,
+paper-coloured disc so the dark outline and the greys still read; the art
+itself is unchanged. Light mode has no disc.
+
 **Not yet earned**: the same drawing in greys at about 35% opacity, with no
 sparkles, and no motion.
 
