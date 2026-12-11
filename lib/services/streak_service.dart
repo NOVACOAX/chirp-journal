@@ -192,6 +192,8 @@ class StreakService with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
+    // * A day may have ended while the app was away.
+    recompute();
     unawaited(() async {
       // * Sync starts its own resume run from this same round of
       // * observers; once it has, [SyncService.settled] waits for it.
@@ -349,12 +351,14 @@ class StreakService with WidgetsBindingObserver {
   }
 
   /// [fresh] after any celebrations left from last time, in show order,
-  /// with one milestone (the highest) and one badges screen.
+  /// with one freeze screen (for every frozen day), one milestone (the
+  /// highest) and one badges screen.
   List<StreakMoment> _queue(List<StreakMoment> fresh) {
     final all = [..._later, ...fresh];
     _later = const [];
     StreakMoment? milestone;
     final badgeIds = <String>{};
+    final frozen = <StreakMoment>[];
     final rest = <StreakMoment>[];
     for (final m in all) {
       switch (m.kind) {
@@ -362,9 +366,21 @@ class StreakService with WidgetsBindingObserver {
           if (milestone == null || m.count > milestone.count) milestone = m;
         case MomentKind.badges:
           badgeIds.addAll(m.badgeIds);
+        case MomentKind.freezeUsed:
+          frozen.add(m);
         default:
           rest.add(m);
       }
+    }
+    if (frozen.isNotEmpty) {
+      rest.add(
+        StreakMoment(
+          kind: MomentKind.freezeUsed,
+          count: frozen.last.count,
+          day: frozen.first.day,
+          days: [for (final m in frozen) ...m.days],
+        ),
+      );
     }
     return [
       for (final kind in MomentKind.values)

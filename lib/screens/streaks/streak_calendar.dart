@@ -22,16 +22,18 @@ Color freezeColor(Brightness brightness) => brightness == Brightness.dark
 
 const _letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-/// How a day is drawn: written ●, frozen ❄, today not written yet ○, still
-/// to come ·. Missed days, and days before the first written one, are left
-/// plain.
-enum _Mark { written, frozen, today, future, plain }
+/// How a day is drawn: written ●, written today ● in today's ring, frozen
+/// ❄, today not written yet ○, still to come ·. Missed days, and days before
+/// the first written one, are left plain.
+enum _Mark { written, writtenToday, frozen, today, future, plain }
 
 _Mark _markFor(DateTime day, DateTime today, StreakState state) {
   if (day.isAfter(today)) return _Mark.future;
   final how = state.days[day];
+  if (day == today) {
+    return how == StreakDay.written ? _Mark.writtenToday : _Mark.today;
+  }
   if (how == StreakDay.written) return _Mark.written;
-  if (day == today) return _Mark.today;
   if (how == StreakDay.frozen) return _Mark.frozen;
   return _Mark.plain;
 }
@@ -40,6 +42,7 @@ String _label(DateTime day, _Mark mark) {
   final date = DateFormat('EEEE d MMMM').format(day);
   return switch (mark) {
     _Mark.written => '$date, written',
+    _Mark.writtenToday => '$date, today, written',
     _Mark.frozen => '$date, frozen: a freeze kept the streak going',
     _Mark.today => '$date, today, not written yet',
     _Mark.future => '$date, still to come',
@@ -103,10 +106,13 @@ class StreakWeek extends StatelessWidget {
   Widget _weekMark(ThemeData theme, _Mark mark) {
     final scheme = theme.colorScheme;
     return switch (mark) {
-      _Mark.written => DecoratedBox(
+      _Mark.written || _Mark.writtenToday => DecoratedBox(
         decoration: BoxDecoration(
           color: writtenDayFill(scheme),
           shape: BoxShape.circle,
+          border: mark == _Mark.writtenToday
+              ? Border.all(color: scheme.primary, width: 2)
+              : null,
         ),
       ),
       _Mark.frozen => Icon(
@@ -268,16 +274,21 @@ class _StreakMonthCalendarState extends State<StreakMonthCalendar> {
     final style = theme.textTheme.bodyMedium;
     final number = Text('${day.day}');
     final Widget child = switch (mark) {
-      _Mark.written => DecoratedBox(
+      _Mark.written || _Mark.writtenToday => DecoratedBox(
         decoration: BoxDecoration(
           color: writtenDayFill(scheme),
           shape: BoxShape.circle,
+          border: mark == _Mark.writtenToday
+              ? Border.all(color: scheme.primary, width: 2)
+              : null,
         ),
         child: Center(
           child: DefaultTextStyle.merge(
             style: style?.copyWith(
               color: scheme.onSurface,
-              fontWeight: FontWeight.w600,
+              fontWeight: mark == _Mark.writtenToday
+                  ? FontWeight.w700
+                  : FontWeight.w600,
             ),
             child: number,
           ),

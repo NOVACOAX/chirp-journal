@@ -82,15 +82,18 @@ class _BadgeArtState extends State<BadgeArt>
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: widget.size,
-      child: CustomPaint(
-        painter: BadgePainter(
-          kind: widget.kind,
-          tier: widget.tier,
-          motion: _running ? _motion : null,
-          phase: widget.phase,
-          disc: Theme.of(context).brightness == Brightness.dark,
+    // * Its own layer, so the glint repaints the badge and nothing around it.
+    return RepaintBoundary(
+      child: SizedBox.square(
+        dimension: widget.size,
+        child: CustomPaint(
+          painter: BadgePainter(
+            kind: widget.kind,
+            tier: widget.tier,
+            motion: _running ? _motion : null,
+            phase: widget.phase,
+            disc: Theme.of(context).brightness == Brightness.dark,
+          ),
         ),
       ),
     );

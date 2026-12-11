@@ -87,6 +87,44 @@ void main() {
           scheme.primary,
         );
       });
+
+      testWidgets('a written today is the tint with the strong ring', (
+        tester,
+      ) async {
+        final state = StreakState(
+          current: 3,
+          longest: 3,
+          freezes: 0,
+          writtenToday: true,
+          currentStart: DateTime(2026, 12, 9),
+          days: {..._state().days, _today: StreakDay.written},
+          repairable: null,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    StreakWeek(state: state, today: _today),
+                    StreakMonthCalendar(state: state, today: _today),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        for (final key in [
+          streakWeekDayKey(_today),
+          streakMonthDayKey(_today),
+        ]) {
+          expect(_fill(tester, key), writtenDayFill(scheme));
+          expect(_border(tester, key)?.top.color, scheme.primary);
+        }
+        // * Other written days have no ring.
+        expect(_border(tester, streakWeekDayKey(_written)), isNull);
+      });
     });
   }
 }

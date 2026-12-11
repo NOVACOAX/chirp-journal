@@ -107,6 +107,10 @@ void main() {
       MomentKind.freezeUsed,
     ]);
     expect(r.moments.map((m) => m.day), [d(2027, 3, 8), d(2027, 3, 9)]);
+    expect(r.moments.map((m) => m.days), [
+      [d(2027, 3, 8)],
+      [d(2027, 3, 9)],
+    ]);
     expect(r.moments.first.count, 5);
     expect(r.memory.announcedFrozen, {'2027-03-08', '2027-03-09'});
     expect(plan(s, r.memory).moments, isEmpty);
@@ -123,6 +127,7 @@ void main() {
     final m = r1.moments.single;
     expect(m.kind, MomentKind.repairOffer);
     expect(m.day, d(2027, 3, 8));
+    expect(m.days, [d(2027, 3, 8), d(2027, 3, 9)]);
     expect(m.count, 6);
     expect(r1.memory.repairOffered, {'2027-03-08'});
     expect(r1.memory.pendingRepair, '2027-03-08');

@@ -24,6 +24,20 @@ void main() {
       expect(tester.hasRunningAnimations, isTrue);
     });
 
+    testWidgets('the motion repaints only the badge', (tester) async {
+      await tester.pumpWidget(
+        _host(const BadgeArt(kind: BadgeKind.entries, tier: BadgeTier.gold)),
+      );
+      final boundary = find.descendant(
+        of: find.byType(BadgeArt),
+        matching: find.byType(RepaintBoundary),
+      );
+      expect(
+        find.descendant(of: boundary, matching: find.byType(CustomPaint)),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('an unearned badge has no ticker', (tester) async {
       await tester.pumpWidget(_host(const BadgeArt(kind: BadgeKind.entries)));
       expect(tester.hasRunningAnimations, isFalse);

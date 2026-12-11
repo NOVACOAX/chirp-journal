@@ -31,6 +31,9 @@ class AppDrawers {
               ),
               onTap: () {
                 Navigator.of(Get.overlayContext!).pop();
+                // * The day may have ended since the streak was last worked
+                // * out.
+                StreakService.instance.recompute();
                 Get.toNamed(RouteClass.streaks);
               },
             );

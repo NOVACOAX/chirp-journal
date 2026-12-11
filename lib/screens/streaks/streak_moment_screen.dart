@@ -34,6 +34,18 @@ class StreakMomentScreen extends StatelessWidget {
     return day == null ? 'that day' : _weekdays[day.weekday - 1];
   }
 
+  /// Every missed day to fill, as "Monday" or "Monday and Tuesday".
+  String get _missedDays {
+    final days = moment.days;
+    if (days.length < 2) return _dayName;
+    final names = [for (final d in days) _weekdays[d.weekday - 1]];
+    return '${names.sublist(0, names.length - 1).join(', ')} '
+        'and ${names.last}';
+  }
+
+  /// How many freezes the moment is about.
+  int get _freezes => moment.days.length < 2 ? 1 : moment.days.length;
+
   Widget _nib(double size) => switch (moment.kind) {
     MomentKind.freezeUsed => NibMascot.expression(
       NibExpression.proud,
@@ -71,10 +83,11 @@ class StreakMomentScreen extends StatelessWidget {
 
   String get _line => switch (moment.kind) {
     MomentKind.freezeUsed =>
-      'A freeze kept your ${moment.count}-day streak safe.',
+      '${_freezes == 1 ? 'A freeze' : '$_freezes freezes'} kept your '
+          '${moment.count}-day streak safe.',
     MomentKind.repairOffer =>
       'Your ${moment.count}-day streak paused on $_dayName. '
-          'Write about $_dayName to pick it back up.',
+          'Write about $_missedDays to pick it back up.',
     MomentKind.restored => 'Your streak is back: ${moment.count} days.',
     MomentKind.aboutToEnd =>
       'Write today to keep your ${moment.count}-day streak.'

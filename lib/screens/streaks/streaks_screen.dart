@@ -13,9 +13,23 @@ const streakCountKey = ValueKey('streak-count');
 
 /// The streak screen: current and longest streak, freezes held, this week,
 /// a month calendar and the badges. Reads [StreakService]'s state and earned
-/// badges as they change; it works nothing out itself.
-class StreaksScreen extends StatelessWidget {
+/// badges as they change. Opening it works the streak out again, so a day
+/// that ended while the app stayed open is counted.
+class StreaksScreen extends StatefulWidget {
   const StreaksScreen({super.key});
+
+  @override
+  State<StreaksScreen> createState() => _StreaksScreenState();
+}
+
+class _StreaksScreenState extends State<StreaksScreen> {
+  @override
+  void initState() {
+    super.initState();
+    final service = StreakService.instance;
+    // * With no account open there is nothing to work out from.
+    if (service.uid != null) service.recompute();
+  }
 
   @override
   Widget build(BuildContext context) {

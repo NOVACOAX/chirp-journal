@@ -594,6 +594,60 @@ void main() {
     expect(find.text('Your streak is back: 6 days.'), findsOneWidget);
   });
 
+  testWidgets('a two-day offer asks for both days, starting with the first', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StreakMomentScreen(
+          moment: StreakMoment(
+            kind: MomentKind.repairOffer,
+            count: 6,
+            day: _day(8),
+            days: [_day(8), _day(9)],
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.text(
+        'Your 6-day streak paused on Monday. '
+        'Write about Monday and Tuesday to pick it back up.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Write about Monday'), findsOneWidget);
+  });
+
+  testWidgets('two frozen days show one screen', (tester) async {
+    // * 16 days in a row to Sunday 7 March earn 2 freezes; Monday and
+    // * Tuesday spend them.
+    await journalBox.putAll({
+      for (var d = 0; d < 16; d++)
+        for (final e in [
+          JournalModel(
+            id: '${DateTime(2027, 2, 20 + d, 9).microsecondsSinceEpoch}',
+            timestamp: DateTime(2027, 2, 20 + d, 9),
+            json: _text,
+          ),
+        ])
+          e.id!: e,
+    });
+    await baselined();
+    await tester.pumpWidget(app());
+    unawaited(service.checkOnOpen());
+    await settle(tester);
+
+    expect(service.state.value.current, 16);
+    expect(find.text('Your streak is safe'), findsOneWidget);
+    expect(
+      find.text('2 freezes kept your 16-day streak safe.'),
+      findsOneWidget,
+    );
+    await press(tester, 'Nice');
+    expect(moment(), findsNothing);
+  });
+
   testWidgets('checkAfterImport stores new badges without a screen', (
     tester,
   ) async {

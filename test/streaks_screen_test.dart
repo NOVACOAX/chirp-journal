@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/streaks/streak_calendar.dart';
 import 'package:chirp_journal/screens/streaks/streaks_screen.dart';
@@ -13,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:hive/hive.dart';
 
 // * Friday 11 December 2026.
 final _now = DateTime(2026, 12, 11, 12);
@@ -318,6 +322,51 @@ void main() {
     final nib = tester.widget<NibMascot>(find.byType(NibMascot));
     expect(nib.animation, NibAnimation.idle);
     expect(find.text('day streak'), findsNothing);
+  });
+
+  testWidgets('opened after midnight, the screen shows the new day', (
+    tester,
+  ) async {
+    final temp = Directory.systemTemp.createTempSync('streaks_screen_test');
+    await tester.runAsync(() async {
+      Hive.init(temp.path);
+      await Hive.openBox<dynamic>(
+        StreakService.boxName('user1'),
+        bytes: Uint8List(0),
+      );
+      await service.open('user1');
+    });
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        await service.close();
+        await Hive.close();
+      });
+      temp.deleteSync(recursive: true);
+    });
+    // * Written Wednesday and Thursday; Friday not yet.
+    allJournalEntries.assignAll([
+      for (final d in [9, 10])
+        JournalModel(
+          id: '${DateTime(2026, 12, d, 9).microsecondsSinceEpoch}',
+          timestamp: DateTime(2026, 12, d, 9),
+          json: '[{"insert":"Hello\\n"}]',
+        ),
+    ]);
+    service.clock = () => DateTime(2026, 12, 11, 23, 59);
+    service.recompute();
+    expect(service.state.value.current, 2);
+
+    // * Past midnight Friday is missed, with no freeze to cover it.
+    service.clock = () => DateTime(2026, 12, 12, 0, 1);
+    await show(tester);
+    expect(tester.widget<Text>(find.byKey(streakCountKey)).data, '0');
+    expect(
+      tester
+          .getSemantics(find.byKey(streakWeekDayKey(DateTime(2026, 12, 12))))
+          .getSemanticsData()
+          .label,
+      contains('today, not written yet'),
+    );
   });
 
   testWidgets('the drawer streak line shows the count and opens /streaks', (

@@ -27,6 +27,7 @@ class StreakMoment {
     this.count = 0,
     this.freezes = 0,
     this.day,
+    this.days = const [],
     this.badgeIds = const [],
   });
 
@@ -41,6 +42,11 @@ class StreakMoment {
 
   /// The frozen day, the first missed day of an offer, or the day restored.
   final DateTime? day;
+
+  /// Every day the moment is about, oldest first: the frozen days for
+  /// [MomentKind.freezeUsed], the missed days still to fill for
+  /// [MomentKind.repairOffer].
+  final List<DateTime> days;
 
   /// The badges earned, for [MomentKind.badges].
   final List<String> badgeIds;
@@ -186,7 +192,12 @@ planMoments({
     next.announcedFrozen.add(_key(day));
     if (start == null || day.isBefore(_midnight(start))) continue;
     moments.add(
-      StreakMoment(kind: MomentKind.freezeUsed, count: state.current, day: day),
+      StreakMoment(
+        kind: MomentKind.freezeUsed,
+        count: state.current,
+        day: day,
+        days: [day],
+      ),
     );
   }
 
@@ -202,6 +213,7 @@ planMoments({
           kind: MomentKind.repairOffer,
           count: offer.streakBefore,
           day: first,
+          days: [for (final d in offer.days) _midnight(d)],
         ),
       );
     }
