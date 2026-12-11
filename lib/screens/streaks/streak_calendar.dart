@@ -2,6 +2,11 @@ import 'package:chirp_journal/services/streaks.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+/// The fill of a written day: a light tint of the theme colour, so today's
+/// ring in the full colour still stands out.
+Color writtenDayFill(ColorScheme scheme) =>
+    scheme.primary.withValues(alpha: 0.28);
+
 /// Key of the day [day] in a [StreakWeek].
 Key streakWeekDayKey(DateTime day) =>
     ValueKey('streak-week-${day.year}-${day.month}-${day.day}');
@@ -100,7 +105,7 @@ class StreakWeek extends StatelessWidget {
     return switch (mark) {
       _Mark.written => DecoratedBox(
         decoration: BoxDecoration(
-          color: scheme.primary,
+          color: writtenDayFill(scheme),
           shape: BoxShape.circle,
         ),
       ),
@@ -265,13 +270,13 @@ class _StreakMonthCalendarState extends State<StreakMonthCalendar> {
     final Widget child = switch (mark) {
       _Mark.written => DecoratedBox(
         decoration: BoxDecoration(
-          color: scheme.primary,
+          color: writtenDayFill(scheme),
           shape: BoxShape.circle,
         ),
         child: Center(
           child: DefaultTextStyle.merge(
             style: style?.copyWith(
-              color: scheme.onPrimary,
+              color: scheme.onSurface,
               fontWeight: FontWeight.w600,
             ),
             child: number,
