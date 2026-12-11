@@ -57,7 +57,7 @@ Keep the version in the release commit only, not mixed into feature commits.
 - **SharedPreferences** — lightweight flags (e.g. `appSecurity` biometric lock).
 - **GetStorage** — used for theme/misc settings.
 - **Cloud Firestore** — user profiles (`users/{uid}`) and feedback. Journal entries are NOT stored in Firestore.
-- **Sync** — `lib/services/sync/`. `SyncEngine` merges the journal with any `SyncBackend` (last writer wins by `updatedAt`, tombstones, media by MD5). Backends: Google Drive `appDataFolder` (`drive_sync_backend.dart`, unencrypted) and the self-hosted server (`server_sync_backend.dart`, end-to-end encrypted by `journal_crypto.dart`; server lives in the sibling `chirp-journal-server` repo). Either or both can be on. The Drive folder belongs to the Google account, so `owner.json` in it names the Chirp account that may sync with it (`DriveSyncBackend.claim`), and signing out of Chirp signs out of Google. `SyncService` triggers runs and holds status; bookkeeping is in the Hive box `sync_state_<uid>`, the server session in `flutter_secure_storage`. Anything that changes an entry outside `JournalEntriesController` must bump `updatedAt` or sync won't send it. The let-go log (`lib/services/let_go_log.dart`) syncs as one extra record, `stats-letgo`, merged as a set union of times; older app versions skip it.
+- **Sync** — `lib/services/sync/`. `SyncEngine` merges the journal with any `SyncBackend` (last writer wins by `updatedAt`, tombstones, media by MD5). Backends: Google Drive `appDataFolder` (`drive_sync_backend.dart`, unencrypted) and the self-hosted server (`server_sync_backend.dart`, end-to-end encrypted by `journal_crypto.dart`; server lives in the sibling `chirp-journal-server` repo). Either or both can be on. The Drive folder belongs to the Google account, so `owner.json` in it names the Chirp account that may sync with it (`DriveSyncBackend.claim`), and signing out of Chirp signs out of Google. `SyncService` triggers runs and holds status; bookkeeping is in the Hive box `sync_state_<uid>`, the server session in `flutter_secure_storage`. Anything that changes an entry outside `JournalEntriesController` must bump `updatedAt` or sync won't send it. The let-go log (`lib/services/let_go_log.dart`) syncs as one extra record, `stats-letgo`, merged as a set union of times; older app versions skip it. Earned badges sync the same way as `stats-badges` (a union keeping the earliest time of each id).
 
 **Firebase region**: Cloud Functions are configured for `europe-west1` (`lib/services/auth.dart`).
 
@@ -86,6 +86,13 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/services/draft_entries.dart` | `DraftEntries`: a rant lives here in memory until the writer picks Keep it, Keep it private or Let it go. Tracks media added during the rant so Let it go can delete it. `JournalEntriesController.saveEntriesToLocalStorage` sends draft ids here, never to Hive. |
 | `lib/services/entry_lookup.dart` | `findEntry(id)`: finds an entry by id, drafts first, then every live entry including private ones. Use it instead of searching `journalEntriesList`. |
 | `lib/services/media_cleanup.dart` | Deletes media files no journal on the phone lists (every account's box, open drafts). Runs when the journal opens (files over a day old) and after an import. |
+| `lib/services/streaks.dart` | `computeStreak(written, now)` and `StreakState`: pure-Dart streak rule (written days, freezes, repair, longest streak) worked out from the entries each time. No streak state is synced. |
+| `lib/services/badges.dart` | `BadgeKind`/`BadgeTier`, thresholds, `badgeCounts`, `badgeId`, and `mergeEarned`. Pure Dart. |
+| `lib/services/streak_moments.dart` | Which full-screen streak moment is due (freeze used, repair, restored, about to end, milestone, badges earned) and in what order. Pure Dart. |
+| `lib/services/streak_service.dart` | `StreakService`: runs the checks (open, resume, after sync, editor close), keeps per-phone memory in Hive box `streak_<uid>` and the earned badges, shows the moments. |
+| `lib/services/tea_headings.dart` | The "Add update" heading pattern, split out of `tea.dart` so `streaks.dart` can count tea updates as written days. |
+| `lib/screens/streaks/` | `StreaksScreen` (`/streaks`): streak, freezes, month calendar, badge grid; and the full-screen moment page with Nib. |
+| `lib/widgets/badges/` | `BadgeArt`: badge trinkets in Nib's nest drawn in code, with glint, twinkle and trinket motion. CC BY-NC-SA like Nib |
 | `lib/services/let_go_log.dart` | `LetGoLog`: the times rants were let go, nothing else. Hive box `letgo_<uid>`; feeds the "Let go N times" line on `/moods`. |
 | `lib/services/tea.dart` | Tea entries: Add update heading, people names, the Keep it / Keep it private sheet. |
 | `lib/services/private_auth.dart` | `authenticatePrivate()`: fingerprint or device PIN for the Private screen (never `exit`s). |
@@ -117,6 +124,7 @@ MainWrapper
                           ├─ + button → Entry | Rant (/rant, full screen) | Tea
                           ├─ drawer → /private (PrivateScreen, after unlock)
                           ├─ drawer → /map (MapScreen)
+                          ├─ drawer streak line → /streaks (StreaksScreen)
                           └─ drawer → /moods (MoodsScreen) or /prompts (PromptsScreen)
                                         └─ /journal (JournalPage, via openEntry) → Journal
 ```

@@ -414,9 +414,20 @@ Spec: same as 3.5. Places are in `lib/services/places.dart`, the map in `lib/scr
 - **Map** (drawer item "Map", `/map`): MapLibre with OpenFreeMap tiles (no key, OpenStreetMap data). Pins in the accent colour; nearby pins group into numbered stacks. Tap a pin to open the entry, a stack for a sheet of its entries, newest first. Opens on the user (blue dot) when location is allowed, else fits all pins. Private entries and drafts never show. Empty state offers turning on Save places and finding places from photos.
 - Android needs AGP 8.9.1 for `maplibre_gl` (androidx.core 1.17).
 
-Rest of Phase 3:
+### 3.7 Streaks and badges (done, tested on the Pixel_8 emulator, not yet on a phone)
 
-- **Streaks and badges**: badges for milestones. A full-screen streak dialog when a streak is about to end and when it is restored. Streak notifications are part of Phase 1.4.
+Spec: `docs/superpowers/specs/2026-12-11-streaks-and-badges-design.md`. The rule is in `lib/services/streaks.dart` (pure Dart), badge counting in `lib/services/badges.dart`, the moment queue in `lib/services/streak_moments.dart`, checks and per-phone memory in `lib/services/streak_service.dart`, the screens in `lib/screens/streaks/` and the badge art in `lib/widgets/badges/`.
+
+- **One rule**: the streak is worked out from the entries each time, so two phones agree and no counter is synced. The drawer line, the streak screen, the dialogs and the 20:00 streak notification all use it.
+- **What counts**: a day is written when an entry was made on it, a rant was let go on it, or a tea update heading was added on it. Entries made after `streakRulesStart` (2026-12-12) count only if made within 2 days of their date, so backfilling old gaps does nothing. Older entries count wherever they are dated. Private entries count.
+- **Freezes**: one earned every 7 days in a row, up to 2 held. A missed day spends one on its own.
+- **Repair**: a gap of at most 2 days can be filled by writing an entry dated on the missed day. A freeze spent on that day comes back.
+- **Streak screen** (`/streaks`, drawer streak line): current and longest streak, freezes, this week, a month calendar (written days in a light tint, frozen days marked) and the badges.
+- **Moments**: full-screen pages with Nib: freeze used, repair offer, restored, about to end (after 17:00, today unwritten, streak of 2 or more, once a day), milestone (3, 7, 14, 30, 50, 100, 200, 365, then every 100) and badges earned. They show after the editor closes, never while writing. Only writing on this phone celebrates; opening, resuming, sync, import and restore store what was reached without a screen. What was shown is kept per phone in Hive box `streak_<uid>`.
+- **Badges**: Streak, Entries, Moods, Photos, Prompts and Weekends, each in bronze, silver and gold. Once earned, a badge is kept even if the count drops. Each is a trinket in Nib's nest drawn in code (lantern, pen nib, mood ring, locket, old key, pocket watch). Earned ones glint and twinkle, the lantern flame flickers and the watch hands turn. Unearned ones are grey and still, on a dimmer disc. In dark mode a badge sits on a light paper disc. "Remove animations" stops all motion. The art is CC BY-NC-SA, listed in `NOTICE.md`.
+- **Sync and export**: earned badges sync as one record (`stats-badges`, a union keeping the earliest time of each id, like `stats-letgo`). The zip export holds them in `badges.json` and import reads them back.
+- Older app versions skip the `stats-badges` record and `badges.json`, and keep their own streak count (which reads 0 until the writer has written today).
+- Next: try it on a phone, then fix what turns up.
 
 ---
 
