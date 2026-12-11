@@ -22,9 +22,10 @@ const Duration twinkleCycle = Duration(milliseconds: 2800);
 /// How far behind the previous one each sparkle twinkles.
 const Duration twinkleStagger = Duration(milliseconds: 900);
 
-/// A whole number of both cycles (28 glints, 45 twinkles), so a repeating
+/// A whole number of every motion's period (glint, twinkle, flame waves,
+/// and the watch's minute and hour hands): 84 minutes. A repeating
 /// controller of this length loops without a jump.
-const Duration badgeMotionLoop = Duration(seconds: 126);
+const Duration badgeMotionLoop = Duration(minutes: 84);
 
 /// Bronze has one sparkle, silver two, gold three.
 int sparkleCount(BadgeTier tier) => tier.index + 1;
@@ -175,7 +176,7 @@ class BadgePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round
         ..strokeCap = StrokeCap.round,
     );
-    paintTrinketDetails(canvas, box.size, kind, t);
+    paintTrinketDetails(canvas, box.size, kind, t, time: time);
     canvas.restore();
   }
 

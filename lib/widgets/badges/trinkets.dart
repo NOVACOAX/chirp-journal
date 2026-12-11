@@ -40,21 +40,78 @@ double _settle(BadgeKind kind) => switch (kind) {
   _ => 0,
 };
 
+/// One turn of the pocket watch's minute hand; the hour hand takes 12.
+const Duration watchMinutePeriod = Duration(minutes: 1);
+
+/// The waves the lantern flame's flicker is made of: sway, then height.
+/// [badgeMotionLoop] is a whole number of each, so the loop has no jump.
+const List<Duration> flamePeriods = [
+  Duration(milliseconds: 1400),
+  Duration(milliseconds: 900),
+  Duration(milliseconds: 600),
+  Duration(milliseconds: 1200),
+  Duration(milliseconds: 700),
+];
+
+/// Turns [t] into the angle of a wave with [period], in radians.
+double _wave(Duration t, Duration period) => math.sin(
+  2 *
+      math.pi *
+      (t.inMicroseconds % period.inMicroseconds) /
+      period.inMicroseconds,
+);
+
+// The resting hands point to ten past ten (see _pocketWatchDetails).
+const Offset _hourRest = Offset(-10, -6);
+const Offset _minuteRest = Offset(9, -13);
+
+/// Clockwise from 12 o'clock, in radians.
+double _clockAngle(Offset v) => math.atan2(v.dx, -v.dy);
+
+/// The pocket watch's hand angles at [t], clockwise from 12 in radians.
+/// The minute hand turns once a [watchMinutePeriod], the hour hand 1/12 as
+/// fast; both start from the resting ten past ten at zero.
+({double minute, double hour}) watchHands(Duration t) {
+  final period = watchMinutePeriod.inMicroseconds;
+  final hourPeriod = period * 12;
+  final hour = (t.inMicroseconds % hourPeriod) / hourPeriod;
+  final minute = (t.inMicroseconds % period) / period;
+  return (
+    minute: _clockAngle(_minuteRest) + 2 * math.pi * minute,
+    hour: _clockAngle(_hourRest) + 2 * math.pi * hour,
+  );
+}
+
+/// The lantern flame's sway about its base (radians, a few degrees) and its
+/// height (about ±7%) at [t]: out-of-step waves, so it never looks
+/// mechanical. At zero it's at rest, upright and full height.
+({double angle, double scale}) flameFlicker(Duration t) {
+  const p = flamePeriods;
+  return (
+    angle:
+        0.05 * _wave(t, p[0]) + 0.025 * _wave(t, p[1]) + 0.012 * _wave(t, p[2]),
+    scale: 1 + 0.045 * _wave(t, p[3]) + 0.025 * _wave(t, p[4]),
+  );
+}
+
 /// Strokes, highlights and non-metal parts drawn over the metal, in a box of
 /// [size] at the canvas origin. [tier] null means not earned: greys only.
 void paintTrinketDetails(
   Canvas canvas,
   Size size,
   BadgeKind kind,
-  BadgeTier? tier,
-) {
+  BadgeTier? tier, {
+  Duration? time,
+}) {
   final c = _Colours(earned: tier != null);
+  // Only earned trinkets move; null draws the resting pose.
+  final now = tier == null ? null : time;
   canvas.save();
   canvas.scale(size.width / 100, size.height / 100);
   canvas.translate(0, _settle(kind));
   switch (kind) {
     case BadgeKind.streak:
-      _lanternDetails(canvas, c);
+      _lanternDetails(canvas, c, now);
     case BadgeKind.entries:
       _penNibDetails(canvas);
     case BadgeKind.moods:
@@ -64,7 +121,7 @@ void paintTrinketDetails(
     case BadgeKind.prompts:
       _keyDetails(canvas);
     case BadgeKind.weekends:
-      _pocketWatchDetails(canvas, c);
+      _pocketWatchDetails(canvas, c, now);
   }
   canvas.restore();
 }
@@ -131,6 +188,9 @@ Float64List _scale(double k) => Float64List.fromList([
 
 const Rect _lanternWindow = Rect.fromLTRB(37, 39, 63, 77);
 
+/// Where the flame stands; it sways and stretches about this point.
+const Offset _flameBase = Offset(50, 73);
+
 Path _lantern() => _union([
   _ring(const Offset(50, 15), 9, 4.5),
   Path()
@@ -153,7 +213,7 @@ Path _lantern() => _union([
   _rrect(25, 82, 75, 92, 4),
 ]);
 
-void _lanternDetails(Canvas canvas, _Colours c) {
+void _lanternDetails(Canvas canvas, _Colours c, Duration? time) {
   final window = RRect.fromRectAndRadius(
     _lanternWindow,
     const Radius.circular(2),
@@ -174,6 +234,13 @@ void _lanternDetails(Canvas canvas, _Colours c) {
     ..quadraticBezierTo(46, 73, 43, 66)
     ..quadraticBezierTo(40, 58, 50, 45)
     ..close();
+  // It flickers about its base: a small sway and a change in height.
+  final flicker = flameFlicker(time ?? Duration.zero);
+  canvas.save();
+  canvas.translate(_flameBase.dx, _flameBase.dy);
+  canvas.rotate(flicker.angle);
+  canvas.scale(1, flicker.scale);
+  canvas.translate(-_flameBase.dx, -_flameBase.dy);
   canvas.drawPath(flame, _fill(c.of(0xFFF28A2E)));
   final heart = Path()
     ..moveTo(50, 56)
@@ -184,6 +251,7 @@ void _lanternDetails(Canvas canvas, _Colours c) {
     ..close();
   canvas.drawPath(heart, _fill(c.of(0xFFFFD84D)));
   canvas.drawPath(flame, _ink(2));
+  canvas.restore();
   canvas.drawRRect(window, _ink(2.5));
   // The base's rim.
   canvas.drawLine(const Offset(31, 87), const Offset(69, 87), _ink(2));
@@ -344,7 +412,7 @@ Path _pocketWatch() => _union([
   _ring(const Offset(50, 14), 8, 4),
 ]);
 
-void _pocketWatchDetails(Canvas canvas, _Colours c) {
+void _pocketWatchDetails(Canvas canvas, _Colours c, Duration? time) {
   final face = Rect.fromCircle(center: _watchCentre, radius: 23);
   canvas.drawOval(face, _fill(c.of(0xFFFFF8E7)));
   canvas.drawOval(face, _ink(2.5));
@@ -358,9 +426,10 @@ void _pocketWatchDetails(Canvas canvas, _Colours c) {
       _ink(2.5),
     );
   }
-  // Hands at ten past ten, the watchmaker's smile.
-  canvas.drawLine(_watchCentre, _watchCentre + const Offset(-10, -6), _ink(3));
-  canvas.drawLine(_watchCentre, _watchCentre + const Offset(9, -13), _ink(2.5));
+  // Hands at ten past ten, the watchmaker's smile, turning when earned.
+  final hands = watchHands(time ?? Duration.zero);
+  _hand(canvas, hands.hour, _hourRest.distance, _ink(3));
+  _hand(canvas, hands.minute, _minuteRest.distance, _ink(2.5));
   canvas.drawCircle(_watchCentre, 2.5, _fill(trinketInk));
   canvas.drawPath(
     Path()..addArc(
@@ -371,4 +440,13 @@ void _pocketWatchDetails(Canvas canvas, _Colours c) {
     _highlight(),
   );
   canvas.drawLine(const Offset(44, 25), const Offset(56, 25), _ink(2));
+}
+
+/// One watch hand of [length], [angle] clockwise from 12.
+void _hand(Canvas canvas, double angle, double length, Paint paint) {
+  canvas.save();
+  canvas.translate(_watchCentre.dx, _watchCentre.dy);
+  canvas.rotate(angle);
+  canvas.drawLine(Offset.zero, Offset(0, -length), paint);
+  canvas.restore();
 }

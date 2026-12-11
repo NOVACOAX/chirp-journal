@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui show Image, ImageByteFormat;
 import 'dart:ui' show PictureRecorder;
 
 import 'package:chirp_journal/services/badges.dart';
@@ -5,6 +8,7 @@ import 'package:chirp_journal/widgets/badges/badge_art.dart';
 import 'package:chirp_journal/widgets/badges/badge_painter.dart';
 import 'package:chirp_journal/widgets/badges/trinkets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _host(Widget child) => MaterialApp(home: Center(child: child));
@@ -207,5 +211,183 @@ void main() {
         }
       }
     });
+  });
+
+  group('trinket motion', () {
+    double turn(double a) => a % (2 * math.pi);
+    double gap(double a, double b) {
+      final d = (turn(a) - turn(b)).abs();
+      return math.min(d, 2 * math.pi - d);
+    }
+
+    test('the minute hand turns once a minute, the hour hand 1/12 as fast', () {
+      final rest = watchHands(Duration.zero);
+      final later = watchHands(const Duration(seconds: 15));
+      expect(gap(later.minute, rest.minute + math.pi / 2), lessThan(1e-9));
+      expect(gap(later.hour, rest.hour + math.pi / 24), lessThan(1e-9));
+      final minute = watchHands(const Duration(minutes: 1));
+      expect(gap(minute.minute, rest.minute), lessThan(1e-9));
+      expect(gap(minute.hour, rest.hour + math.pi / 6), lessThan(1e-9));
+    });
+
+    test('the hands rest at ten past ten', () {
+      final rest = watchHands(Duration.zero);
+      // Hour hand towards 10 o'clock, minute hand just past 12.
+      expect(turn(rest.hour), closeTo(2 * math.pi * 10 / 12, 0.2));
+      expect(turn(rest.minute), closeTo(2 * math.pi * 6 / 60, 0.1));
+    });
+
+    test('the hands move smoothly, without ticks', () {
+      for (var ms = 0; ms < 3000; ms += 16) {
+        final a = watchHands(Duration(milliseconds: ms));
+        final b = watchHands(Duration(milliseconds: ms + 16));
+        expect(gap(a.minute, b.minute), lessThan(0.01));
+        expect(
+          gap(b.minute, a.minute + 2 * math.pi * 0.016 / 60),
+          lessThan(1e-9),
+        );
+      }
+    });
+
+    test('the flame sways a few degrees and changes height slightly', () {
+      var minAngle = 0.0, maxAngle = 0.0, minScale = 2.0, maxScale = 0.0;
+      for (var ms = 0; ms < 20000; ms += 10) {
+        final f = flameFlicker(Duration(milliseconds: ms));
+        minAngle = math.min(minAngle, f.angle);
+        maxAngle = math.max(maxAngle, f.angle);
+        minScale = math.min(minScale, f.scale);
+        maxScale = math.max(maxScale, f.scale);
+      }
+      // A few degrees each way, never more than about 6.
+      expect(maxAngle, inInclusiveRange(0.03, 0.11));
+      expect(minAngle, inInclusiveRange(-0.11, -0.03));
+      expect(minScale, inInclusiveRange(0.88, 0.98));
+      expect(maxScale, inInclusiveRange(1.02, 1.12));
+    });
+
+    test('the flame never jumps and is never still for long', () {
+      for (var ms = 0; ms < 20000; ms += 16) {
+        final a = flameFlicker(Duration(milliseconds: ms));
+        final b = flameFlicker(Duration(milliseconds: ms + 16));
+        expect((a.angle - b.angle).abs(), lessThan(0.012));
+        expect((a.scale - b.scale).abs(), lessThan(0.012));
+        // Over a quarter second it always moves a little.
+        final c = flameFlicker(Duration(milliseconds: ms + 250));
+        expect(
+          (a.angle - c.angle).abs() + (a.scale - c.scale).abs(),
+          greaterThan(0.002),
+        );
+      }
+    });
+
+    test('nothing jumps when the motion loop repeats', () {
+      // Every period divides the loop.
+      final loop = badgeMotionLoop.inMicroseconds;
+      for (final period in [
+        glintCycle,
+        twinkleCycle,
+        watchMinutePeriod,
+        watchMinutePeriod * 12,
+        ...flamePeriods,
+      ]) {
+        expect(loop % period.inMicroseconds, 0, reason: '$period');
+      }
+      const end = Duration(milliseconds: 1);
+      final before = badgeMotionLoop - end;
+      final hb = watchHands(before), ha = watchHands(Duration.zero);
+      expect(gap(hb.minute, ha.minute), lessThan(0.001));
+      expect(gap(hb.hour, ha.hour), lessThan(0.001));
+      final fb = flameFlicker(before), fa = flameFlicker(Duration.zero);
+      expect((fb.angle - fa.angle).abs(), lessThan(0.002));
+      expect((fb.scale - fa.scale).abs(), lessThan(0.002));
+      // And the loop really wraps: one loop later is the same as now.
+      const t = Duration(seconds: 37);
+      expect(
+        gap(watchHands(t + badgeMotionLoop).minute, watchHands(t).minute),
+        lessThan(1e-6),
+      );
+      expect(
+        flameFlicker(t + badgeMotionLoop).angle,
+        closeTo(flameFlicker(t).angle, 1e-9),
+      );
+    });
+
+    Future<Uint8List> detailsPixels(
+      WidgetTester tester,
+      BadgeKind kind,
+      BadgeTier? tier,
+      Duration? time,
+    ) async {
+      final recorder = PictureRecorder();
+      paintTrinketDetails(
+        Canvas(recorder),
+        const Size(76, 76),
+        kind,
+        tier,
+        time: time,
+      );
+      final picture = recorder.endRecording();
+      final bytes = await tester.runAsync(() async {
+        final ui.Image image = await picture.toImage(76, 76);
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        image.dispose();
+        return data!.buffer.asUint8List();
+      });
+      picture.dispose();
+      return bytes!;
+    }
+
+    for (final kind in [BadgeKind.streak, BadgeKind.weekends]) {
+      testWidgets('${kind.name} moves only when earned', (tester) async {
+        const t1 = Duration(milliseconds: 300);
+        const t2 = Duration(seconds: 7, milliseconds: 450);
+        final gold1 = await detailsPixels(tester, kind, BadgeTier.gold, t1);
+        final gold2 = await detailsPixels(tester, kind, BadgeTier.gold, t2);
+        expect(gold1, isNot(equals(gold2)));
+        final grey1 = await detailsPixels(tester, kind, null, t1);
+        final grey2 = await detailsPixels(tester, kind, null, t2);
+        expect(grey1, equals(grey2));
+        // Still art (no time) is the resting pose, which time zero matches.
+        final still = await detailsPixels(tester, kind, BadgeTier.gold, null);
+        final zero = await detailsPixels(
+          tester,
+          kind,
+          BadgeTier.gold,
+          Duration.zero,
+        );
+        expect(still, equals(zero));
+      });
+
+      testWidgets('an unearned ${kind.name} badge paints the same over time', (
+        tester,
+      ) async {
+        final key = GlobalKey();
+        await tester.pumpWidget(
+          _host(
+            RepaintBoundary(
+              key: key,
+              child: BadgeArt(kind: kind, size: 80),
+            ),
+          ),
+        );
+        Future<Uint8List> grab() async {
+          final boundary =
+              key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final bytes = await tester.runAsync(() async {
+            final image = await boundary.toImage();
+            final data = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            image.dispose();
+            return data!.buffer.asUint8List();
+          });
+          return bytes!;
+        }
+
+        final first = await grab();
+        await tester.pump(const Duration(seconds: 7));
+        expect(await grab(), equals(first));
+      });
+    }
   });
 }
