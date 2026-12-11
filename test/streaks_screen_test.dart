@@ -10,6 +10,7 @@ import 'package:chirp_journal/widgets/badges/badge_art.dart';
 import 'package:chirp_journal/widgets/drawers_widget.dart';
 import 'package:chirp_journal/widgets/nib/nib_mascot.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
@@ -222,6 +223,88 @@ void main() {
       find.descendant(of: sheet, matching: find.textContaining('3 Dec 2026')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a badge tile can be opened by a screen reader', (tester) async {
+    final handle = tester.ensureSemantics();
+    await show(tester);
+    final node = tester.getSemantics(
+      find.bySemanticsLabel(RegExp('^${badgeTitle(BadgeKind.entries)},')),
+    );
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    handle.dispose();
+  });
+
+  testWidgets('a badge tile reads out its tier, date and progress', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await show(tester);
+    expect(
+      find.bySemanticsLabel(
+        'Steady flame, silver, earned 30 Nov 2026, 41 of 100 for gold',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Mood watcher, not earned yet, 0 of 7 for bronze'),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
+  testWidgets('a tier reached but not yet stored says so, with no bar', (
+    tester,
+  ) async {
+    // * 105 entries: silver reached, only bronze stored so far.
+    allJournalEntries.assignAll([
+      for (var i = 0; i < 105; i++)
+        JournalModel(id: 'e$i', timestamp: DateTime(2026, 12, 1, 9)),
+    ]);
+    await show(tester);
+    final tile = find.ancestor(
+      of: find.text(badgeTitle(BadgeKind.entries)),
+      matching: find.byType(InkWell),
+    );
+    expect(
+      find.descendant(of: tile, matching: find.text('Silver reached')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: tile, matching: find.byType(LinearProgressIndicator)),
+      findsNothing,
+    );
+    expect(find.text('100 / 100'), findsNothing);
+    final art = tester.widget<BadgeArt>(
+      find.descendant(of: tile, matching: find.byType(BadgeArt)),
+    );
+    expect(art.tier, BadgeTier.bronze);
+  });
+
+  testWidgets('month weekday letters fit at large text sizes', (tester) async {
+    tester.view.physicalSize = const Size(640, 4000);
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(const MaterialApp(home: StreaksScreen()));
+    await _settle(tester);
+    final letters = find.descendant(
+      of: find.byType(StreakMonthCalendar),
+      matching: find.text('M'),
+    );
+    final paragraph = tester.renderObject<RenderParagraph>(letters);
+    // * Laid out at least as tall as its text, so nothing is cut off.
+    expect(
+      paragraph.size.height,
+      greaterThanOrEqualTo(paragraph.textSize.height),
+    );
+    final firstDay = find.byKey(streakMonthDayKey(DateTime(2026, 12, 1)));
+    expect(
+      tester.getRect(letters).bottom,
+      lessThanOrEqualTo(tester.getRect(firstDay).top),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('with nothing written yet, Nib invites a first entry', (

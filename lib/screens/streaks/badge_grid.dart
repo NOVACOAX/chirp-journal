@@ -77,22 +77,35 @@ class _BadgeTile extends StatelessWidget {
         ? null
         : BadgeTier.values[top.index + 1];
     final at = top == null ? null : earned[badgeId(kind, top)];
+    // * The best tier the count has reached that isn't stored yet. It is
+    // * stored at the next check; till then the tile says so, without a bar.
+    final reached = _reachedUnstored(top);
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     final semantics = [
       badgeTitle(kind),
-      top == null ? 'not earned yet' : '${tierName(top)} earned',
-      if (next != null) _progressLabel(next),
+      if (top == null)
+        'not earned yet'
+      else ...[
+        tierName(top).toLowerCase(),
+        if (at != null) 'earned ${_date(at)}',
+      ],
+      if (reached != null)
+        '${tierName(reached).toLowerCase()} reached'
+      else if (next != null)
+        _progressLabel(next),
     ].join(', ');
+    void open() => _showBadge(context, kind, count, earned);
 
     return Semantics(
       button: true,
       label: semantics,
+      onTap: open,
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => _showBadge(context, kind, count, earned),
+        onTap: open,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           child: Column(
@@ -110,19 +123,26 @@ class _BadgeTile extends StatelessWidget {
                 if (at != null)
                   Text(_date(at), textAlign: TextAlign.center, style: muted),
               ],
-              if (next != null) ...[
+              if (reached != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '${tierName(reached)} reached',
+                  textAlign: TextAlign.center,
+                  style: muted,
+                ),
+              ] else if (next != null) ...[
                 const SizedBox(height: 8),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: LinearProgressIndicator(
-                    value: _shown(next) / _threshold(next),
+                    value: count / _threshold(next),
                     minHeight: 4,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${_shown(next)} / ${_threshold(next)}',
+                  '$count / ${_threshold(next)}',
                   textAlign: TextAlign.center,
                   style: muted,
                 ),
@@ -136,12 +156,17 @@ class _BadgeTile extends StatelessWidget {
 
   int _threshold(BadgeTier tier) => badgeThresholds[kind]![tier.index];
 
-  /// The count, capped at [tier]'s threshold: a tier reached but not yet
-  /// stored shows full rather than past it.
-  int _shown(BadgeTier tier) => count.clamp(0, _threshold(tier));
+  /// The highest tier above [top] that [count] has reached, or null.
+  BadgeTier? _reachedUnstored(BadgeTier? top) {
+    for (final tier in BadgeTier.values.reversed) {
+      if (top != null && tier.index <= top.index) return null;
+      if (count >= _threshold(tier)) return tier;
+    }
+    return null;
+  }
 
   String _progressLabel(BadgeTier tier) =>
-      '${_shown(tier)} of ${_threshold(tier)} for ${tierName(tier).toLowerCase()}';
+      '$count of ${_threshold(tier)} for ${tierName(tier).toLowerCase()}';
 }
 
 void _showBadge(
@@ -206,7 +231,9 @@ class _TierRow extends StatelessWidget {
     final threshold = badgeThresholds[kind]![tier.index];
     final status = earned
         ? (earnedAt == null ? 'Earned' : 'Earned ${_date(earnedAt!)}')
-        : '${count.clamp(0, threshold)} / $threshold so far';
+        : count >= threshold
+        ? 'Reached'
+        : '$count / $threshold so far';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(

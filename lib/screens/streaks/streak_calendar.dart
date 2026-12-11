@@ -216,36 +216,43 @@ class _StreakMonthCalendarState extends State<StreakMonthCalendar> {
   Widget _grid(ThemeData theme, DateTime month) {
     final days = DateTime(month.year, month.month + 1, 0).day;
     final blanks = month.weekday - 1;
-    GridView grid(List<Widget> children, {double aspect = 1}) => GridView.count(
-      crossAxisCount: 7,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 4,
-      crossAxisSpacing: 4,
-      childAspectRatio: aspect,
-      children: children,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // * A row, not grid cells, so the letters keep their full height
+        // * at large text sizes. Spaced like the grid's columns.
         ExcludeSemantics(
-          child: grid(aspect: 2, [
-            for (final letter in _letters)
-              Center(
-                child: Text(
-                  letter,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              spacing: 4,
+              children: [
+                for (final letter in _letters)
+                  Expanded(
+                    child: Text(
+                      letter,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-          ]),
+              ],
+            ),
+          ),
         ),
-        grid([
-          for (var i = 0; i < blanks; i++) const SizedBox.shrink(),
-          for (var d = 1; d <= days; d++)
-            _cell(theme, DateTime(month.year, month.month, d)),
-        ]),
+        GridView.count(
+          crossAxisCount: 7,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 4,
+          crossAxisSpacing: 4,
+          children: [
+            for (var i = 0; i < blanks; i++) const SizedBox.shrink(),
+            for (var d = 1; d <= days; d++)
+              _cell(theme, DateTime(month.year, month.month, d)),
+          ],
+        ),
       ],
     );
   }
