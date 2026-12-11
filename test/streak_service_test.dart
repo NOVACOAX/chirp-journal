@@ -54,6 +54,29 @@ void main() {
     temp.deleteSync(recursive: true);
   });
 
+  group('BadgeSyncStore', () {
+    test("reads and writes the open account's badges", () async {
+      await service.mergeEarned({'entries-1': 5}, scheduleSync: false);
+      final store = BadgeSyncStore('user1');
+      expect(store.read(), {'entries-1': 5});
+      await store.write({'moods-1': 7});
+      expect(service.earned, {'entries-1': 5, 'moods-1': 7});
+    });
+
+    test(
+      'made for another account, it reads nothing and writes nothing',
+      () async {
+        final store = BadgeSyncStore('user1');
+        // * Signed out and in as someone else during a long run.
+        await service.open('user2');
+        await service.mergeEarned({'entries-1': 5}, scheduleSync: false);
+        expect(store.read(), isEmpty);
+        await store.write({'moods-1': 7});
+        expect(service.earned, {'entries-1': 5});
+      },
+    );
+  });
+
   test('the box is streak_<uid>', () {
     expect(StreakService.boxName('user1'), 'streak_user1');
     expect(service.uid, 'user1');

@@ -78,6 +78,28 @@ void main() {
     },
   );
 
+  group('LetGoSyncStore', () {
+    test("reads and writes the open account's log", () async {
+      await log.record(DateTime.utc(2026, 12, 9));
+      final store = LetGoSyncStore('user1');
+      expect(store.read(), log.times);
+      await store.write({1, ...log.times});
+      expect(log.times, contains(1));
+    });
+
+    test(
+      'made for another account, it reads nothing and writes nothing',
+      () async {
+        final store = LetGoSyncStore('user1');
+        await log.open('user2');
+        await log.record(DateTime.utc(2026, 12, 9));
+        expect(store.read(), isEmpty);
+        await store.write({1});
+        expect(log.times, {DateTime.utc(2026, 12, 9).millisecondsSinceEpoch});
+      },
+    );
+  });
+
   test('the log survives closing and opening again', () async {
     await log.record(DateTime.utc(2026, 12, 9));
     await log.close();

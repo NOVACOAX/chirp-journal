@@ -359,8 +359,8 @@ class SyncService extends GetxService with WidgetsBindingObserver {
         deviceName: deviceName,
         retiredDeviceIds: _retiredDeviceIds,
         // * Only this account's log: left out if it isn't open.
-        letGo: LetGoLog.instance.uid == uid ? _LetGoStore() : null,
-        badges: StreakService.instance.uid == uid ? _BadgeStore() : null,
+        letGo: LetGoLog.instance.uid == uid ? LetGoSyncStore(uid) : null,
+        badges: StreakService.instance.uid == uid ? BadgeSyncStore(uid) : null,
       );
       if (backend is ServerSyncBackend) await _claimSession(backend.client);
       final lockFlagsKey = '${SyncTarget.server.name}/lockFlagsSent';
@@ -576,27 +576,46 @@ class _HiveEntryStore implements SyncEntryStore {
   }
 }
 
-/// The signed-in account's let-go log.
-class _LetGoStore implements SyncLetGoStore {
+/// Account [uid]'s let-go log. Reads nothing and writes nothing once
+/// another account's log is open, so a run that outlasts a sign-out and a
+/// new sign-in can't mix the two.
+@visibleForTesting
+class LetGoSyncStore implements SyncLetGoStore {
+  LetGoSyncStore(this.uid);
+
+  final String uid;
+
+  bool get _open => LetGoLog.instance.uid == uid;
+
   @override
-  Set<int> read() => LetGoLog.instance.times.toSet();
+  Set<int> read() => _open ? LetGoLog.instance.times.toSet() : <int>{};
 
   @override
   Future<void> write(Set<int> times) async {
+    if (!_open) return;
     if (await LetGoLog.instance.merge(times)) {
       StreakService.instance.syncLanded();
     }
   }
 }
 
-/// The signed-in account's earned badges. Ones that arrive by sync don't
-/// ask for another sync.
-class _BadgeStore implements SyncBadgeStore {
+/// Account [uid]'s earned badges, guarded like [LetGoSyncStore]. Ones that
+/// arrive by sync don't ask for another sync.
+@visibleForTesting
+class BadgeSyncStore implements SyncBadgeStore {
+  BadgeSyncStore(this.uid);
+
+  final String uid;
+
+  bool get _open => StreakService.instance.uid == uid;
+
   @override
-  Map<String, int> read() => Map.of(StreakService.instance.earned);
+  Map<String, int> read() =>
+      _open ? Map.of(StreakService.instance.earned) : <String, int>{};
 
   @override
   Future<void> write(Map<String, int> earned) async {
+    if (!_open) return;
     await StreakService.instance.mergeEarned(earned, scheduleSync: false);
   }
 }
