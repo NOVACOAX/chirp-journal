@@ -386,7 +386,7 @@ class StreakService with WidgetsBindingObserver {
       for (final kind in MomentKind.values)
         for (final m in rest)
           if (m.kind == kind) m,
-      ?milestone,
+      if (milestone != null) milestone,
       if (badgeIds.isNotEmpty)
         StreakMoment(
           kind: MomentKind.badges,
