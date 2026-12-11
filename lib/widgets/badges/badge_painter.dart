@@ -76,6 +76,10 @@ const Color unearnedMetal = Color(0xFFDDDDDD);
 /// greys still read.
 const Color badgeDiscColour = Color(0xFFF4EFE6);
 
+/// How opaque the disc is under a badge not earned yet, so earned badges
+/// stand out in a grid.
+const double unearnedDiscOpacity = 0.4;
+
 /// Where the sparkles sit for each count, in the 96-unit tile: centre x,
 /// centre y, size. Listed in the order they twinkle.
 const List<List<(double, double, double)>> _sparkles = [
@@ -146,9 +150,7 @@ class BadgePainter extends CustomPainter {
       canvas.drawCircle(
         centre,
         side * _discRadius,
-        Paint()
-          ..color = badgeDiscColour
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, side * 0.006),
+        _discPaint(side, t != null),
       );
       canvas.save();
       canvas.translate(centre.dx, centre.dy);
@@ -335,6 +337,21 @@ class BadgePainter extends CustomPainter {
     0.2126, 0.7152, 0.0722, 0, 0,
     0, 0, 0, 1, 0,
   ];
+
+  Paint? _disc;
+  double _discSide = 0;
+
+  /// The disc's soft-edged paint, kept between frames.
+  Paint _discPaint(double side, bool earned) {
+    final cached = _disc;
+    if (cached != null && _discSide == side) return cached;
+    _discSide = side;
+    return _disc = Paint()
+      ..color = earned
+          ? badgeDiscColour
+          : badgeDiscColour.withValues(alpha: unearnedDiscOpacity)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, side * 0.006);
+  }
 
   @override
   bool shouldRepaint(BadgePainter old) =>

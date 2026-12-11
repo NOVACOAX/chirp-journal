@@ -191,6 +191,23 @@ const Rect _lanternWindow = Rect.fromLTRB(37, 39, 63, 77);
 /// Where the flame stands; it sways and stretches about this point.
 const Offset _flameBase = Offset(50, 73);
 
+// The lantern's flame, an orange drop with a yellow heart. Built once; the
+// flicker moves the canvas, not the paths.
+final Path _flame = Path()
+  ..moveTo(50, 45)
+  ..quadraticBezierTo(60, 58, 57, 66)
+  ..quadraticBezierTo(54, 73, 50, 73)
+  ..quadraticBezierTo(46, 73, 43, 66)
+  ..quadraticBezierTo(40, 58, 50, 45)
+  ..close();
+final Path _heart = Path()
+  ..moveTo(50, 56)
+  ..quadraticBezierTo(55, 63, 53.5, 67)
+  ..quadraticBezierTo(52, 70, 50, 70)
+  ..quadraticBezierTo(48, 70, 46.5, 67)
+  ..quadraticBezierTo(45, 63, 50, 56)
+  ..close();
+
 Path _lantern() => _union([
   _ring(const Offset(50, 15), 9, 4.5),
   Path()
@@ -227,13 +244,6 @@ void _lanternDetails(Canvas canvas, _Colours c, Duration? time) {
       ]),
   );
   // The flame: an orange drop with a yellow heart.
-  final flame = Path()
-    ..moveTo(50, 45)
-    ..quadraticBezierTo(60, 58, 57, 66)
-    ..quadraticBezierTo(54, 73, 50, 73)
-    ..quadraticBezierTo(46, 73, 43, 66)
-    ..quadraticBezierTo(40, 58, 50, 45)
-    ..close();
   // It flickers about its base: a small sway and a change in height.
   final flicker = flameFlicker(time ?? Duration.zero);
   canvas.save();
@@ -241,16 +251,9 @@ void _lanternDetails(Canvas canvas, _Colours c, Duration? time) {
   canvas.rotate(flicker.angle);
   canvas.scale(1, flicker.scale);
   canvas.translate(-_flameBase.dx, -_flameBase.dy);
-  canvas.drawPath(flame, _fill(c.of(0xFFF28A2E)));
-  final heart = Path()
-    ..moveTo(50, 56)
-    ..quadraticBezierTo(55, 63, 53.5, 67)
-    ..quadraticBezierTo(52, 70, 50, 70)
-    ..quadraticBezierTo(48, 70, 46.5, 67)
-    ..quadraticBezierTo(45, 63, 50, 56)
-    ..close();
-  canvas.drawPath(heart, _fill(c.of(0xFFFFD84D)));
-  canvas.drawPath(flame, _ink(2));
+  canvas.drawPath(_flame, _fill(c.of(0xFFF28A2E)));
+  canvas.drawPath(_heart, _fill(c.of(0xFFFFD84D)));
+  canvas.drawPath(_flame, _ink(2));
   canvas.restore();
   canvas.drawRRect(window, _ink(2.5));
   // The base's rim.
@@ -306,12 +309,11 @@ void _moodRingDetails(Canvas canvas, _Colours c) {
   canvas.drawOval(_stone, _ink(2.5));
   canvas.drawPath(_curve(41, 21, 44, 16, 50, 15), _highlight(3));
   canvas.drawCircle(const Offset(57, 20), 1.8, _fill(const Color(0xCCFFFFFF)));
-  canvas.drawPath(
-    Path()..addArc(
-      Rect.fromCircle(center: _ringCentre, radius: 24),
-      math.pi * 0.72,
-      math.pi * 0.5,
-    ),
+  canvas.drawArc(
+    Rect.fromCircle(center: _ringCentre, radius: 24),
+    math.pi * 0.72,
+    math.pi * 0.5,
+    false,
     _highlight(),
   );
 }
@@ -431,12 +433,11 @@ void _pocketWatchDetails(Canvas canvas, _Colours c, Duration? time) {
   _hand(canvas, hands.hour, _hourRest.distance, _ink(3));
   _hand(canvas, hands.minute, _minuteRest.distance, _ink(2.5));
   canvas.drawCircle(_watchCentre, 2.5, _fill(trinketInk));
-  canvas.drawPath(
-    Path()..addArc(
-      Rect.fromCircle(center: _watchCentre, radius: 27),
-      math.pi * 1.05,
-      math.pi * 0.4,
-    ),
+  canvas.drawArc(
+    Rect.fromCircle(center: _watchCentre, radius: 27),
+    math.pi * 1.05,
+    math.pi * 0.4,
+    false,
     _highlight(),
   );
   canvas.drawLine(const Offset(44, 25), const Offset(56, 25), _ink(2));

@@ -403,18 +403,51 @@ void main() {
       matching: find.byType(CustomPaint),
     );
 
+    // The colour of the first circle the badge paints, which in dark mode
+    // is the disc.
+    Color? discColour(WidgetTester tester) {
+      Color? found;
+      expect(
+        painted,
+        paints..something((method, args) {
+          if (method != #drawCircle) return false;
+          found = (args[2] as Paint).color;
+          return true;
+        }),
+      );
+      return found;
+    }
+
+    testWidgets("an unearned badge's disc is dimmer than an earned one", (
+      tester,
+    ) async {
+      await tester.pumpWidget(themed(Brightness.dark, BadgeTier.bronze));
+      final earned = discColour(tester)!;
+      await tester.pumpWidget(themed(Brightness.dark, null));
+      final unearned = discColour(tester)!;
+      expect(earned.a, 1);
+      expect(unearned.a, inInclusiveRange(0.3, 0.5));
+    });
+
     for (final tier in [BadgeTier.gold, null]) {
       final label = tier?.name ?? 'unearned';
       testWidgets('a $label badge sits on a paper disc in dark mode', (
         tester,
       ) async {
         await tester.pumpWidget(themed(Brightness.dark, tier));
-        expect(painted, paints..circle(x: 60, y: 60, color: badgeDiscColour));
+        expect(painted, paints..circle(x: 60, y: 60, radius: 120 * 0.48));
+        expect(
+          discColour(tester)!.withValues(alpha: 1).toARGB32(),
+          badgeDiscColour.toARGB32(),
+        );
       });
 
       testWidgets('a $label badge has no disc in light mode', (tester) async {
         await tester.pumpWidget(themed(Brightness.light, tier));
-        expect(painted, isNot(paints..circle(color: badgeDiscColour)));
+        expect(
+          painted,
+          isNot(paints..circle(x: 60, y: 60, radius: 120 * 0.48)),
+        );
       });
     }
   });
