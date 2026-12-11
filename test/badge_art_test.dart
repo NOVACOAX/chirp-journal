@@ -390,4 +390,32 @@ void main() {
       });
     }
   });
+
+  group('dark mode', () {
+    Widget themed(Brightness brightness, BadgeTier? tier) => MaterialApp(
+      theme: ThemeData(brightness: brightness),
+      home: Center(
+        child: BadgeArt(kind: BadgeKind.weekends, tier: tier, size: 120),
+      ),
+    );
+    final painted = find.descendant(
+      of: find.byType(BadgeArt),
+      matching: find.byType(CustomPaint),
+    );
+
+    for (final tier in [BadgeTier.gold, null]) {
+      final label = tier?.name ?? 'unearned';
+      testWidgets('a $label badge sits on a paper disc in dark mode', (
+        tester,
+      ) async {
+        await tester.pumpWidget(themed(Brightness.dark, tier));
+        expect(painted, paints..circle(x: 60, y: 60, color: badgeDiscColour));
+      });
+
+      testWidgets('a $label badge has no disc in light mode', (tester) async {
+        await tester.pumpWidget(themed(Brightness.light, tier));
+        expect(painted, isNot(paints..circle(color: badgeDiscColour)));
+      });
+    }
+  });
 }

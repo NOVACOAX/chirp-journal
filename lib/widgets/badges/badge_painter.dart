@@ -72,6 +72,10 @@ List<Color> metalColours(BadgeTier tier) => switch (tier) {
 /// The fill of a trinket not earned yet.
 const Color unearnedMetal = Color(0xFFDDDDDD);
 
+/// The paper disc under each badge in dark mode, so the dark outline and the
+/// greys still read.
+const Color badgeDiscColour = Color(0xFFF4EFE6);
+
 /// Where the sparkles sit for each count, in the 96-unit tile: centre x,
 /// centre y, size. Listed in the order they twinkle.
 const List<List<(double, double, double)>> _sparkles = [
@@ -104,6 +108,7 @@ class BadgePainter extends CustomPainter {
     required this.tier,
     this.motion,
     this.phase = Duration.zero,
+    this.disc = false,
   }) : super(repaint: motion);
 
   final BadgeKind kind;
@@ -113,6 +118,17 @@ class BadgePainter extends CustomPainter {
   final Animation<double>? motion;
   final Duration phase;
 
+  /// Whether to sit the badge on a paper disc (dark mode). The art shrinks
+  /// to fit inside it.
+  final bool disc;
+
+  /// How big the disc is, as a share of the badge's size; its edge is soft.
+  static const double _discRadius = 0.48;
+
+  /// How far the art shrinks on the disc: the farthest sparkle tip and nest
+  /// twig are about 56 tile units from the centre, so this leaves a margin.
+  static const double _onDisc = 0.78;
+
   // The tile is laid out in 96 units, like the approved mockup.
   static const double _tile = 96;
   static const Rect _trinketBox = Rect.fromLTWH(10, 0, 76, 76);
@@ -120,10 +136,25 @@ class BadgePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = math.min(size.width, size.height) / _tile;
     final t = tier;
     final m = motion;
     final time = m == null ? null : phase + badgeMotionLoop * m.value;
+    final side = math.min(size.width, size.height);
+
+    if (disc) {
+      final centre = size.center(Offset.zero);
+      canvas.drawCircle(
+        centre,
+        side * _discRadius,
+        Paint()
+          ..color = badgeDiscColour
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, side * 0.006),
+      );
+      canvas.save();
+      canvas.translate(centre.dx, centre.dy);
+      canvas.scale(_onDisc);
+      canvas.translate(-centre.dx, -centre.dy);
+    }
 
     if (t == null) {
       // Not earned: the same drawing in greys at about 35% opacity.
@@ -135,12 +166,13 @@ class BadgePainter extends CustomPainter {
       );
     }
     canvas.save();
-    canvas.scale(s);
+    canvas.scale(side / _tile);
     _paintTrinket(canvas, t, time);
     _paintNest(canvas);
     if (t != null) _paintSparkles(canvas, t, time);
     canvas.restore();
     if (t == null) canvas.restore();
+    if (disc) canvas.restore();
   }
 
   void _paintTrinket(Canvas canvas, BadgeTier? t, Duration? time) {
@@ -309,5 +341,6 @@ class BadgePainter extends CustomPainter {
       old.kind != kind ||
       old.tier != tier ||
       old.motion != motion ||
-      old.phase != phase;
+      old.phase != phase ||
+      old.disc != disc;
 }

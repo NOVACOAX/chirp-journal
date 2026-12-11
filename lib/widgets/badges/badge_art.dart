@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 /// An earned badge glints and twinkles while [animate] is on, the phone's
 /// "Remove animations" setting is off and it is on screen. [phase] offsets
 /// where its motion starts, so a grid of badges doesn't pulse in step.
+///
+/// In a dark theme the badge sits on a soft paper disc so it still reads.
 class BadgeArt extends StatefulWidget {
   const BadgeArt({
     super.key,
@@ -88,6 +90,7 @@ class _BadgeArtState extends State<BadgeArt>
           tier: widget.tier,
           motion: _running ? _motion : null,
           phase: widget.phase,
+          disc: Theme.of(context).brightness == Brightness.dark,
         ),
       ),
     );
