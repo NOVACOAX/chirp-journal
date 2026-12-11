@@ -8,6 +8,7 @@ import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/screens/journal/journal.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/screens/streaks/streak_moment_screen.dart';
+import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/let_go_log.dart';
@@ -81,6 +82,29 @@ class _RealSync extends SyncService {
   @override
   // ignore: must_call_super
   void onInit() {}
+
+  @override
+  // ignore: must_call_super
+  void onClose() {}
+}
+
+/// The real sync service (its settings listener included), with sync
+/// forced on or off when [on] is set.
+class _LiveSync extends SyncService {
+  bool? on;
+
+  @override
+  bool get enabled => on ?? super.enabled;
+
+  @override
+  String get deviceId => 'phone';
+}
+
+/// Who is signed in, without Firebase.
+class _Accounts extends AccountService {
+  _Accounts(String uid) {
+    account.value = AppAccount(AccountKind.firebase, uid, null);
+  }
 
   @override
   // ignore: must_call_super
@@ -258,6 +282,28 @@ void main() {
     });
   });
 
+  testWidgets('signing out while the open check waits shows nothing', (
+    tester,
+  ) async {
+    final accounts = Get.put<AccountService>(_Accounts('user1'));
+    await put([7, 8, 9]);
+    await baselined();
+    now = _day(10, 17, 30);
+    sync.gate = Completer<void>();
+    await tester.pumpWidget(app());
+    unawaited(service.checkOnOpen());
+    await settle(tester);
+
+    // * As UserController.clear does in the worst order: the account is
+    // * gone and sync lets go of its waiters before the streak box closes.
+    accounts.account.value = null;
+    sync.gate!.complete();
+    await settle(tester);
+
+    expect(moment(), findsNothing);
+    expect(service.memory.lastRiskDay, isNull);
+  });
+
   testWidgets('after writing, the milestone then the badges show, once', (
     tester,
   ) async {
@@ -414,6 +460,49 @@ void main() {
     test('completes at once when sync is off', () async {
       final off = _RealSync(on: false);
       await off.settled().timeout(const Duration(milliseconds: 100));
+    });
+
+    test('waits for a Chirp account\'s Drive setting to load', () async {
+      Get.put<AccountService>(_Accounts('user1'));
+      userData.value = UserModel();
+      final live = Get.put<_LiveSync>(_LiveSync(), tag: 'live');
+      addTearDown(() {
+        live.on = false;
+        userData.value = UserModel();
+      });
+
+      final watch = Stopwatch()..start();
+      await live.settled(timeout: const Duration(milliseconds: 50));
+      expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(40));
+
+      var done = false;
+      unawaited(live.settled().then((_) => done = true));
+      await Future<void>.delayed(Duration.zero);
+      expect(done, isFalse);
+
+      // * The user doc arrives with Drive backup off.
+      userData.value = UserModel(id: 'user1');
+      await Future<void>.delayed(Duration.zero);
+      expect(done, isTrue);
+    });
+
+    test('switching sync off mid-wait lets go', () async {
+      userData.value = UserModel(id: 'user1');
+      final live = Get.put<_LiveSync>(_LiveSync()..on = true, tag: 'live');
+      addTearDown(() {
+        live.on = false;
+        userData.value = UserModel();
+      });
+
+      var done = false;
+      unawaited(live.settled().then((_) => done = true));
+      await Future<void>.delayed(Duration.zero);
+      expect(done, isFalse);
+
+      live.on = false;
+      userData.refresh();
+      await Future<void>.delayed(Duration.zero);
+      expect(done, isTrue);
     });
 
     test('waits for the first run, or the timeout', () async {

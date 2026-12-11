@@ -154,6 +154,9 @@ class UserController extends GetxController {
     AppData initialData = appData.value;
     initialData.backupEmail = null;
     AppDataController().updateData(initialData);
+    // * Before sync lets go of its waiters, so a streak check waiting on
+    // * the first sync finds the account gone.
+    await StreakService.instance.close();
     if (Get.isRegistered<SyncService>()) await SyncService.instance.signedOut();
 
     if (Get.isRegistered<JournalEntriesController>()) {
@@ -163,7 +166,6 @@ class UserController extends GetxController {
     await DraftEntries.discardAll();
     await AppFunctions().closeJournalBox();
     await LetGoLog.instance.close();
-    await StreakService.instance.close();
   }
 }
 

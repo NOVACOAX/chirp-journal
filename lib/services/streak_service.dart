@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:chirp_journal/screens/streaks/streak_moment_screen.dart';
+import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/badges.dart' as badges;
 import 'package:chirp_journal/services/let_go_log.dart';
 import 'package:chirp_journal/services/streak_moments.dart';
@@ -195,12 +196,21 @@ class StreakService with WidgetsBindingObserver {
   }
 
   Future<void> _checkAfterSync() async {
-    if (_uid == null) return;
+    final uid = _uid, session = _session;
+    if (uid == null) return;
     if (Get.isRegistered<SyncService>()) {
       await SyncService.instance.settled();
     }
+    // * Signing out releases the wait before this box closes: the old
+    // * account's moments mustn't show over Welcome.
+    if (_session != session || _uid != uid || !_signedIn(uid)) return;
     await check(celebrate: false);
   }
+
+  /// [uid] is still the signed-in account (always, without an
+  /// [AccountService], as in tests).
+  bool _signedIn(String uid) =>
+      !Get.isRegistered<AccountService>() || AccountService.instance.uid == uid;
 
   /// Entries came in from a file: new badges and milestones are stored
   /// without a screen. The streak is up to date when this returns its
@@ -237,7 +247,7 @@ class StreakService with WidgetsBindingObserver {
   /// or another check is running, and run later.
   Future<void> check({required bool celebrate}) async {
     final uid = _uid;
-    if (uid == null) return;
+    if (uid == null || !_signedIn(uid)) return;
     if (_editors > 0 || _checking || _overlayOpen) {
       _pending = true;
       _pendingCelebrate |= celebrate;
@@ -267,6 +277,8 @@ class StreakService with WidgetsBindingObserver {
       if (plan.newlyEarned.isNotEmpty) {
         await addEarned(plan.newlyEarned, now);
       }
+      // * Another account opened meanwhile: this plan isn't its memory.
+      if (_session != session) return;
       await saveMemory(plan.memory);
       if (_session != session) return;
       await _show(_queue(plan.moments), session);

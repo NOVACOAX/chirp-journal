@@ -151,7 +151,16 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   }
 
   bool get _isSettled =>
-      _opening == null && (!enabled || (_ranSinceOpen && !_running));
+      _opening == null &&
+      _settingsLoaded &&
+      (!enabled || (_ranSinceOpen && !_running));
+
+  /// A Chirp account's Drive setting comes with its Firestore doc, which
+  /// may land after the journal opens: until then "off" isn't known.
+  bool get _settingsLoaded =>
+      userData.value.id != null ||
+      !Get.isRegistered<AccountService>() ||
+      !AccountService.instance.isFirebase;
 
   /// Completes once this session's first sync is done, so a day written on
   /// another phone is here before the streak is checked: at once when sync
@@ -270,10 +279,14 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   void _onSettingsChanged() {
     if (!enabled) {
       _periodic?.cancel();
+      // * The settings are in, or sync was switched off: nobody needs to
+      // * wait for a run.
+      _maybeSettle();
       return;
     }
     _startTimer();
     syncNow();
+    _maybeSettle();
   }
 
   void _startTimer() {
