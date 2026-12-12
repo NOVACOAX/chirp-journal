@@ -48,9 +48,9 @@ double outroOpacity(double t, {required double start, required double end}) {
 }
 
 /// The date at the bottom of one clip's picture. Paint it at the size of
-/// the clip's picture (not the whole frame): the rest is transparent, and
-/// the native side scales it over the picture rectangle, so the date never
-/// sits on the black bars.
+/// the clip's picture (not the whole frame), or through
+/// [MovieFramedLabelPainter] for a whole-frame image, so the date never sits
+/// on the black bars.
 class MovieDateLabelPainter extends CustomPainter {
   MovieDateLabelPainter({required this.day});
 
@@ -90,6 +90,27 @@ class MovieDateLabelPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(MovieDateLabelPainter old) => old.day != day;
+}
+
+/// [label] painted inside [picture], on an otherwise clear frame-sized
+/// image: the movie lays it over the whole frame.
+class MovieFramedLabelPainter extends CustomPainter {
+  MovieFramedLabelPainter({required this.picture, required this.label});
+
+  final Rect picture;
+  final CustomPainter label;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(picture.left, picture.top);
+    label.paint(canvas, picture.size);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(MovieFramedLabelPainter old) =>
+      old.picture != picture || old.label != label;
 }
 
 /// One frame of the outro at time [t] (0 → 1 over [outroLength]): Nib,

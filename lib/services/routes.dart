@@ -12,6 +12,7 @@ import 'package:chirp_journal/screens/main_wrapper.dart';
 import 'package:chirp_journal/screens/moods/moods_screen.dart';
 import 'package:chirp_journal/screens/private/private_screen.dart';
 import 'package:chirp_journal/screens/clips/clips_screen.dart';
+import 'package:chirp_journal/widgets/clips/movie_sheet.dart';
 import 'package:chirp_journal/screens/prompts/prompts_screen.dart';
 import 'package:chirp_journal/screens/rant/rant_page.dart';
 import 'package:chirp_journal/screens/streaks/streaks_screen.dart';
@@ -176,7 +177,7 @@ class RouteClass {
     ),
     GetPage(
       name: clips,
-      page: () => const ClipsScreen(),
+      page: () => const ClipsScreen(onMakeMovie: showMovieSheet),
       middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.rightToLeft,
     ),

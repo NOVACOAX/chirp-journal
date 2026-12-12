@@ -110,6 +110,7 @@ dependencies:
   geocoding: ^5.0.1
   image: ^4.3.0
   home_widget: ^0.10.0
+  gal: ^3.0.1
 
 flutter_native_splash:
   color: "#fdfcfb"

@@ -37,6 +37,8 @@
 		<key>NSMicrophoneUsageDescription</key>
 		<string>Chirp Journal needs permission to access your microphone to record audio for videos or
 			voice notes.</string>
+		<key>NSPhotoLibraryAddUsageDescription</key>
+		<string>Chirp Journal saves your One second a day movies to your photo library.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Chirp Journal needs permission to access your photo library to save and share photos.</string>
 		<key>kTCCServiceMediaLibrary</key>

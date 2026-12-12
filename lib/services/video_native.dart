@@ -35,6 +35,19 @@ abstract final class VideoNative {
       }) ??
       dst;
 
+  /// The picture size of [path] as shown (rotation applied), or null.
+  static Future<({int width, int height})?> videoSize(String path) async {
+    final size = await _channel.invokeMapMethod<String, Object?>(
+      'videoSize',
+      {'path': path},
+    );
+    if (size == null) return null;
+    return (
+      width: (size['width']! as num).toInt(),
+      height: (size['height']! as num).toInt(),
+    );
+  }
+
   /// The loudness of [path]'s sound in dBFS, or null when it has none.
   static Future<({double rmsDb, double peakDb})?> audioLevel(
     String path,
