@@ -110,5 +110,10 @@ dependencies {
     implementation 'androidx.window:window-java:1.0.0'
     implementation 'com.android.support:multidex:1.0.3'
 
+    // One second a day: trimming clips and making the movie (VideoChannel.kt).
+    implementation 'androidx.media3:media3-transformer:1.8.0'
+    implementation 'androidx.media3:media3-effect:1.8.0'
+    implementation 'androidx.media3:media3-common:1.8.0'
+
 }
 
