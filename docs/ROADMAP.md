@@ -436,8 +436,9 @@ Spec: `docs/superpowers/specs/2026-12-11-streaks-and-badges-design.md`. The rule
 - **App shortcuts and home-screen widgets**: new entry, take photo, record video, record voice, and record today's one-second clip.
 - **One second a day**: record or pick one second of video per day and stitch them into a movie. `ffmpeg_kit` is retired, so use native APIs (Media3 Transformer on Android, AVFoundation on iOS) through a small platform channel.
 - **Local speech-to-text**: dictate entries on the device, with no audio leaving the phone. Use the platform recognizer in offline mode first. Cactus Compute's Whistle (16.9 MB, on-device) comes in Phase 6.
+- **Share to Chirp** (Android): other apps can share text, links, photos, videos or audio to Chirp, which makes a new entry with them and opens it. iOS needs a share extension with App Groups, so it waits for an Apple developer account.
 
-Spec: `docs/superpowers/specs/2026-12-12-capture-anywhere-design.md` (one second a day, Android widget, daily clip reminder, dictation).
+Spec: `docs/superpowers/specs/2026-12-12-capture-anywhere-design.md` (one second a day, Android widget, daily clip reminder, dictation, share to Chirp).
 
 ---
 

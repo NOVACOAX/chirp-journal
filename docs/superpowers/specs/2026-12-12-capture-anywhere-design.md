@@ -5,8 +5,9 @@ Date: 2026-12-12. Roadmap section: Phase 4.
 ## Intent
 
 Make it quick to catch a day without opening the journal first: a
-home-screen widget, one second of video a day that becomes a movie, and
-dictation that never sends audio off the phone.
+home-screen widget, one second of video a day that becomes a movie,
+dictation that never sends audio off the phone, and sharing text or media
+from other apps straight into a new entry.
 
 The user's words on the movie: it's "for sharing and keeping". So the movie
 must be easy to save to the phone and share, and the clips must be kept
@@ -23,11 +24,14 @@ safely so the movie can be made again at any time, on any phone.
    Photo, Video, Voice, Today's second. Plus a "Today's second" app shortcut.
 3. **Dictation.** A mic button in the editor that types what you say, using
    the phone's on-device recognizer only.
+4. **Share to Chirp (Android, added 2026-12-12 at the user's request).**
+   Other apps can share text, photos, videos or audio to Chirp. That makes a
+   new entry and opens it.
 
 ## Non-goals
 
-- iOS home-screen widget: it needs App Groups, and there is no Apple
-  developer account. iOS keeps its app shortcuts.
+- iOS home-screen widget and iOS share extension: both need App Groups, and
+  there is no Apple developer account. iOS keeps its app shortcuts.
 - A bundled speech model. Cactus Compute's Whistle (below) comes in Phase 6.
 - Music, transitions or filters in the movie (no transitions for now: clips
   cut straight from one to the next).
@@ -41,6 +45,8 @@ safely so the movie can be made again at any time, on any phone.
   nothing else.
 - Clips cluttering Home, Media, Calendar, search or On This Day.
 - A movie that needs the network to make.
+- A shared item that is lost or saved twice: rotating the phone or reopening
+  Chirp from Recents must not make a second entry.
 
 ## Constraints
 
@@ -253,6 +259,42 @@ A drawer item, "One second a day":
 - Permissions: microphone (already asked for voice notes). iOS also needs
   `NSSpeechRecognitionUsageDescription`.
 
+### 8. Share to Chirp (Android)
+
+- Chirp shows in Android's share sheet for text (`text/plain`, which covers
+  links), images, videos and audio, one item or several (`ACTION_SEND` and
+  `ACTION_SEND_MULTIPLE`). Other types (PDFs, contacts, files) aren't
+  offered, so Chirp doesn't show for them.
+- Everything shared at once becomes **one new normal entry**, dated now, and
+  opens in the editor over whatever screen is showing (`openEntry`), so an
+  open rant or settings screen stays underneath. It's marked new
+  (`NewEntries`), so leaving it asks for a mood like any new entry, and an
+  entry left with nothing in it isn't kept (rule from 3.3). It's a normal
+  entry, so it counts for streaks.
+- **Text** becomes the body. A subject the sender adds (`EXTRA_SUBJECT`, e.g.
+  a page title) goes first on its own line, unless the text already starts
+  with it. Web addresses in the text get Quill's `link` attribute, so they
+  open from the entry.
+- **Media** is copied into the media folder straight away (the sending app's
+  permission to read it can end when that app closes) and listed on the entry
+  as picked media is (`savePickedFiles`, `attachMedia`). A mix of kinds goes
+  into the matching lists. The place comes from photo GPS, else the phone,
+  as the photo shortcut does, and only when Save places is on.
+- **Timing:** works whether Chirp was closed, in the background or open. On a
+  cold start the share waits for the journal to open, like a shortcut. While
+  signed out, Welcome shows and the share waits for sign-in during this run of
+  the app; if the app closes first it's dropped. The app lock shows first when
+  it's on.
+- Files that can't be read are skipped, with a snackbar ("Couldn't add 1 of
+  the shared files"). If nothing at all could be read, no entry is made.
+- **Native side (my call):** a small `chirp/share` channel in `MainActivity`
+  rather than `receive_sharing_intent`, which would be another plugin reading
+  the same launch intent as quick actions and the widget. It reads the intent
+  in `onCreate` and `onNewIntent`, ignores launches from Recents
+  (`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`), copies `content://` items to the
+  cache off the main thread, hands Dart `{text, subject, files: [{path,
+  mime}]}`, then clears the intent so it's read once.
+
 ## Build steps
 
 1. Clip entry kind, filtering out of every view, helpers in `clips.dart`, and
@@ -266,6 +308,8 @@ A drawer item, "One second a day":
 5b. Daily clip reminder: settings, planner, tap handling.
 6. Today's second shortcut and `AppActions` handler; Android widget.
 7. Dictation: mic button, live bar, Settings › Dictation, offline checks.
+7b. Share to Chirp: intent filters, `chirp/share` channel, entry from the
+   shared text and media.
 8. Docs: ROADMAP Phase 4 (and Phase 6 notes for Whistle and Mirage),
    CLAUDE.md key files, ARCHITECTURE.
 9. Final review, then `flutter analyze`, `flutter test`, and checks on the

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** One second a day (clips, movie, daily reminder, streak credit), an Android home-screen widget plus a "Today's second" shortcut, and on-device dictation in the editor.
+**Goal:** One second a day (clips, movie, daily reminder, streak credit), an Android home-screen widget plus a "Today's second" shortcut, on-device dictation in the editor, and Share to Chirp on Android (text or media shared from another app becomes a new entry that opens).
 
 **Architecture:** A clip is a journal entry with `kind: 'clip'`, so sync, backup and cleanup need no change. Clips stay in `allJournalEntries` (streaks, export, `findEntry`) but are kept out of `journalEntriesList` and `privateEntriesList` and get their own `clipEntriesList`. Video trimming, the movie and speech run natively behind two method channels: `chirp/video` (Media3 Transformer / AVFoundation) and `chirp/dictation` (Android on-device `SpeechRecognizer` / iOS `SFSpeechRecognizer` with on-device recognition required).
 
@@ -21,7 +21,8 @@
 - Each clip shows a small date ("12 Dec 2026") at the bottom inside the clip's picture, not on the black bars. The movie ends with a ~2.5 s silent Chirp Journal outro. Both look exactly as approved in Task 0.
 - Missing clip files: sync first (when sync is on, up to 60 s), then skip only what's still missing.
 - Dictation is on-device only: no network recognizer, no fallback. Android needs API 31+. iOS needs `supportsOnDeviceRecognition`.
-- iOS gets no home-screen widget (no Apple developer account). iOS keeps the shortcut.
+- iOS gets no home-screen widget and no share extension (both need App Groups; no Apple developer account). iOS keeps the shortcut.
+- Share to Chirp: everything shared at once makes one new normal entry, opened with `openEntry`; a share is handled exactly once (no second entry after rotation or reopening from Recents).
 - Daily clip reminder: off by default, 20:00 by default, skipped on days that already have a clip, payload `reminder_clip`.
 - Clips count as written days for streaks (same on-time rule). Clips don't count for entry, photo, prompt or mood badges.
 - Every change to an entry bumps `updatedAt` (sync rule in CLAUDE.md).
@@ -35,6 +36,7 @@
 3. The movie range contains a clip whose video file is missing (sync hasn't fetched it yet). Expected: a sync runs first; if the file arrives it's used; if not, that day is skipped and the sheet says how many, rather than the export failing. (Task 5 tests `fetches missing clips before skipping`, `moviePlan skips clips without a file`.)
 4. Dictation tapped on a phone below Android 12 or with no offline model. Expected: an explanation, nothing recorded, no network. (Task 8 test `mic explains when unavailable`.)
 5. The clip reminder is planned for today, then a clip is saved for today. Expected: today's reminder is removed on replanning. (Task 6 test `no clip reminder today once today has a clip`.)
+6. A photo is shared to Chirp while it's closed and signed in, then the phone is rotated and Chirp reopened from Recents. Expected: one entry with the photo, opened once. (Task 7b tests `share is handled once`, `cold start share waits for journal`.)
 
 ---
 
@@ -220,6 +222,30 @@
 - [ ] **Step 4: Run** the tests (PASS) and `flutter build apk --debug`.
 - [ ] **Step 5: Commit** `feat: Today's second shortcut and capture widget`.
 
+### Task 7b: Share to Chirp (Android)
+
+**Files:**
+- Create: `lib/services/share_intake.dart`, `android/app/src/main/kotlin/com/example/magpie_journal/ShareChannel.kt`
+- Modify: `android/app/src/main/AndroidManifest.xml` (two `intent-filter`s on `.MainActivity`: `SEND` and `SEND_MULTIPLE`, category `DEFAULT`, mime types `text/plain`, `image/*`, `video/*`, `audio/*`), `MainActivity.kt` (register the channel, pass `onNewIntent`), `lib/services/app_actions.dart` (a pending share slot flushed in `journalReady`), `lib/main.dart` (start `ShareIntake`)
+- Test: `test/share_intake_test.dart`
+
+**Interfaces:**
+- Consumes: `savePickedFiles`, `attachMedia`, `NewEntries.mark`, `JournalEntriesController.saveEntriesToLocalStorage`, `openEntry`, `_placeNewMediaEntry` (make it public as `placeNewMediaEntry` in `app_actions.dart`), `AppActions.journalReady`.
+- Produces:
+  - `class SharedFile { String path; String mime; }`, `class SharedPayload { String? text; String? subject; List<SharedFile> files; bool get isEmpty; }`.
+  - `String? sharedBodyText(String? text, String? subject)`: the subject on its own first line unless the trimmed text already starts with it; null when both are empty.
+  - `String sharedDeltaJson(String body)`: Quill delta JSON with each `http(s)://` address given the `link` attribute, ending in `\n`.
+  - `FileSelectType? selectTypeForMime(String mime)`: `image/*` → `image`, `video/*` → `video`, `audio/*` → `audio`, else null.
+  - `class ShareIntake` (`ShareIntake.instance`): `start()` sets the method-call handler on channel `chirp/share` (native calls `shared` with the payload map) and asks for `initialShare` once. `Future<JournalModel?> createEntry(SharedPayload p)` builds the entry: body from `sharedBodyText`, media grouped by kind through `savePickedFiles`, skipped count returned for the snackbar; returns null (and makes nothing) when nothing could be read.
+  - `AppActions.handleShare(SharedPayload p)`: held like `_pending` until the journal is ready (one pending share, a newer one replaces it), then `createEntry`, `NewEntries.mark`, save, `placeNewMediaEntry` when it has photos, `openEntry`, and `Analytics.logEntryCreate(buttonClicked: NewEntryButtonType.share)` (add the enum value).
+- Native `ShareChannel.kt`: `handle(intent)` from `onCreate`/`onNewIntent`; returns early for `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` and for actions other than `SEND`/`SEND_MULTIPLE`. Reads `EXTRA_TEXT`, `EXTRA_SUBJECT`, `EXTRA_STREAM` (single `Uri` or `ArrayList<Uri>`, with `ClipData` as a fallback). Copies each URI to `cacheDir/shared/<millis>_<n>.<ext>` on a background thread (extension from `MimeTypeMap`, mime from `contentResolver.getType`); unreadable URIs are left out and counted as `failed`. Then posts `{text, subject, files: [{path, mime}], failed}` on the main thread and sets `intent.action = null` so the share isn't read again. Before Dart asks (`initialShare`), the payload is held.
+
+- [ ] **Step 1: Write failing tests:** `sharedBodyText puts the subject first` (`("https://x.io", "Title")` → `"Title\nhttps://x.io"`); `sharedBodyText skips a subject the text starts with`; `sharedDeltaJson links web addresses` (`"see https://x.io now"` → three ops, the middle one with `{"link": "https://x.io"}`); `selectTypeForMime` cases (`image/jpeg`, `video/mp4`, `audio/ogg`, `application/pdf` → null); `share makes one entry with text and media` (two images and a video → `images.length == 2`, `videos.length == 1`, body set, `NewEntries` marked, opened once); `share with nothing readable makes no entry`; `cold start share waits for journal` (handled before `JournalEntriesController` is registered → no entry until `journalReady`); `share is handled once` (the same payload delivered, then `journalReady` called twice → one entry).
+- [ ] **Step 2: Run** `flutter test test/share_intake_test.dart`. Expected: FAIL.
+- [ ] **Step 3: Implement** the Dart files and the native channel above.
+- [ ] **Step 4: Run** the tests (PASS) and `flutter build apk --debug`. On the Pixel_8 emulator, share to Chirp: a link from Chrome, one photo and three photos from Photos, a video, a voice recording (or `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "..." -n <pkg>/.MainActivity`), with Chirp closed, in the background and open; then rotate and reopen from Recents and check there's no second entry.
+- [ ] **Step 5: Commit** `feat: share text and media from other apps into a new entry`.
+
 ### Task 8: Dictation
 
 **Files:**
@@ -246,10 +272,10 @@
 ### Task 9: Docs, final review, verification
 
 **Files:**
-- Modify: `docs/ROADMAP.md` (Phase 4 → done, tested on Pixel_8 emulator), `CLAUDE.md` (key files: `clips.dart`, `clip_service.dart`, `movie_plan.dart`, `video_native.dart`, `dictation.dart`, `home_widget_sync.dart`, `lib/screens/clips/`, and the clip line in the Storage/Sync notes), `docs/ARCHITECTURE.md` (native channels)
+- Modify: `docs/ROADMAP.md` (Phase 4 → done, tested on Pixel_8 emulator), `CLAUDE.md` (key files: `clips.dart`, `clip_service.dart`, `movie_plan.dart`, `video_native.dart`, `dictation.dart`, `home_widget_sync.dart`, `share_intake.dart`, `lib/screens/clips/`, and the clip line in the Storage/Sync notes), `docs/ARCHITECTURE.md` (native channels, including `chirp/share`)
 
 - [ ] **Step 1:** Update the docs above.
 - [ ] **Step 2:** Run `flutter analyze` (no new issues) and `flutter test` (all pass).
 - [ ] **Step 3:** One final review of the whole branch with superpowers:requesting-code-review. Fix what it finds.
-- [ ] **Step 4:** On the Pixel_8 emulator (`flutter run`, never `--uninstall`): add a clip by recording, by gallery and from an entry; replace and delete; streak credit; make a portrait and a landscape movie (a loud and a quiet clip play at about the same level, dates sit inside each clip, outro at the end), a range with a clip not yet synced, then save and share; reminder fires and opens today's sheet; add the widget, tap each button, check the tick; dictation's unavailable path (the emulator may lack an offline model). Close any ports opened.
+- [ ] **Step 4:** On the Pixel_8 emulator (`flutter run`, never `--uninstall`): add a clip by recording, by gallery and from an entry; replace and delete; streak credit; make a portrait and a landscape movie (a loud and a quiet clip play at about the same level, dates sit inside each clip, outro at the end), a range with a clip not yet synced, then save and share; reminder fires and opens today's sheet; add the widget, tap each button, check the tick; share a link, photos and a video to Chirp (closed and open); dictation's unavailable path (the emulator may lack an offline model). Close any ports opened.
 - [ ] **Step 5:** Run `graphify update .`, then commit `docs: Phase 4 capture anywhere`.
