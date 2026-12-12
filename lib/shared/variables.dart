@@ -141,7 +141,8 @@ enum NewEntryButtonType {
   calendarDateButton,
   notification,
   quickAction,
-  prompt;
+  prompt,
+  share;
 
   String get name => toString().split('.').last;
 }

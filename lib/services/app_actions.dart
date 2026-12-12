@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:chirp_journal/config/quick_actions.dart';
 import 'package:chirp_journal/models/journal_model.dart';
@@ -11,10 +12,11 @@ import 'package:chirp_journal/services/notification_planner.dart';
 import 'package:chirp_journal/services/streak_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/services/prompt_library.dart';
+import 'package:chirp_journal/services/share_intake.dart';
 import 'package:chirp_journal/widgets/clips/add_clip_sheet.dart';
 import 'package:chirp_journal/widgets/new_entry_sheet.dart';
 import 'package:chirp_journal/services/places.dart';
@@ -30,6 +32,35 @@ class AppActions {
   /// Opens the One second a day add sheet for a day; replaced in tests.
   @visibleForTesting
   static Future<bool> Function(DateTime day) addClip = showAddClipSheet;
+
+  /// Opens an entry over the current screen; replaced in tests.
+  @visibleForTesting
+  static Future<void> Function(String id) open = openEntry;
+
+  /// Tells the writer how many shared items couldn't be added.
+  @visibleForTesting
+  static void Function(int skipped) onShareSkipped = _shareSkippedNote;
+
+  /// Waits for the home screen to build before a share opens its entry.
+  @visibleForTesting
+  static Future<void> Function() beforeShare = _nextFrame;
+
+  static SharedPayload? _pendingShare;
+  static Future<void>? _shareRun;
+
+  /// Completes once the last share handed over has been made into an
+  /// entry (or dropped).
+  @visibleForTesting
+  static Future<void> get shareDone => _shareRun ?? Future<void>.value();
+
+  @visibleForTesting
+  static void resetShareForTest() {
+    _pendingShare = null;
+    _shareRun = null;
+    open = openEntry;
+    onShareSkipped = _shareSkippedNote;
+    beforeShare = _nextFrame;
+  }
 
   static String? _pending;
   static String? _lastAction;
@@ -54,7 +85,99 @@ class AppActions {
   }
 
   /// Called by [JournalEntriesController] once the journal box is open.
-  static void journalReady() => _flush();
+  static void journalReady() {
+    _flush();
+    _flushShare();
+  }
+
+  /// Text or media another app shared: becomes one new entry that opens.
+  /// Held until the journal is open (cold start, or signed out); a newer
+  /// share replaces one still waiting.
+  static void handleShare(SharedPayload payload) {
+    if (payload.isEmpty) return;
+    _pendingShare = payload;
+    _flushShare();
+  }
+
+  static void _flushShare() {
+    final payload = _pendingShare;
+    if (payload == null || !Get.isRegistered<JournalEntriesController>()) {
+      return;
+    }
+    // * Taken before any await, so a second journalReady can't run it again.
+    _pendingShare = null;
+    final previous = _shareRun ?? Future<void>.value();
+    _shareRun = previous.then((_) => _runShare(payload));
+  }
+
+  static Future<void> _runShare(SharedPayload payload) async {
+    try {
+      await beforeShare();
+      final entry = JournalModel(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        timestamp: DateTime.now(),
+      );
+      var skipped = payload.failed;
+      final byKind = <FileSelectType, List<File>>{};
+      for (final f in payload.files) {
+        final kind = selectTypeForMime(f.mime);
+        if (kind == null) {
+          skipped++;
+        } else {
+          (byKind[kind] ??= []).add(File(f.path));
+        }
+      }
+      final images = <String>[];
+      for (final MapEntry(key: kind, value: files) in byKind.entries) {
+        final media = await savePickedFiles(files, kind);
+        skipped += files.length - media.names.length;
+        attachMedia(entry, media);
+        if (media.kind == Filetype.image) images.addAll(media.names);
+      }
+      final body = sharedBodyText(payload.text, payload.subject);
+      if (body != null) entry.json = sharedDeltaJson(body);
+      final hasMedia =
+          (entry.images?.isNotEmpty ?? false) ||
+          (entry.videos?.isNotEmpty ?? false) ||
+          (entry.audio?.isNotEmpty ?? false);
+      if (body == null && !hasMedia) {
+        if (skipped > 0) onShareSkipped(skipped);
+        return;
+      }
+      NewEntries.mark(entry.id!);
+      await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
+      unawaited(
+        _placeNewMediaEntry(entry, CapturedMedia(Filetype.image, images)),
+      );
+      Analytics.logEntryCreate(
+        page: NewEntryPageType.home,
+        buttonClicked: NewEntryButtonType.share,
+      );
+      if (skipped > 0) onShareSkipped(skipped);
+      await open(entry.id!);
+    } catch (e) {
+      if (kDebugMode) print('Share failed: $e');
+    }
+  }
+
+  static Future<void> _nextFrame() async {
+    WidgetsBinding.instance.ensureVisualUpdate();
+    await WidgetsBinding.instance.endOfFrame;
+  }
+
+  static void _shareSkippedNote(int skipped) {
+    final context = Get.context;
+    if (context == null) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          skipped == 1
+              ? "Couldn't add 1 of the shared files."
+              : "Couldn't add $skipped of the shared files.",
+        ),
+      ),
+    );
+  }
 
   static void _flush() {
     final action = _pending;

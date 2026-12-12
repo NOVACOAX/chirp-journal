@@ -84,6 +84,9 @@ class JournalHarness {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   }
 
+  /// Puts a new journal controller in, as opening the journal does.
+  void openJournal() => Get.put<JournalEntriesController>(_Entries());
+
   /// Saves [e] through the controller, as the app does.
   Future<JournalModel> save(JournalModel e) async {
     await JournalEntriesController.instance.saveEntriesToLocalStorage(e);

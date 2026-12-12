@@ -8,6 +8,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:chirp_journal/services/home_widget_sync.dart';
+import 'package:chirp_journal/services/share_intake.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -82,6 +83,8 @@ Future<void> main() async {
   setQuickActions(const QuickActions());
   // * The Android capture widget's buttons take the same path.
   unawaited(HomeWidgetSync.start());
+  // * Text and media other apps share to Chirp (Android).
+  unawaited(ShareIntake.start());
 
   // final firebaseMessagingService = FirebaseMessagingService();
   // await firebaseMessagingService.initialize();
