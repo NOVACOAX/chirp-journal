@@ -117,12 +117,20 @@ straight to today):
    (only shown when that day has entry videos).
 2. Record uses the camera through `image_picker` (max 10 s). Gallery uses the
    existing picker.
-3. **Trim screen:** the video loops a 1-second window. You drag the window
-   along a strip of frame thumbnails. Sound plays and can be muted for preview
-   only. Save, Cancel.
-4. Save trims natively to exactly 1.0 s (H.264/AAC MP4, keeps the source
+3. **Trim screen:** the video loops a window as long as the clip length
+   setting (below), or the whole video when it's shorter than that. You drag
+   the window along a strip of frame thumbnails. Sound plays and can be muted
+   for preview only. Save, Cancel.
+4. Save trims natively to that length (H.264/AAC MP4, keeps the source
    resolution, capped at 1080p) into the media folder, then saves the clip
    entry. Sources shorter than 1 s are refused with a message.
+
+**Clip length setting (user's decision):** Settings › One second a day has a
+slider for how long each day's clip is, 1 to 5 seconds in whole seconds,
+default 1. It applies to clips saved from then on; clips already saved keep
+their length, and a movie can mix lengths. My calls: it's a per-phone setting
+(not synced), the feature keeps the name "One second a day", and the clip
+reminder's switch and time stay in Settings › Notifications.
 
 ### 3. One second a day screen (`/clips`)
 
@@ -196,7 +204,7 @@ A drawer item, "One second a day":
 
 ### 5. Native channel `chirp/video`
 
-- `trim(src, startMs, dst)` → 1-second clip.
+- `trim(src, startMs, lengthMs, dst)` → a clip of that length.
 - `audioLevel(path)` → RMS and peak in dBFS, or none when there's no audio.
 - `makeMovie(clips: [{path, labelPng, gainDb}], outroFramesDir, width,
   height, keepSound, dst)`, with progress events, plus `cancel`.
@@ -250,7 +258,7 @@ A drawer item, "One second a day":
 1. Clip entry kind, filtering out of every view, helpers in `clips.dart`, and
    tests.
 2. Native channel: `trim` and thumbnails (Android, then iOS).
-3. Add-clip sheet and trim screen.
+3. Add-clip sheet, trim screen, clip length setting.
 4. One second a day screen, drawer item, route; clips count for streaks.
 5. Design the date label and outro and get them approved (first step of the
    movie work), then `makeMovie` native with even volume, fetching missing

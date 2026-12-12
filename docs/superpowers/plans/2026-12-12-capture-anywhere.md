@@ -15,7 +15,7 @@
 ## Global Constraints
 
 - No new HiveField. Clip = `kind == 'clip'`, `date` = the day, `videos` = exactly one name `clip_<yyyy-mm-dd>_<random>.mp4`, no text/mood/prompt.
-- Clips are 1.0 s, H.264/AAC MP4, source resolution capped at 1080p. Sources under 1 s are refused.
+- Clip length comes from the setting `clipSeconds` (1–5 whole seconds, default 1, per phone in GetStorage). A source shorter than that but ≥ 1 s is used whole, cut to whole seconds. Sources under 1 s are refused. H.264/AAC MP4, source resolution capped at 1080p. Saved clips keep their length; movies can mix lengths.
 - Movie: hard cuts, no transitions, no music, the clips' own sound. Portrait 1080×1920 (default) or Landscape 1920×1080, fit with black bars. Keep sound (default on). Dates always shown (no switch). Clips with no audio track must not break the join.
 - Even volume: target −20 dBFS RMS, gain clamped to [−20 dB, +12 dB], peak after gain ≤ −1 dBFS, no boost when RMS < −50 dBFS.
 - Each clip shows a small date ("12 Dec 2026") at the bottom inside the clip's picture, not on the black bars. The movie ends with a ~2.5 s silent Chirp Journal outro. Both look exactly as approved in Task 0.
@@ -86,7 +86,7 @@
 **Interfaces:**
 - Produces (class `VideoNative`, static, channel `chirp/video`, progress on the EventChannel `chirp/video/progress`):
   - `Future<int> durationMs(String path)`
-  - `Future<void> trim({required String src, required int startMs, required String dst})`: exactly 1000 ms, H.264/AAC, longest side ≤ 1920 (1080p).
+  - `Future<void> trim({required String src, required int startMs, required int lengthMs, required String dst})`: exactly `lengthMs`, H.264/AAC, longest side ≤ 1920 (1080p).
   - `Future<String> firstFrame(String path, String dstJpg)`
   - `Future<({double rmsDb, double peakDb})?> audioLevel(String path)`: null when there's no audio track. Task 5 adds the native body.
   - `Future<void> makeMovie({required List<({String path, String labelPng, double gainDb})> clips, required String outroFramesDir, required int width, required int height, required bool keepSound, required String dst})`. Task 5 adds the native body; the Dart signature is added now.
@@ -95,14 +95,15 @@
 
 - [ ] **Step 1: Write failing test** `video_native_test.dart` using `TestDefaultBinaryMessengerBinding` mock handlers: `trim sends src startMs dst`; `too_short surfaces as PlatformException code too_short`.
 - [ ] **Step 2: Run** `flutter test test/video_native_test.dart`. Expected: FAIL.
-- [ ] **Step 3: Implement Dart wrapper and native.** Android `trim`: `MediaItem.ClippingConfiguration(startMs, startMs+1000)`, `Presentation.createForHeight(min(h,1080))` only when the source is bigger, `Transformer` with `setVideoMimeType(H264)` and `setAudioMimeType(AAC)`, completed via `Transformer.Listener`. Refuse with `too_short` when the duration is under 1000 ms. `firstFrame`: `MediaMetadataRetriever.getFrameAtTime(0)`. iOS: `AVAssetExportSession` with `timeRange`, preset `AVAssetExportPreset1920x1080`; first frame with `AVAssetImageGenerator`.
+- [ ] **Step 3: Implement Dart wrapper and native.** Android `trim`: `MediaItem.ClippingConfiguration(startMs, startMs+lengthMs)`, `Presentation.createForHeight(min(h,1080))` only when the source is bigger, `Transformer` with `setVideoMimeType(H264)` and `setAudioMimeType(AAC)`, completed via `Transformer.Listener`. Refuse with `too_short` when the duration is under 1000 ms. `firstFrame`: `MediaMetadataRetriever.getFrameAtTime(0)`. iOS: `AVAssetExportSession` with `timeRange`, preset `AVAssetExportPreset1920x1080`; first frame with `AVAssetImageGenerator`.
 - [ ] **Step 4: Run** the test (PASS) and `flutter build apk --debug` (builds).
 - [ ] **Step 5: Commit** `feat: native trim and first-frame channel`.
 
 ### Task 3: Saving clips, add sheet, trim screen
 
 **Files:**
-- Create: `lib/services/clip_service.dart`, `lib/widgets/clips/add_clip_sheet.dart`, `lib/screens/clips/trim_screen.dart`
+- Create: `lib/services/clip_service.dart`, `lib/widgets/clips/add_clip_sheet.dart`, `lib/screens/clips/trim_screen.dart`, `lib/screens/settings/clip_settings.dart` (Settings › One second a day: the clip length slider)
+- Modify: `lib/screens/settings/settings.dart` (a "One second a day" row)
 - Test: `test/clip_service_test.dart`, `test/trim_screen_test.dart`
 
 **Interfaces:**
@@ -110,9 +111,11 @@
 - Produces:
   - `class ClipService` (singleton `ClipService.instance`): `Future<JournalModel> saveClip(DateTime day, String trimmedPath)` moves the file into the media folder, creates a clip entry, and tombstones every other clip of that day (`clipsOnDay`, bumping `updatedAt`). `Future<void> deleteClip(DateTime day)` tombstones every clip of that day. After either call it calls `StreakService` (the same hook entry saves use), the widget refresh (Task 7, a no-op until then) and notification replanning.
   - `Future<void> showAddClipSheet(DateTime day)`: options **Record** (`image_picker` camera video, `maxDuration: 10 s`), **Choose from gallery**, **From this day's entries** (only when entries dated that day list videos). The chosen source opens `TrimScreen`.
-  - `TrimScreen({required String source, required DateTime day})`: a looping `VideoPlayer` restricted to `[startMs, startMs+1000]`, a strip of 8 thumbnails (`get_thumbnail_video`), a draggable 1-second window, a preview mute toggle, and Save / Cancel. Save calls `VideoNative.trim` to a temp file, then `ClipService.saveClip`. On `too_short` it shows the snackbar "That video is shorter than a second."
+  - `int clipLengthMs(int sourceMs, int clipSeconds)` in `clips.dart`: `min(clipSeconds, sourceMs ~/ 1000) * 1000`, or 0 when the source is under 1 s (refused).
+  - `ClipSettings.clipSeconds` (get/set, GetStorage key `clipSeconds`, clamped 1–5, default 1) in `lib/services/clip_service.dart`.
+  - `TrimScreen({required String source, required DateTime day})`: a looping `VideoPlayer` restricted to `[startMs, startMs+lengthMs]` with `lengthMs = clipLengthMs(...)`, a strip of 8 thumbnails (`get_thumbnail_video`), a draggable 1-second window, a preview mute toggle, and Save / Cancel. Save calls `VideoNative.trim` to a temp file, then `ClipService.saveClip`. On `too_short` it shows the snackbar "That video is shorter than a second."
 
-- [ ] **Step 1: Write failing tests:** `saveClip creates a clip entry with one video`; `saveClip tombstones every clip of that day` (two existing clips on the day → both deleted, `updatedAt` bumped); `deleteClip tombstones all of that day`; widget test `trim window clamps to video end` (a 3000 ms source dragged past the end → `startMs == 2000`).
+- [ ] **Step 1: Write failing tests:** `saveClip creates a clip entry with one video`; `saveClip tombstones every clip of that day` (two existing clips on the day → both deleted, `updatedAt` bumped); `deleteClip tombstones all of that day`; widget test `trim window clamps to video end` (clipSeconds 1, a 3000 ms source dragged past the end → `startMs == 2000`); `clipLengthMs` cases `(3000,1)→1000`, `(3000,5)→3000`, `(7400,5)→5000`, `(2500,3)→2000`, `(800,1)→0`; `clipSeconds defaults to 1 and clamps to 1..5`; widget `clip length slider` in Settings › One second a day (5 divisions, label "3 seconds", saves the value).
 - [ ] **Step 2: Run** `flutter test test/clip_service_test.dart test/trim_screen_test.dart`. Expected: FAIL.
 - [ ] **Step 3: Implement** the files above. For the Hive setup in tests, follow `test/support/`.
 - [ ] **Step 4: Run** the tests. Expected: PASS.
@@ -129,7 +132,7 @@
 - Consumes: `clipEntriesList`, `clipsByDay`, `showAddClipSheet`, `ClipService.deleteClip`, `VideoNative.firstFrame` (thumbnail cached next to the clip as `<name>.jpg`, made on demand).
 - Produces: route `/clips`; `ClipsScreen` with a "Make a movie" action that calls `showMovieSheet()` from Task 5 (hide the action until Task 5 lands).
 
-- [ ] **Step 1: Write failing widget tests:** `shows thumbnail on days with clips and count line` ("2 seconds this month"; use "1 second" for one); `future days are not tappable`; `tapping an empty past day opens the add sheet`; `Today's second button opens the add sheet for today`.
+- [ ] **Step 1: Write failing widget tests:** `shows thumbnail on days with clips and count line` (sums each clip's real length: a 1 s and a 3 s clip → "4 seconds this month"; use "1 second" for one); `future days are not tappable`; `tapping an empty past day opens the add sheet`; `Today's second button opens the add sheet for today`.
 - [ ] **Step 2: Run** `flutter test test/clips_screen_test.dart`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Month grid Monday-first with ◀ ▶ month paging, styled like `lib/screens/streaks/` calendar code. The viewer sheet plays the clip on a loop and has Replace (opens the add sheet) and Delete (with a confirm).
 - [ ] **Step 4: Run** the tests. Expected: PASS.
@@ -146,7 +149,7 @@
 - Consumes: `clipsByDay`, `VideoNative.audioLevel/makeMovie/progress/cancel`, Task 0 `MovieDateLabel`, `MovieOutro`, `renderToPng`, `outroLength`, `outroFps`, `SyncService.instance` (`enabled`, `syncNow()`, `settled(timeout:)`).
 - Produces:
   - `enum MovieRange { thisMonth, lastMonth, thisYear, custom }`; `({DateTime from, DateTime to}) movieDates(MovieRange r, DateTime now, {DateTime? from, DateTime? to})`.
-  - `class MoviePlan { List<({DateTime day, String path})> clips; List<DateTime> missing; Duration length; }` (`length` = clips + outro) and `MoviePlan moviePlan(Iterable<JournalModel> clips, DateTime from, DateTime to, String mediaDir, bool Function(String path) exists)`.
+  - `class MoviePlan { List<({DateTime day, String path})> clips; List<DateTime> missing; Duration length; }` (`length` = each clip's real length + outro) and `MoviePlan moviePlan(Iterable<JournalModel> clips, DateTime from, DateTime to, String mediaDir, bool Function(String path) exists, int Function(String path) durationMs)`. The sheet passes `VideoNative.durationMs`, looked up once per file.
   - `Future<MoviePlan> planWithFetch(DateTime from, DateTime to, {void Function(int missing)? onFetching})`: plans; if anything is missing and sync is on, calls `syncNow()`, waits `settled(timeout: 60 s)`, and plans again.
   - `double clipGainDb({required double rmsDb, required double peakDb})`: the even-volume rule from Global Constraints.
   - `Future<void> showMovieSheet()`.
@@ -158,7 +161,7 @@
   - `fetches missing clips before skipping` (fake sync makes the file appear → `missing` is empty and `syncNow` was called once)
   - `no sync when sync is off`
   - `clipGainDb`: `rms -30 peak -10 → +10`; `rms -8 peak -1 → -12`; `rms -40 peak -4 → +3` (peak limit); `rms -10 peak 0 → -10`; `rms -60 → 0`; `rms -45 peak -30 → +12` (clamp)
-  - widget `sheet shows clip count and length` ("12 clips · 14.5 seconds" with the outro); `Make is disabled with no clips`; `shows fetching line while syncing`
+  - widget `sheet shows clip count and length` ("12 clips · 14.5 seconds" for twelve 1 s clips plus the outro; a 1 s and a 3 s clip → "2 clips · 6.5 seconds"); `Make is disabled with no clips`; `shows fetching line while syncing`
 - [ ] **Step 2: Run** `flutter test test/movie_plan_test.dart test/movie_sheet_test.dart`. Expected: FAIL.
 - [ ] **Step 3: Implement Dart.** The sheet has range chips, a date-range picker for Custom, the Portrait/Landscape segmented button, and a Keep sound switch. It shows the count line, "Fetching N clips…" while `planWithFetch` syncs, and "N days skipped (video not on this phone yet)" when some are still missing. Make:
   1. renders each date label PNG at the clip's fitted picture size (the native side places it at the bottom of the picture rectangle, not the frame);
