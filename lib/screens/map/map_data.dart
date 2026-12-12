@@ -19,7 +19,9 @@ List<JournalModel> mappableEntries(Iterable<JournalModel> all) => [
 bool _mappable(JournalModel e) {
   final id = e.id, lat = e.latitude, lon = e.longitude;
   if (id == null || lat == null || lon == null) return false;
-  if (e.isDeleted || e.isPrivate || DraftEntries.isDraft(id)) return false;
+  if (e.isDeleted || e.isPrivate || e.isClip || DraftEntries.isDraft(id)) {
+    return false;
+  }
   if (lat == 0 && lon == 0) return false;
   return lat.abs() <= 90 && lon.abs() <= 180;
 }

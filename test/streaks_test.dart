@@ -282,4 +282,40 @@ void main() {
       expect(repaired.freezes, 1);
     });
   });
+
+  group('clips', () {
+    JournalModel clip(DateTime day, {required DateTime made}) => JournalModel(
+      id: made.microsecondsSinceEpoch.toString(),
+      timestamp: DateTime(day.year, day.month, day.day, 12),
+      videos: ['clip_x.mp4'],
+      kind: 'clip',
+    );
+
+    test('clip counts as written day', () {
+      final days = writtenDays(
+        [clip(d(19), made: DateTime(2026, 12, 19, 20))],
+        [],
+        now,
+      );
+      expect(days, contains(d(19)));
+    });
+
+    test('late clip within 2 days repairs', () {
+      final days = writtenDays(
+        [clip(d(18), made: DateTime(2026, 12, 20, 9))],
+        [],
+        now,
+      );
+      expect(days, contains(d(18)));
+    });
+
+    test('clip made 4 days late does not count', () {
+      final days = writtenDays(
+        [clip(d(16), made: DateTime(2026, 12, 20, 9))],
+        [],
+        now,
+      );
+      expect(days, isNot(contains(d(16))));
+    });
+  });
 }

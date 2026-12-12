@@ -104,4 +104,15 @@ void main() {
     expect([b.south, b.west, b.north, b.east], [-1, 30, 2, 36]);
     expect(pinBounds([]), isNull);
   });
+
+  test('clips are never on the map', () {
+    final clip = JournalModel(
+      id: 'c',
+      timestamp: DateTime(2026, 4, 2),
+      latitude: 1,
+      longitude: 2,
+      kind: 'clip',
+    );
+    expect(mappableEntries([clip]), isEmpty);
+  });
 }

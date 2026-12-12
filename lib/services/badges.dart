@@ -47,7 +47,8 @@ Map<BadgeKind, int> badgeCounts(
   var live = 0, photos = 0, prompts = 0;
   final moodDays = <DateTime>{};
   for (final entry in entries) {
-    if (entry.isDeleted) continue;
+    // * A clip counts for day-based badges only, through the streak.
+    if (entry.isDeleted || entry.isClip) continue;
     live++;
     photos += entry.images?.length ?? 0;
     if (entry.promptId != null) prompts++;

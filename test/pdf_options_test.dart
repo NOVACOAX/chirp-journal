@@ -135,4 +135,17 @@ void main() {
     expect(custom.from, DateTime(2026, 4, 2));
     expect(custom.to, DateTime(2026, 4, 9));
   });
+
+  test('export leaves out clips', () {
+    final picked = selectEntriesForExport(
+      [
+        JournalModel(id: 'e', timestamp: DateTime(2026, 4, 2)),
+        JournalModel(id: 'c', timestamp: DateTime(2026, 4, 2), kind: 'clip'),
+      ],
+      from: DateTime(2026, 4, 1),
+      to: DateTime(2026, 4, 9),
+      includePrivate: true,
+    );
+    expect(picked.map((e) => e.id), ['e']);
+  });
 }

@@ -107,6 +107,20 @@ void main() {
       expect(c[BadgeKind.entries], 2);
     });
 
+    test('clips do not count as entries or photos', () {
+      final c = badgeCounts([
+        entry(d(1)),
+        JournalModel(
+          id: 'clip1',
+          timestamp: d(2),
+          videos: ['clip_x.mp4'],
+          kind: 'clip',
+        ),
+      ], streak());
+      expect(c[BadgeKind.entries], 1);
+      expect(c[BadgeKind.photos], 0);
+    });
+
     test('mood days dedupe and skip entries without a mood', () {
       final c = badgeCounts([
         entry(DateTime(2026, 12, 1, 8), mood: 3),

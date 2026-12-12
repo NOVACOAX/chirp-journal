@@ -100,7 +100,7 @@ List<JournalModel> selectEntriesForExport(
   final end = _day(to).add(const Duration(days: 1));
   final picked = all.where((e) {
     final t = e.timestamp;
-    if (t == null || e.isDeleted) return false;
+    if (t == null || e.isDeleted || e.isClip) return false;
     if (e.id != null && DraftEntries.isDraft(e.id!)) return false;
     if (e.isPrivate && !includePrivate) return false;
     return !t.isBefore(start) && t.isBefore(end);

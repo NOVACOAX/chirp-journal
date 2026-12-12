@@ -30,6 +30,11 @@ final RxList<JournalModel> journalEntriesList = <JournalModel>[].obs;
 // * Live private entries (privacyLevel > 0), newest first.
 final RxList<JournalModel> privateEntriesList = <JournalModel>[].obs;
 
+/// Live One second a day clips, newest first. They are in
+/// [allJournalEntries] (streaks, backup, `findEntry`) but never in
+/// [journalEntriesList] or [privateEntriesList].
+final RxList<JournalModel> clipEntriesList = <JournalModel>[].obs;
+
 // * Bumped whenever the entry lists are rebuilt or a draft changes. Watch
 // * this instead of one list when any entry, private or draft, may matter.
 final RxInt entryRevision = 0.obs;

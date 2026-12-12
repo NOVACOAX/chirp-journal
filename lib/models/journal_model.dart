@@ -94,6 +94,10 @@ class JournalModel extends HiveObject {
 
   bool get isTea => kind == 'tea';
 
+  /// One day's clip for One second a day: `videos` holds the clip, `date`
+  /// is the day. Kept out of every journal view (see `clipEntriesList`).
+  bool get isClip => kind == 'clip';
+
   /// Private entries are kept out of Home, Media, Calendar and search.
   bool get isPrivate => privacyLevel > 0;
 

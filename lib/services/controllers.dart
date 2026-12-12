@@ -208,7 +208,7 @@ class JournalEntriesController extends GetxController {
 
   /// Rebuilds the entry lists from the box, newest first: every live entry
   /// in [allJournalEntries], then split into [journalEntriesList] (not
-  /// private) and [privateEntriesList].
+  /// private), [privateEntriesList] and [clipEntriesList].
   void updateJournalEntriesList() {
     if (kDebugMode) {
       print('Called updateJournalEntriesList !!!');
@@ -219,11 +219,15 @@ class JournalEntriesController extends GetxController {
     allJournalEntries.value = entries;
     journalEntriesList.value = [
       for (final entry in entries)
-        if (!entry.isPrivate) entry,
+        if (!entry.isPrivate && !entry.isClip) entry,
     ];
     privateEntriesList.value = [
       for (final entry in entries)
-        if (entry.isPrivate) entry,
+        if (entry.isPrivate && !entry.isClip) entry,
+    ];
+    clipEntriesList.value = [
+      for (final entry in entries)
+        if (entry.isClip) entry,
     ];
     entryRevision.value++;
     // * Built from journalEntriesList, so private labels and places stay

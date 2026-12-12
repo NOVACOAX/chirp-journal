@@ -179,7 +179,9 @@ class Places {
     final needName = <String>[];
     for (final e in allJournalEntries.toList()) {
       final id = e.id;
-      if (id == null || e.isDeleted || DraftEntries.isDraft(id)) continue;
+      if (id == null || e.isDeleted || e.isClip || DraftEntries.isDraft(id)) {
+        continue;
+      }
       if (!hasPlace(e)) {
         if (e.images?.isNotEmpty ?? false) needPlace.add(id);
       } else if (lookups && (e.address?.trim().isEmpty ?? true)) {
