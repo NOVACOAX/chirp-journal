@@ -305,17 +305,19 @@ class NibMascot extends StatefulWidget {
   }
 
   /// Paints [expression] at rest into [size] on [canvas], for images made
-  /// outside the widget tree (the PDF's mood faces).
+  /// outside the widget tree (the PDF's mood faces, the movie's outro).
+  /// [outline] is the sticker outline colour, for dark backgrounds.
   static void paintStill(
     Canvas canvas,
     Size size,
     NibExpression expression, {
     bool closeUp = true,
+    Color? outline,
   }) {
     final clip = _clipFor(expression);
     _NibPainter(
       clip.frame(clip.rest),
-      null,
+      outline,
       _viewFor(expression, closeUp),
     ).paint(canvas, size);
   }
