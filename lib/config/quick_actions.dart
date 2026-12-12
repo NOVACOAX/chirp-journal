@@ -8,6 +8,7 @@ const String quickNewVideoEntry = 'new_video_entry';
 const String quickNewVoiceEntry = 'new_voice_entry';
 const String quickNewRant = 'new_rant';
 const String quickNewTea = 'new_tea';
+const String quickTodaysClip = 'todays_clip';
 
 /// The shortcuts, in the order shown. Launchers show only the first four
 /// or five, so Rant and Tea are the ones cut first.
@@ -16,6 +17,7 @@ const List<ShortcutItem> quickActionItems = <ShortcutItem>[
   ShortcutItem(type: quickNewPhotoEntry, localizedTitle: 'Take a photo'),
   ShortcutItem(type: quickNewVideoEntry, localizedTitle: 'Add a video'),
   ShortcutItem(type: quickNewVoiceEntry, localizedTitle: 'Record a voice note'),
+  ShortcutItem(type: quickTodaysClip, localizedTitle: "Today's second"),
   ShortcutItem(type: quickNewRant, localizedTitle: 'Rant'),
   ShortcutItem(type: quickNewTea, localizedTitle: 'Tea'),
 ];

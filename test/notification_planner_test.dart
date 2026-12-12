@@ -227,4 +227,51 @@ void main() {
     expect(all.length, lessThanOrEqualTo(64));
     expect(all.every((n) => isPlannedNotificationId(n.id)), isTrue);
   });
+
+  group('clip reminder', () {
+    const prefs = NotificationPrefs(clipEnabled: true);
+
+    List<PlannedNotification> clipPlan(
+      NotificationPrefs p, {
+      List<DateTime> clipDays = const [],
+      DateTime? at,
+    }) => planNotifications(
+      prefs: p,
+      entryTimes: const [],
+      now: at ?? now,
+      clipDays: clipDays,
+    ).where((n) => n.kind == NotificationKind.clip).toList();
+
+    test('clip reminder planned daily at chosen time', () {
+      final list = clipPlan(prefs.copyWith(clipHour: 20, clipMinute: 15));
+      expect(list, hasLength(notificationWindowDays));
+      expect(list.first.at, DateTime(2026, 12, 7, 20, 15));
+      expect(list.first.id, 4000);
+      expect(list.map((n) => n.id).toSet(), hasLength(list.length));
+      expect(list.first.payload, clipReminderPayload);
+      expect(list.first.title, 'One second a day');
+      expect(list.first.body, "Catch today's second");
+    });
+
+    test('no clip reminder today once today has a clip', () {
+      final list = clipPlan(prefs, clipDays: [DateTime(2026, 12, 7, 9)]);
+      expect(list.first.at, DateTime(2026, 12, 8, 20));
+      expect(list, hasLength(notificationWindowDays - 1));
+    });
+
+    test('clip reminder off by default', () {
+      const p = NotificationPrefs();
+      expect(p.clipEnabled, isFalse);
+      expect(p.clipHour, 20);
+      expect(p.clipMinute, 0);
+      expect(p.anyEnabled, isFalse);
+      expect(prefs.anyEnabled, isTrue);
+    });
+
+    test('isPlannedNotificationId covers clip ids', () {
+      expect(isPlannedNotificationId(4000), isTrue);
+      expect(isPlannedNotificationId(4013), isTrue);
+      expect(isPlannedNotificationId(3999 + 101), isFalse);
+    });
+  });
 }

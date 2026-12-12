@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/services/prompt_library.dart';
+import 'package:chirp_journal/widgets/clips/add_clip_sheet.dart';
 import 'package:chirp_journal/widgets/new_entry_sheet.dart';
 import 'package:chirp_journal/services/places.dart';
 
@@ -25,6 +26,10 @@ import 'package:chirp_journal/services/places.dart';
 /// is held until [journalReady] is called.
 class AppActions {
   AppActions._();
+
+  /// Opens the One second a day add sheet for a day; replaced in tests.
+  @visibleForTesting
+  static Future<bool> Function(DateTime day) addClip = showAddClipSheet;
 
   static String? _pending;
   static String? _lastAction;
@@ -98,6 +103,9 @@ class AppActions {
           NewEntryKind.tea,
           button: NewEntryButtonType.quickAction,
         );
+      case clipReminderPayload || quickTodaysClip:
+        final now = DateTime.now();
+        await addClip(DateTime(now.year, now.month, now.day));
     }
   }
 

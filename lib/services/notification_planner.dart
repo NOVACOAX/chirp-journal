@@ -14,6 +14,9 @@ class NotificationPrefs {
     this.dailyMinute = 0,
     this.onThisDayEnabled = false,
     this.streakEnabled = false,
+    this.clipEnabled = false,
+    this.clipHour = 20,
+    this.clipMinute = 0,
   });
 
   final bool dailyEnabled;
@@ -22,7 +25,13 @@ class NotificationPrefs {
   final bool onThisDayEnabled;
   final bool streakEnabled;
 
-  bool get anyEnabled => dailyEnabled || onThisDayEnabled || streakEnabled;
+  /// The One second a day reminder.
+  final bool clipEnabled;
+  final int clipHour;
+  final int clipMinute;
+
+  bool get anyEnabled =>
+      dailyEnabled || onThisDayEnabled || streakEnabled || clipEnabled;
 
   NotificationPrefs copyWith({
     bool? dailyEnabled,
@@ -30,16 +39,22 @@ class NotificationPrefs {
     int? dailyMinute,
     bool? onThisDayEnabled,
     bool? streakEnabled,
+    bool? clipEnabled,
+    int? clipHour,
+    int? clipMinute,
   }) => NotificationPrefs(
     dailyEnabled: dailyEnabled ?? this.dailyEnabled,
     dailyHour: dailyHour ?? this.dailyHour,
     dailyMinute: dailyMinute ?? this.dailyMinute,
     onThisDayEnabled: onThisDayEnabled ?? this.onThisDayEnabled,
     streakEnabled: streakEnabled ?? this.streakEnabled,
+    clipEnabled: clipEnabled ?? this.clipEnabled,
+    clipHour: clipHour ?? this.clipHour,
+    clipMinute: clipMinute ?? this.clipMinute,
   );
 }
 
-enum NotificationKind { daily, onThisDay, streak }
+enum NotificationKind { daily, onThisDay, streak, clip }
 
 /// Payloads, also used by [AppActions] when a notification is tapped.
 const String newEntryPayload = 'reminder_new_entry';
@@ -57,6 +72,9 @@ String? promptIdFromPayload(String payload) {
 }
 
 const String onThisDayPayload = 'on_this_day';
+
+/// The One second a day reminder's payload: opens the add sheet for today.
+const String clipReminderPayload = 'reminder_clip';
 
 class PlannedNotification {
   const PlannedNotification({
@@ -80,7 +98,7 @@ class PlannedNotification {
 
 /// Notifications are scheduled this many days ahead and re-planned whenever
 /// the app opens or the journal changes. iOS allows 64 pending
-/// notifications; this plan uses at most 2 × 14 + 1.
+/// notifications; this plan uses at most 3 × 14 + 1.
 const int notificationWindowDays = 14;
 const int onThisDayHour = 9;
 const int streakHour = 20;
@@ -88,12 +106,14 @@ const int streakHour = 20;
 const int _dailyIdBase = 1000;
 const int _onThisDayIdBase = 2000;
 const int _streakIdBase = 3000;
+const int _clipIdBase = 4000;
 
 /// Whether [id] belongs to a notification this planner creates.
 bool isPlannedNotificationId(int id) =>
     (id >= _dailyIdBase && id < _dailyIdBase + 100) ||
     (id >= _onThisDayIdBase && id < _onThisDayIdBase + 100) ||
-    (id >= _streakIdBase && id < _streakIdBase + 100);
+    (id >= _streakIdBase && id < _streakIdBase + 100) ||
+    (id >= _clipIdBase && id < _clipIdBase + 100);
 
 DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
 
@@ -106,18 +126,22 @@ DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
 ///   `current` (through yesterday) is at least 2 days. When today is
 ///   already written, tomorrow's alert is planned instead; writing tomorrow
 ///   re-plans and removes it. No alert without a [streak].
+/// - One second a day reminder at its time, but not today once today has a
+///   clip ([clipDays]: the clips' times).
 List<PlannedNotification> planNotifications({
   required NotificationPrefs prefs,
   required Iterable<DateTime> entryTimes,
   required DateTime now,
   StreakState? streak,
   Prompt Function(DateTime day)? dailyPrompt,
+  Iterable<DateTime> clipDays = const [],
 }) {
   if (!prefs.anyEnabled) return [];
 
   final days = {for (final t in entryTimes) _day(t)};
   final today = _day(now);
   final wroteToday = days.contains(today);
+  final clipToday = clipDays.any((t) => _day(t) == today);
   final plan = <PlannedNotification>[];
 
   // * Month-day -> years with entries, for On This Day.
@@ -149,6 +173,28 @@ List<PlannedNotification> planNotifications({
             payload: prompt == null
                 ? newEntryPayload
                 : promptPayload(prompt.id),
+          ),
+        );
+      }
+    }
+
+    if (prefs.clipEnabled && !(i == 0 && clipToday)) {
+      final at = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        prefs.clipHour,
+        prefs.clipMinute,
+      );
+      if (at.isAfter(now)) {
+        plan.add(
+          PlannedNotification(
+            id: _clipIdBase + i,
+            kind: NotificationKind.clip,
+            at: at,
+            title: 'One second a day',
+            body: "Catch today's second",
+            payload: clipReminderPayload,
           ),
         );
       }

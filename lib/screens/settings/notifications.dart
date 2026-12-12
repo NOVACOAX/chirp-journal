@@ -44,9 +44,24 @@ class _NotificationScreenState extends State<NotificationScreen> {
     );
   }
 
+  Future<void> _pickClipTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: _prefs.clipHour, minute: _prefs.clipMinute),
+    );
+    if (picked == null) return;
+    await _update(
+      _prefs.copyWith(clipHour: picked.hour, clipMinute: picked.minute),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final time = TimeOfDay(hour: _prefs.dailyHour, minute: _prefs.dailyMinute);
+    final clipTime = TimeOfDay(
+      hour: _prefs.clipHour,
+      minute: _prefs.clipMinute,
+    );
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
@@ -80,6 +95,27 @@ class _NotificationScreenState extends State<NotificationScreen> {
             ),
             onTap: _pickTime,
           ),
+          const Divider(),
+          SwitchListTile(
+            secondary: const Icon(Icons.movie_outlined),
+            title: const Text('One second a day reminder'),
+            subtitle: const Text(
+              "A nudge to catch today's second. Skipped once today has one.",
+            ),
+            value: _prefs.clipEnabled,
+            onChanged: (value) =>
+                _update(_prefs.copyWith(clipEnabled: value), enabling: value),
+          ),
+          if (_prefs.clipEnabled)
+            ListTile(
+              leading: const SizedBox(width: 24),
+              title: const Text('Reminder time'),
+              trailing: Text(
+                clipTime.format(context),
+                style: Get.theme.textTheme.titleMedium,
+              ),
+              onTap: _pickClipTime,
+            ),
           const Divider(),
           SwitchListTile(
             secondary: const Icon(Icons.history_outlined),

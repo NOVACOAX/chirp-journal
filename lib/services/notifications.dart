@@ -15,7 +15,8 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:chirp_journal/services/prompts.dart';
 
-/// Schedules the daily reminder, On This Day and streak notifications.
+/// Schedules the daily reminder, On This Day, streak and One second a day
+/// notifications.
 ///
 /// Notifications are planned [notificationWindowDays] ahead and re-planned
 /// when the app starts or resumes (which also picks up time-zone changes)
@@ -31,6 +32,9 @@ class NotificationService with WidgetsBindingObserver {
   static const _kDailyMinute = 'notifDailyMinute';
   static const _kOnThisDay = 'notifOnThisDayEnabled';
   static const _kStreak = 'notifStreakEnabled';
+  static const _kClip = 'notifClipEnabled';
+  static const _kClipHour = 'notifClipHour';
+  static const _kClipMinute = 'notifClipMinute';
 
   static const _channels = {
     NotificationKind.daily: AndroidNotificationChannel(
@@ -48,6 +52,12 @@ class NotificationService with WidgetsBindingObserver {
       'Streak alerts',
       description: "An evening alert when today's entry is missing.",
     ),
+    NotificationKind.clip: AndroidNotificationChannel(
+      'clip_reminder',
+      'One second a day',
+      description:
+          "A reminder to catch today's second, at the time you choose.",
+    ),
   };
 
   final FlutterLocalNotificationsPlugin _plugin =
@@ -62,6 +72,9 @@ class NotificationService with WidgetsBindingObserver {
     dailyMinute: sharedPreferences.getInt(_kDailyMinute) ?? 0,
     onThisDayEnabled: sharedPreferences.getBool(_kOnThisDay) ?? false,
     streakEnabled: sharedPreferences.getBool(_kStreak) ?? false,
+    clipEnabled: sharedPreferences.getBool(_kClip) ?? false,
+    clipHour: sharedPreferences.getInt(_kClipHour) ?? 20,
+    clipMinute: sharedPreferences.getInt(_kClipMinute) ?? 0,
   );
 
   Future<void> savePrefs(NotificationPrefs value) async {
@@ -70,6 +83,9 @@ class NotificationService with WidgetsBindingObserver {
     await sharedPreferences.setInt(_kDailyMinute, value.dailyMinute);
     await sharedPreferences.setBool(_kOnThisDay, value.onThisDayEnabled);
     await sharedPreferences.setBool(_kStreak, value.streakEnabled);
+    await sharedPreferences.setBool(_kClip, value.clipEnabled);
+    await sharedPreferences.setInt(_kClipHour, value.clipHour);
+    await sharedPreferences.setInt(_kClipMinute, value.clipMinute);
     await reschedule();
   }
 
@@ -133,9 +149,15 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
+  /// Stands in for the permission prompt in tests.
+  @visibleForTesting
+  Future<bool> Function()? permissionOverride;
+
   /// Asks for permission to post notifications (Android 13+ and iOS).
   /// Returns whether notifications are allowed.
   Future<bool> requestPermission() async {
+    final override = permissionOverride;
+    if (override != null) return override();
     if (Platform.isAndroid) {
       final android = _plugin
           .resolvePlatformSpecificImplementation<
@@ -205,6 +227,10 @@ class NotificationService with WidgetsBindingObserver {
         streak: (StreakService.instance..recompute()).state.value,
         dailyPrompt: (day) =>
             promptForDay(day, lean: lean, entries: journalEntriesList),
+        clipDays: [
+          for (final clip in clipEntriesList)
+            if (clip.timestamp != null) clip.timestamp!.toLocal(),
+        ],
       );
 
       var mode = AndroidScheduleMode.inexactAllowWhileIdle;
