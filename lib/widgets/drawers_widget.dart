@@ -55,6 +55,17 @@ class AppDrawers {
             },
           ),
           ListTile(
+            leading: const Icon(Icons.movie_outlined),
+            title: Text(
+              'One second a day',
+              style: Get.theme.textTheme.titleMedium,
+            ),
+            onTap: () {
+              Navigator.of(Get.overlayContext!).pop();
+              Get.toNamed(RouteClass.clips);
+            },
+          ),
+          ListTile(
             leading: const Icon(Icons.lock_outline),
             title: Text('Private', style: Get.theme.textTheme.titleMedium),
             onTap: () {
