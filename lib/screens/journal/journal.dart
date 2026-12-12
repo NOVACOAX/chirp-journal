@@ -12,6 +12,7 @@ import 'package:chirp_journal/services/quill_json.dart';
 import 'package:chirp_journal/screens/journal/media_carousel.dart';
 import 'package:chirp_journal/screens/journal/journal_floating_action_button.dart';
 import 'package:chirp_journal/screens/journal/journal_text_edit_toolbar.dart';
+import 'package:chirp_journal/widgets/dictation/dictation_bar.dart';
 import 'package:chirp_journal/screens/other/feedback.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
@@ -72,6 +73,11 @@ class Journal extends StatefulWidget {
 
 class _JournalState extends State<Journal> with WidgetsBindingObserver {
   late QuillController _controller;
+
+  /// The toolbar mic. Stops when the editor closes.
+  late final DictationSession _dictation = DictationSession(
+    controller: _controller,
+  );
   final TextEditingController labelController = TextEditingController();
   final RxList<MapEntry<MediaType, String>> selectedMedia =
       <MapEntry<MediaType, String>>[].obs;
@@ -413,6 +419,7 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
     // * The phone and JournalPage ask before this runs.
     final id = entry.value?.id;
     if (id != null) NewEntries.clear(id);
+    _dictation.dispose();
     _controller.dispose();
     labelController.dispose();
     _quillFocusNode.dispose();
@@ -554,6 +561,7 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
                   children: [
                     Expanded(child: _editorBody(title, isKeyboardVisible)),
                     if (_showTeaCard()) _teaCard(),
+                    DictationBar(session: _dictation),
                     if (_showMoodCard())
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxHeight: 360),
@@ -1238,10 +1246,12 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
                   },
                   icon: const Icon(Icons.text_format),
                 ),
+                DictationMicButton(session: _dictation),
               ],
             )
           : JournalPrimaryToolbar(
               controller: _controller,
+              dictation: _dictation,
               entryId: entry.value?.id ?? '',
               toolbarHeight: 50,
               toggleShowTextFormat: () {

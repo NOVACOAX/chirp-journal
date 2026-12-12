@@ -11,6 +11,7 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         VideoChannel(applicationContext, messenger)
+        DictationChannel(applicationContext, messenger)
         share = ShareChannel(messenger).also { it.handle(intent) }
     }
 

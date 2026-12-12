@@ -6,6 +6,7 @@ import Flutter
 @main
 @objc class AppDelegate: FlutterAppDelegate {
   private var videoChannel: VideoChannel?
+  private var dictationChannel: DictationChannel?
 
   override func application(
     _ application: UIApplication,
@@ -17,6 +18,9 @@ import Flutter
     GeneratedPluginRegistrant.register(with: self)
     if let registrar = registrar(forPlugin: "ChirpVideoChannel") {
       videoChannel = VideoChannel(messenger: registrar.messenger())
+    }
+    if let registrar = registrar(forPlugin: "ChirpDictationChannel") {
+      dictationChannel = DictationChannel(messenger: registrar.messenger())
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
+import 'package:chirp_journal/widgets/dictation/dictation_bar.dart';
 
 class JournalPrimaryToolbar extends StatefulWidget {
   final double toolbarHeight;
@@ -11,7 +12,11 @@ class JournalPrimaryToolbar extends StatefulWidget {
   final QuillController controller;
   final void Function() toggleShowTextFormat;
 
+  /// The editor's dictation; shows the mic when given.
+  final DictationSession? dictation;
+
   const JournalPrimaryToolbar({
+    this.dictation,
     super.key,
     this.toolbarHeight = 50,
     required this.controller,
@@ -76,6 +81,8 @@ class _JournalPrimaryToolbarState extends State<JournalPrimaryToolbar> {
                 },
               ),
             ),
+            if (widget.dictation != null)
+              DictationMicButton(session: widget.dictation!, size: 18),
             QuillToolbarHistoryButton(
               controller: controller,
               isUndo: true,
