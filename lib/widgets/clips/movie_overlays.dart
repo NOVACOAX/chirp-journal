@@ -3,7 +3,6 @@
 // look the same on Android and iOS. Nib is CC BY-NC-SA (see NOTICE.md).
 
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:chirp_journal/widgets/nib/nib_mascot.dart';
