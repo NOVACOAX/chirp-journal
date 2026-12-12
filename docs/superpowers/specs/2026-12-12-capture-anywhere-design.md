@@ -147,13 +147,35 @@ A drawer item, "One second a day":
 
 - **Make a movie** sheet: range (This month, Last month, This year, Custom
   dates), shape (Portrait 1080×1920 or Landscape 1920×1080, default
-  Portrait), **Show dates** (on), **Keep sound** (on). It shows the clip count
-  and how long the movie will be.
+  Portrait), **Keep sound** (on). It shows the clip count and how long the
+  movie will be. (My call: dates are always on, as the user said the movie
+  should have them, so there is no Show dates switch.)
+- **Missing clips:** a clip whose video isn't on this phone yet (sync hasn't
+  fetched it) is fetched first. When sync is on, the sheet runs a sync and
+  waits for it (with a "Fetching N clips…" line, up to 60 s), then checks
+  again. Only clips still missing after that are skipped, and the sheet says
+  how many.
 - The native `makeMovie` joins the clips in date order with hard cuts (no
-  transitions, no music). Each clip is fitted
-  to the shape with black bars. The date is drawn in a corner when Show dates
-  is on. Progress is shown. Clips without an audio track must not break the
-  join (silent audio is filled in).
+  transitions, no music; the clips' own sound). Each clip is fitted to the
+  shape with black bars. Progress is shown. Clips without an audio track must
+  not break the join (silent audio is filled in).
+- **Even volume (user's decision):** loud clips are turned down and quiet ones
+  up, so the movie plays at one level. Each clip's loudness (RMS and peak) is
+  measured natively. The gain moves it to a target of −20 dBFS RMS, kept
+  between −20 dB and +12 dB, and never so much that the peak goes over
+  −1 dBFS. Near-silent clips (RMS under −50 dBFS) aren't boosted, so hiss
+  doesn't get loud. The rule is pure Dart; native code applies it.
+- **Date on each clip (user's decision):** a small date at the bottom, inside
+  the clip's picture (not on the black bars), e.g. "12 Dec 2026".
+- **Outro (user's decision):** the movie ends with a short Chirp Journal
+  outro (about 2.5 s, silent).
+- **The date label and the outro are designed first**, before any movie code:
+  mockups are shown to the user and approved. My proposal to react to: the
+  date in white with a soft shadow, about 3% of the frame height, centred.
+  The outro on the app's paper colour (#fdfcfb, or #252813 in dark mode) with
+  Nib, "Chirp Journal", and the range and length ("December 2026 · 31
+  seconds"), fading in. Both are drawn in Flutter and rendered to images, so
+  they look the same on Android and iOS and match the app.
 - **Preview screen**: plays the movie, then **Save to phone** (gallery, album
   "Chirp Journal") and **Share** (`share_plus`). The movie file stays in cache
   and is deleted when the screen closes. Keeping means the gallery copy, plus
@@ -175,15 +197,20 @@ A drawer item, "One second a day":
 ### 5. Native channel `chirp/video`
 
 - `trim(src, startMs, dst)` → 1-second clip.
-- `makeMovie(clips: [{path, label}], width, height, showDates, keepSound,
-  dst)`, with progress events, plus `cancel`.
+- `audioLevel(path)` → RMS and peak in dBFS, or none when there's no audio.
+- `makeMovie(clips: [{path, labelPng, gainDb}], outroFramesDir, width,
+  height, keepSound, dst)`, with progress events, plus `cancel`.
 - `firstFrame(path)` for thumbnails, unless the existing thumbnail code is
   enough.
 - Android: Media3 Transformer (`ClippingConfiguration`, `Composition` with
-  one `EditedMediaItemSequence`, `Presentation` scale-to-fit, `TextOverlay`
-  for dates, a forced audio track). iOS: `AVMutableComposition`,
+  one `EditedMediaItemSequence`, `Presentation` scale-to-fit, a
+  `BitmapOverlay` for each date, `ChannelMixingAudioProcessor` for each
+  clip's gain, a forced audio track; the outro frames encoded with
+  `MediaCodec` and added last). iOS: `AVMutableComposition`,
   `AVMutableVideoComposition` with `AVVideoCompositionCoreAnimationTool` for
-  dates, `AVAssetExportSession`.
+  dates, each clip's audio first re-rendered with its gain through
+  `AVAssetReader`/`AVAssetWriter` (`AVAudioMix` can't go above 1.0), the
+  outro written with `AVAssetWriter`, then `AVAssetExportSession`.
 
 ### 6. Widget and shortcut
 
@@ -225,7 +252,9 @@ A drawer item, "One second a day":
 2. Native channel: `trim` and thumbnails (Android, then iOS).
 3. Add-clip sheet and trim screen.
 4. One second a day screen, drawer item, route; clips count for streaks.
-5. `makeMovie` native, movie sheet, preview, save and share.
+5. Design the date label and outro and get them approved (first step of the
+   movie work), then `makeMovie` native with even volume, fetching missing
+   clips, movie sheet, preview, save and share.
 5b. Daily clip reminder: settings, planner, tap handling.
 6. Today's second shortcut and `AppActions` handler; Android widget.
 7. Dictation: mic button, live bar, Settings › Dictation, offline checks.
@@ -241,6 +270,5 @@ A drawer item, "One second a day":
 - Whether `speech_to_text` meets the on-device guarantee (see 7).
 - The gallery saving package: use `flutter_image_gallery_saver` if it saves
   video, otherwise `gal`.
-- Date label style on the movie (small, white with a shadow, bottom left).
 - The emulator may have no on-device speech model; if so, check dictation's
   "not available" path there and leave the real test for a phone.

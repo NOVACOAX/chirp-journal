@@ -16,7 +16,10 @@
 
 - No new HiveField. Clip = `kind == 'clip'`, `date` = the day, `videos` = exactly one name `clip_<yyyy-mm-dd>_<random>.mp4`, no text/mood/prompt.
 - Clips are 1.0 s, H.264/AAC MP4, source resolution capped at 1080p. Sources under 1 s are refused.
-- Movie: hard cuts, no transitions, no music. Portrait 1080×1920 (default) or Landscape 1920×1080, fit with black bars. Show dates (default on), Keep sound (default on). Clips with no audio track must not break the join.
+- Movie: hard cuts, no transitions, no music, the clips' own sound. Portrait 1080×1920 (default) or Landscape 1920×1080, fit with black bars. Keep sound (default on). Dates always shown (no switch). Clips with no audio track must not break the join.
+- Even volume: target −20 dBFS RMS, gain clamped to [−20 dB, +12 dB], peak after gain ≤ −1 dBFS, no boost when RMS < −50 dBFS.
+- Each clip shows a small date ("12 Dec 2026") at the bottom inside the clip's picture, not on the black bars. The movie ends with a ~2.5 s silent Chirp Journal outro. Both look exactly as approved in Task 0.
+- Missing clip files: sync first (when sync is on, up to 60 s), then skip only what's still missing.
 - Dictation is on-device only: no network recognizer, no fallback. Android needs API 31+. iOS needs `supportsOnDeviceRecognition`.
 - iOS gets no home-screen widget (no Apple developer account). iOS keeps the shortcut.
 - Daily clip reminder: off by default, 20:00 by default, skipped on days that already have a clip, payload `reminder_clip`.
@@ -29,11 +32,28 @@
 
 1. Two phones each save a clip for the same day, then sync. Expected: the screen, movie and widget tick use the newest one; replacing or deleting the day removes both. (Task 1 test `clipForDay picks newest`, Task 3 test `saveClip tombstones every clip of that day`.)
 2. A clip added for yesterday, 2 days late. Expected: it repairs the streak like an entry; one added 4 days late doesn't. (Task 1 tests.)
-3. The movie range contains a clip whose video file is missing (sync hasn't fetched it yet). Expected: that day is skipped and the sheet says how many were skipped, rather than the export failing. (Task 5 test `moviePlan skips clips without a file`.)
+3. The movie range contains a clip whose video file is missing (sync hasn't fetched it yet). Expected: a sync runs first; if the file arrives it's used; if not, that day is skipped and the sheet says how many, rather than the export failing. (Task 5 tests `fetches missing clips before skipping`, `moviePlan skips clips without a file`.)
 4. Dictation tapped on a phone below Android 12 or with no offline model. Expected: an explanation, nothing recorded, no network. (Task 8 test `mic explains when unavailable`.)
 5. The clip reminder is planned for today, then a clip is saved for today. Expected: today's reminder is removed on replanning. (Task 6 test `no clip reminder today once today has a clip`.)
 
 ---
+
+### Task 0: Design the movie date label and outro (first step, needs the user's approval)
+
+**Files:**
+- Create: `lib/widgets/clips/movie_overlays.dart`, `test/movie_overlays_test.dart`, `tool/render_movie_overlays.dart` (or a test that writes PNGs)
+
+**Interfaces:**
+- Produces:
+  - `MovieDateLabel({required DateTime day, required Size frame})`: a small date ("12 Dec 2026"), white with a soft shadow, height about 3% of the frame's short side, centred at the bottom with an inset of 4% of the frame height.
+  - `MovieOutro({required String rangeText, required int seconds, required Brightness brightness, required double t})`: `t` runs 0→1 over the outro's 2.5 s. The background is #fdfcfb (light) or #252813 (dark). Nib, "Chirp Journal", and a line like "December 2026 · 31 seconds" fade in. Nib uses `lib/widgets/nib/`.
+  - `Future<Uint8List> renderToPng(Widget w, Size size)`: offscreen render via `RenderRepaintBoundary` / `toImage`. Later tasks use it for labels and outro frames.
+  - `const Duration outroLength = Duration(milliseconds: 2500)`, `const int outroFps = 30`.
+
+- [ ] **Step 1:** Write the widgets and `renderToPng`. Test `renders date label and outro at portrait and landscape sizes` (non-empty PNGs of the right size).
+- [ ] **Step 2:** Render mockups to the scratchpad: a portrait and a landscape frame with a sample clip picture plus the date (including one letterboxed clip, to show the date sits inside the picture), and outro frames at t = 0, 0.5 and 1 in light and dark.
+- [ ] **Step 3:** Show the mockups to the user and adjust until they approve. **Don't start Task 5 Step 3 before this approval.**
+- [ ] **Step 4: Commit** `feat: movie date label and outro design`.
 
 ### Task 1: Clip entries, lists, streaks, badges
 
@@ -68,7 +88,8 @@
   - `Future<int> durationMs(String path)`
   - `Future<void> trim({required String src, required int startMs, required String dst})`: exactly 1000 ms, H.264/AAC, longest side ≤ 1920 (1080p).
   - `Future<String> firstFrame(String path, String dstJpg)`
-  - `Future<void> makeMovie({required List<({String path, String label})> clips, required int width, required int height, required bool showDates, required bool keepSound, required String dst})` (Task 5 adds the native body; the Dart signature is added now)
+  - `Future<({double rmsDb, double peakDb})?> audioLevel(String path)`: null when there's no audio track. Task 5 adds the native body.
+  - `Future<void> makeMovie({required List<({String path, String labelPng, double gainDb})> clips, required String outroFramesDir, required int width, required int height, required bool keepSound, required String dst})`. Task 5 adds the native body; the Dart signature is added now.
   - `Stream<double> progress`, `Future<void> cancel()`
   - Errors come back as `PlatformException` codes `too_short`, `failed`, `cancelled`.
 
@@ -118,20 +139,48 @@
 
 **Files:**
 - Create: `lib/services/movie_plan.dart`, `lib/widgets/clips/movie_sheet.dart`, `lib/screens/clips/movie_preview_screen.dart`
-- Modify: native `VideoChannel.kt` / `VideoChannel.swift` (`makeMovie`, `cancel`, progress), `pubspec.yaml` (add `gal`)
+- Modify: native `VideoChannel.kt` / `VideoChannel.swift` (`audioLevel`, `makeMovie`, `cancel`, progress), `pubspec.yaml` (add `gal`)
 - Test: `test/movie_plan_test.dart`, `test/movie_sheet_test.dart`
 
 **Interfaces:**
-- Consumes: `clipsByDay`, `VideoNative.makeMovie/progress/cancel`.
+- Consumes: `clipsByDay`, `VideoNative.audioLevel/makeMovie/progress/cancel`, Task 0 `MovieDateLabel`, `MovieOutro`, `renderToPng`, `outroLength`, `outroFps`, `SyncService.instance` (`enabled`, `syncNow()`, `settled(timeout:)`).
 - Produces:
   - `enum MovieRange { thisMonth, lastMonth, thisYear, custom }`; `({DateTime from, DateTime to}) movieDates(MovieRange r, DateTime now, {DateTime? from, DateTime? to})`.
-  - `class MoviePlan { List<({String path, String label})> clips; int skipped; Duration length; }` and `MoviePlan moviePlan(Iterable<JournalModel> clips, DateTime from, DateTime to, String mediaDir, bool Function(String path) exists)`. `label` = `DateFormat('d MMM yyyy')`.
+  - `class MoviePlan { List<({DateTime day, String path})> clips; List<DateTime> missing; Duration length; }` (`length` = clips + outro) and `MoviePlan moviePlan(Iterable<JournalModel> clips, DateTime from, DateTime to, String mediaDir, bool Function(String path) exists)`.
+  - `Future<MoviePlan> planWithFetch(DateTime from, DateTime to, {void Function(int missing)? onFetching})`: plans; if anything is missing and sync is on, calls `syncNow()`, waits `settled(timeout: 60 s)`, and plans again.
+  - `double clipGainDb({required double rmsDb, required double peakDb})`: the even-volume rule from Global Constraints.
   - `Future<void> showMovieSheet()`.
 
-- [ ] **Step 1: Write failing tests:** `movieDates lastMonth in January is December of last year`; `moviePlan orders by date`; `moviePlan skips clips without a file` (`skipped == 1`, length counts only the rest); widget `sheet shows clip count and length` ("12 clips · 12 seconds"); `Make is disabled with no clips`.
+- [ ] **Step 1: Write failing tests:**
+  - `movieDates lastMonth in January is December of last year`
+  - `moviePlan orders by date`
+  - `moviePlan skips clips without a file` (`missing.length == 1`; length counts only the rest plus 2.5 s)
+  - `fetches missing clips before skipping` (fake sync makes the file appear → `missing` is empty and `syncNow` was called once)
+  - `no sync when sync is off`
+  - `clipGainDb`: `rms -30 peak -10 → +10`; `rms -8 peak -1 → -12`; `rms -40 peak -4 → +3` (peak limit); `rms -10 peak 0 → -10`; `rms -60 → 0`; `rms -45 peak -30 → +12` (clamp)
+  - widget `sheet shows clip count and length` ("12 clips · 14.5 seconds" with the outro); `Make is disabled with no clips`; `shows fetching line while syncing`
 - [ ] **Step 2: Run** `flutter test test/movie_plan_test.dart test/movie_sheet_test.dart`. Expected: FAIL.
-- [ ] **Step 3: Implement Dart.** The sheet has range chips, a date-range picker for Custom, the Portrait/Landscape segmented button, Show dates and Keep sound switches, and the count line (plus "N days skipped (video not on this phone yet)" when `skipped > 0`). Make shows a progress dialog with Cancel, then pushes `MoviePreviewScreen(path)`. The preview plays the movie with **Save to phone** (`Gal.putVideo(path, album: 'Chirp Journal')`, asking `Gal.requestAccess` first) and **Share** (`SharePlus` `XFile`). It deletes the file in `dispose`. The movie file is `cache/chirp_movie_<millis>.mp4`.
-- [ ] **Step 4: Implement native makeMovie.** Android: one `EditedMediaItemSequence` of `EditedMediaItem`s. Each item gets `Presentation.createForWidthAndHeight(w, h, LAYOUT_SCALE_TO_FIT)`, plus a `TextOverlay` (`OverlayEffect`, white 36 sp with a shadow, bottom-left 48 px inset) when showDates is on. Use `Composition.Builder(...).experimentalSetForceAudioTrack(true)` so clips without audio work. With keepSound off, every item gets `setRemoveAudio(true)`. Report progress with `Transformer.getProgress` polled every 250 ms. iOS: `AVMutableComposition` inserting each clip's video and audio track back to back (an empty audio range when a clip has none). `AVMutableVideoComposition` with per-clip layer instructions does the aspect-fit transform. `AVVideoCompositionCoreAnimationTool` adds `CATextLayer` date labels shown only in each clip's time range. Export with `AVAssetExportSession` and report `progress` on a timer.
+- [ ] **Step 3: Implement Dart.** The sheet has range chips, a date-range picker for Custom, the Portrait/Landscape segmented button, and a Keep sound switch. It shows the count line, "Fetching N clips…" while `planWithFetch` syncs, and "N days skipped (video not on this phone yet)" when some are still missing. Make:
+  1. renders each date label PNG at the clip's fitted picture size (the native side places it at the bottom of the picture rectangle, not the frame);
+  2. renders `outroLength × outroFps` outro frames to a temp dir;
+  3. gets `audioLevel` per clip and turns it into `clipGainDb` (0 when null or keepSound is off);
+  4. calls `makeMovie` under a progress dialog with Cancel, then pushes `MoviePreviewScreen(path)`.
+
+  The preview plays the movie with **Save to phone** (`Gal.putVideo(path, album: 'Chirp Journal')`, after `Gal.requestAccess`) and **Share** (`SharePlus` `XFile`). It deletes the movie and temp PNGs in `dispose`. The movie file is `cache/chirp_movie_<millis>.mp4`.
+- [ ] **Step 4: Implement native.**
+  - **Android `audioLevel`:** `MediaExtractor` + `MediaCodec` decode to PCM, then RMS and peak in dBFS.
+  - **Android `makeMovie`:**
+    - Build one `EditedMediaItemSequence`. Each item gets `Presentation.createForWidthAndHeight(w, h, LAYOUT_SCALE_TO_FIT)` and an `OverlayEffect` with a `BitmapOverlay` of its label, placed at the bottom of the fitted picture.
+    - Gain goes in a `ChannelMixingAudioProcessor` (identity matrix `scaleBy(10^(gainDb/20))`). With keepSound off, use `setRemoveAudio(true)`.
+    - `Composition.Builder(...).experimentalSetForceAudioTrack(true)` handles clips without audio.
+    - Encode the outro frames to `outro.mp4` first: `MediaCodec` H.264 with an input Surface drawing each PNG, plus silent AAC, muxed with `MediaMuxer`. Add it as the last item.
+    - Report progress with `Transformer.getProgress` every 250 ms.
+  - **iOS:**
+    - `audioLevel` with `AVAssetReader` (float PCM).
+    - Re-render each clip's audio with its gain into a temp `.m4a` (`AVAssetReader` → multiply → `AVAssetWriter` AAC), because `AVAudioMix` volume can't go above 1.0.
+    - `AVMutableComposition` places video plus gained audio back to back (an empty audio range when a clip has none). Add the outro from `AVAssetWriter` + `AVAssetWriterInputPixelBufferAdaptor` over the PNG frames.
+    - `AVMutableVideoComposition` layer instructions handle aspect-fit. `AVVideoCompositionCoreAnimationTool` adds each label as a `CALayer` image shown only in its clip's time range.
+    - `AVAssetExportSession` exports, with `progress` reported on a timer.
 - [ ] **Step 5: Run** the tests (PASS) and `flutter build apk --debug`.
 - [ ] **Step 6: Commit** `feat: make, save and share a one-second-a-day movie`.
 
@@ -199,5 +248,5 @@
 - [ ] **Step 1:** Update the docs above.
 - [ ] **Step 2:** Run `flutter analyze` (no new issues) and `flutter test` (all pass).
 - [ ] **Step 3:** One final review of the whole branch with superpowers:requesting-code-review. Fix what it finds.
-- [ ] **Step 4:** On the Pixel_8 emulator (`flutter run`, never `--uninstall`): add a clip by recording, by gallery and from an entry; replace and delete; streak credit; make a portrait and a landscape movie with dates on and off, then save and share; reminder fires and opens today's sheet; add the widget, tap each button, check the tick; dictation's unavailable path (the emulator may lack an offline model). Close any ports opened.
+- [ ] **Step 4:** On the Pixel_8 emulator (`flutter run`, never `--uninstall`): add a clip by recording, by gallery and from an entry; replace and delete; streak credit; make a portrait and a landscape movie (a loud and a quiet clip play at about the same level, dates sit inside each clip, outro at the end), a range with a clip not yet synced, then save and share; reminder fires and opens today's sheet; add the widget, tap each button, check the tick; dictation's unavailable path (the emulator may lack an offline model). Close any ports opened.
 - [ ] **Step 5:** Run `graphify update .`, then commit `docs: Phase 4 capture anywhere`.
