@@ -1,4 +1,5 @@
 import 'package:chirp_journal/widgets/profile_image.dart';
+import 'package:chirp_journal/screens/settings/clip_settings.dart';
 import 'package:chirp_journal/screens/settings/location_settings.dart';
 import 'package:chirp_journal/screens/settings/sync_settings.dart';
 import 'package:chirp_journal/screens/settings/import_export.dart';
@@ -80,6 +81,8 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           return const AppearanceScreen();
                         case 'location':
                           return const LocationSettingsScreen();
+                        case 'clips':
+                          return const ClipSettingsScreen();
                         case 'backup & restore':
                           return const SyncSettingsScreen();
                         case 'import/export':
@@ -276,6 +279,16 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                         selectedPageValue: 'location',
                         onTap: () {
                           selectedPage.value = 'location';
+                          setState(() {});
+                        },
+                        selectedPage: selectedPage,
+                      ),
+                      CustomListTile(
+                        leadingIcon: Icons.movie_outlined,
+                        title: 'One second a day',
+                        selectedPageValue: 'clips',
+                        onTap: () {
+                          selectedPage.value = 'clips';
                           setState(() {});
                         },
                         selectedPage: selectedPage,

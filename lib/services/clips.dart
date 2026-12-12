@@ -58,3 +58,12 @@ String clipFileName(DateTime day, Random rng) {
   final hex = List.generate(8, (_) => rng.nextInt(16).toRadixString(16)).join();
   return 'clip_${day.year}-${two(day.month)}-${two(day.day)}_$hex.mp4';
 }
+
+/// How long a clip cut from a [sourceMs] video is: [clipSeconds] whole
+/// seconds, or the whole seconds the video has when it's shorter. 0 when
+/// the video is under a second (refused).
+int clipLengthMs(int sourceMs, int clipSeconds) {
+  final whole = sourceMs ~/ 1000;
+  if (whole < 1) return 0;
+  return min(clipSeconds, whole) * 1000;
+}

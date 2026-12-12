@@ -22,6 +22,9 @@ class NewEntries {
     _created.add(id);
   }
 
+  /// Made on this phone this session but never asked for a mood (a clip).
+  static void markCreated(String id) => _created.add(id);
+
   static bool isNew(String id) => _ids.contains(id);
 
   /// Whether [id] was created this session, even once it has been asked.
