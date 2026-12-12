@@ -435,7 +435,9 @@ Spec: `docs/superpowers/specs/2026-12-11-streaks-and-badges-design.md`. The rule
 
 - **App shortcuts and home-screen widgets**: new entry, take photo, record video, record voice, and record today's one-second clip.
 - **One second a day**: record or pick one second of video per day and stitch them into a movie. `ffmpeg_kit` is retired, so use native APIs (Media3 Transformer on Android, AVFoundation on iOS) through a small platform channel.
-- **Local speech-to-text**: dictate entries on the device, with no audio leaving the phone. Use the platform recognizer in offline mode first. Consider a small Whisper model only if quality is not good enough.
+- **Local speech-to-text**: dictate entries on the device, with no audio leaving the phone. Use the platform recognizer in offline mode first. Cactus Compute's Whistle (16.9 MB, on-device) comes in Phase 6.
+
+Spec: `docs/superpowers/specs/2026-12-12-capture-anywhere-design.md` (one second a day, Android widget, daily clip reminder, dictation).
 
 ---
 
@@ -453,6 +455,8 @@ Spec: `docs/superpowers/specs/2026-12-11-streaks-and-badges-design.md`. The rule
 
 ## Phase 6: local AI and Nib
 
+
+- **Models to add (decided 2026-12-12)**: Cactus Compute's **Whistle** for speech-to-text (16.9 MB, Apache 2.0, replaces or backs up the platform recognizer behind Phase 4's `Dictation` interface), and Cactus Compute's **Mirage** to analyse the photos and videos added to entries (feeds 6.4 smart search).
 Everything here runs on the device when the phone can handle it, falls back to the user's own server if they have one, and can be switched off.
 
 ### 6.1 Model
