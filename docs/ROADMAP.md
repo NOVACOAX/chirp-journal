@@ -431,7 +431,18 @@ Spec: `docs/superpowers/specs/2026-12-11-streaks-and-badges-design.md`. The rule
 
 ---
 
-## Phase 4: capture anywhere
+## Phase 4: capture anywhere (done)
+
+What shipped:
+
+- **One second a day** (`/clips`, drawer item): a month grid of daily clips. Record, pick from the gallery or take a video already in an entry, trim it to the clip length (1–5 s, Settings › One second a day), replace or delete it. A clip is a `JournalModel` with `kind: 'clip'`; it syncs and backs up like any entry, counts as a written day for streaks, and stays out of Home, Media, Calendar, search, On This Day, PDF export, the map and badges.
+- **The movie**: This month, Last month, This year or custom dates, portrait or landscape, keep sound on or off. Clips not on this phone yet are fetched by a sync first (up to 60 s). Each clip is fitted with black bars and has its date at the bottom of its picture; sound is evened out (−20 dBFS RMS, −20 to +12 dB, peak at most −1 dBFS, near silence left alone); a 2.5 s Chirp Journal outro with Nib ends it. Save to the phone's "Chirp Journal" album or share. Media3 Transformer on Android, AVFoundation on iOS (`chirp/video`).
+- **Shortcuts and widget**: "Today's second" joins the app shortcuts. An Android home-screen widget has New entry, Photo, Video, Voice and Today's second (fewer when narrow), with a tick once today's clip is saved.
+- **Daily clip reminder**: Settings › Notifications › One second a day reminder (off by default, 20:00), skipped on days that already have a clip.
+- **Dictation**: a mic in the editor (normal, rant and tea) that types what you say at the cursor, with a live bar above the keyboard. It uses only the phone's on-device recognizer (Android 12+, iOS on-device models) and explains when that isn't available; on Android 13+ it offers to download a missing language. Settings › Dictation picks the language. Behind a `Dictation` interface for Phase 6's Whistle.
+- **Share to Chirp** (Android): text, links, photos, videos and audio shared from other apps become one new entry that opens.
+
+The original plan:
 
 - **App shortcuts and home-screen widgets**: new entry, take photo, record video, record voice, and record today's one-second clip.
 - **One second a day**: record or pick one second of video per day and stitch them into a movie. `ffmpeg_kit` is retired, so use native APIs (Media3 Transformer on Android, AVFoundation on iOS) through a small platform channel.

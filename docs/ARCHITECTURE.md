@@ -87,6 +87,23 @@ Any change here must keep the test vectors in
 `test/journal_crypto_test.dart` passing: the server's web page derives the
 same keys.
 
+## Native channels
+
+Some features call the phone's own APIs through small method channels,
+with the Dart side in `lib/services/` and the native side in
+`android/app/src/main/kotlin/.../` and `ios/Runner/`:
+
+| Channel | Dart | What it does |
+|---|---|---|
+| `chirp/video` (+ `chirp/video/progress`) | `video_native.dart` | Trims One second a day clips, reads a clip's size, length and loudness, and joins clips into the movie. Media3 Transformer on Android, AVFoundation on iOS. |
+| `chirp/dictation` (+ `chirp/dictation/events`) | `dictation.dart` | Speech to text with the on-device recognizer only. No cloud fallback. |
+| `chirp/share` (Android) | `share_intake.dart` | Hands text and files shared from other apps to Dart. `ShareReceiverActivity` copies the files first, then brings up `MainActivity`. |
+
+The Android home-screen widget (`CaptureWidgetProvider.kt`) uses the
+`home_widget` package; `home_widget_sync.dart` tells it whether today has a
+clip, and its buttons open `chirp://action/<shortcut>` links that go through
+the same code as the app shortcuts.
+
 ## Where to start
 
 - A bug in a screen: find the screen under `lib/screens/`, then follow its

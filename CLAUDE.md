@@ -57,7 +57,7 @@ Keep the version in the release commit only, not mixed into feature commits.
 - **SharedPreferences** — lightweight flags (e.g. `appSecurity` biometric lock).
 - **GetStorage** — used for theme/misc settings.
 - **Cloud Firestore** — user profiles (`users/{uid}`) and feedback. Journal entries are NOT stored in Firestore.
-- **Sync** — `lib/services/sync/`. `SyncEngine` merges the journal with any `SyncBackend` (last writer wins by `updatedAt`, tombstones, media by MD5). Backends: Google Drive `appDataFolder` (`drive_sync_backend.dart`, unencrypted) and the self-hosted server (`server_sync_backend.dart`, end-to-end encrypted by `journal_crypto.dart`; server lives in the sibling `chirp-journal-server` repo). Either or both can be on. The Drive folder belongs to the Google account, so `owner.json` in it names the Chirp account that may sync with it (`DriveSyncBackend.claim`), and signing out of Chirp signs out of Google. `SyncService` triggers runs and holds status; bookkeeping is in the Hive box `sync_state_<uid>`, the server session in `flutter_secure_storage`. Anything that changes an entry outside `JournalEntriesController` must bump `updatedAt` or sync won't send it. The let-go log (`lib/services/let_go_log.dart`) syncs as one extra record, `stats-letgo`, merged as a set union of times; older app versions skip it. Earned badges sync the same way as `stats-badges` (a union keeping the earliest time of each id).
+- **Sync** — `lib/services/sync/`. `SyncEngine` merges the journal with any `SyncBackend` (last writer wins by `updatedAt`, tombstones, media by MD5). Backends: Google Drive `appDataFolder` (`drive_sync_backend.dart`, unencrypted) and the self-hosted server (`server_sync_backend.dart`, end-to-end encrypted by `journal_crypto.dart`; server lives in the sibling `chirp-journal-server` repo). Either or both can be on. The Drive folder belongs to the Google account, so `owner.json` in it names the Chirp account that may sync with it (`DriveSyncBackend.claim`), and signing out of Chirp signs out of Google. `SyncService` triggers runs and holds status; bookkeeping is in the Hive box `sync_state_<uid>`, the server session in `flutter_secure_storage`. Anything that changes an entry outside `JournalEntriesController` must bump `updatedAt` or sync won't send it. The let-go log (`lib/services/let_go_log.dart`) syncs as one extra record, `stats-letgo`, merged as a set union of times; older app versions skip it. Earned badges sync the same way as `stats-badges` (a union keeping the earliest time of each id). One second a day clips are ordinary entries with `kind: 'clip'` and their video in `videos`, so they sync like any entry; they're kept out of `journalEntriesList` in their own `clipEntriesList`.
 
 **Firebase region**: Cloud Functions are configured for `europe-west1` (`lib/services/auth.dart`).
 
@@ -113,6 +113,16 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/screens/map/` | `/map` (`MapScreen`, MapLibre + OpenFreeMap, clustered pins), `map_data.dart` (pure helpers), stack sheet, pick-on-map screen |
 | `lib/widgets/place_sheet.dart` | The editor's place sheet: rename, use where I am, choose on map, remove |
 | `lib/screens/settings/location_settings.dart` | Settings › Location: Save places, Look up place names, Find places from your photos |
+| `lib/services/clips.dart` | One second a day helpers, pure Dart: `clipsOnDay`, `clipForDay` (newest wins), `clipsByDay`, `clipFileName`, `clipLengthMs` |
+| `lib/services/clip_service.dart` | `ClipService`: saves a trimmed clip as today's (replacing the day's others), deletes one; `ClipSettings` (clip length 1–5 s) |
+| `lib/services/video_native.dart` | `VideoNative` over `chirp/video`: trim, duration, size, first frame, loudness, `makeMovie`, progress, cancel (`VideoChannel.kt` / `VideoChannel.swift`) |
+| `lib/services/movie_plan.dart` | Movie ranges and shapes, `moviePlan`, `planWithFetch` (syncs missing clips first), `clipGainDb` (even volume), `fittedPicture` |
+| `lib/screens/clips/` | `ClipsScreen` (`/clips`), trim screen, clip viewer, movie preview (save to gallery with `gal`, share) |
+| `lib/widgets/clips/` | Add-clip sheet, Make a movie sheet, `makeMovie` pipeline, and `movie_overlays.dart` (date label and outro painters, CC BY-NC-SA like Nib) |
+| `lib/services/dictation.dart` | `Dictation` interface (the Phase 6 Whistle seam), `PlatformDictation` over `chirp/dictation` (on-device only), `DictationSettings` |
+| `lib/widgets/dictation/dictation_bar.dart` | `DictationSession` (per editor: cursor insert, 5 s silence stop), the toolbar mic and the live bar |
+| `lib/services/home_widget_sync.dart` | Tells the Android capture widget whether today has a clip; routes its `chirp://action/...` taps to `AppActions` |
+| `lib/services/share_intake.dart` | Share to Chirp (Android, `chirp/share`): `SharedPayload`, text/link to Delta; `AppActions.handleShare` makes the entry |
 
 ### Navigation flow
 
@@ -124,6 +134,7 @@ MainWrapper
                           ├─ + button → Entry | Rant (/rant, full screen) | Tea
                           ├─ drawer → /private (PrivateScreen, after unlock)
                           ├─ drawer → /map (MapScreen)
+                          ├─ drawer → /clips (ClipsScreen: One second a day, Make a movie)
                           ├─ drawer streak line → /streaks (StreaksScreen)
                           └─ drawer → /moods (MoodsScreen) or /prompts (PromptsScreen)
                                         └─ /journal (JournalPage, via openEntry) → Journal
