@@ -14,6 +14,7 @@ import 'package:home_widget/home_widget.dart';
 /// iOS, which has no widget.
 abstract final class HomeWidgetSync {
   static const androidName = 'CaptureWidgetProvider';
+  static const qualifiedName = 'com.magpiethebrand.journal.$androidName';
 
   /// The day of today's clip as yyyy-MM-dd, or ''. The widget compares it
   /// with its own today, so the tick goes at midnight without the app.
@@ -81,7 +82,9 @@ abstract final class HomeWidgetSync {
     _sent = day;
     try {
       await HomeWidget.saveWidgetData<String>(_clipDayKey, day);
-      await HomeWidget.updateWidget(androidName: androidName);
+      // * By full class name: debug builds add .debug to the app id, which
+      // * home_widget would otherwise put in front of [androidName].
+      await HomeWidget.updateWidget(qualifiedAndroidName: qualifiedName);
     } catch (e) {
       if (kDebugMode) print('Home widget update failed: $e');
     }

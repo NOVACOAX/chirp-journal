@@ -17,6 +17,7 @@ import 'package:get/get.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/services/prompt_library.dart';
 import 'package:chirp_journal/services/share_intake.dart';
+import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:chirp_journal/widgets/clips/add_clip_sheet.dart';
 import 'package:chirp_journal/widgets/new_entry_sheet.dart';
 import 'package:chirp_journal/services/places.dart';
@@ -166,16 +167,14 @@ class AppActions {
   }
 
   static void _shareSkippedNote(int skipped) {
-    final context = Get.context;
-    if (context == null) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          skipped == 1
-              ? "Couldn't add 1 of the shared files."
-              : "Couldn't add $skipped of the shared files.",
-        ),
-      ),
+    if (kDebugMode) print('Share: $skipped item(s) could not be added');
+    // * Get's overlay snackbar: shows over whatever screen is up, like the
+    // * app's other notes.
+    DialogHelper.errorSnackBar(
+      title: "Couldn't add everything",
+      body: skipped == 1
+          ? "Couldn't add 1 of the shared files."
+          : "Couldn't add $skipped of the shared files.",
     );
   }
 

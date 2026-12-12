@@ -44,7 +44,11 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
     expect(calls.map((c) => c.method), ['saveWidgetData', 'updateWidget']);
     expect(calls.first.arguments, {'id': 'clip_day', 'data': '2026-12-03'});
-    expect((calls.last.arguments as Map)['android'], 'CaptureWidgetProvider');
+    // * Fully named: debug builds add .debug to the app id, not the package.
+    expect(
+      (calls.last.arguments as Map)['qualifiedAndroidName'],
+      'com.magpiethebrand.journal.CaptureWidgetProvider',
+    );
   });
 
   test('no clip today writes an empty day', () async {
