@@ -239,6 +239,7 @@ void main() {
         quickNewPhotoEntry,
         quickNewVideoEntry,
         quickNewVoiceEntry,
+        quickTodaysClip,
         quickNewRant,
         quickNewTea,
       ]);
@@ -247,6 +248,7 @@ void main() {
         'Take a photo',
         'Add a video',
         'Record a voice note',
+        "Today's second",
         'Rant',
         'Tea',
       ]);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:isolate';
 
 import 'package:chirp_journal/config/local_auth.dart';
@@ -6,6 +7,7 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
+import 'package:chirp_journal/services/home_widget_sync.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -78,6 +80,8 @@ Future<void> main() async {
   // * Home-screen shortcuts. A shortcut that launched the app waits in
   // * AppActions until the journal is open.
   setQuickActions(const QuickActions());
+  // * The Android capture widget's buttons take the same path.
+  unawaited(HomeWidgetSync.start());
 
   // final firebaseMessagingService = FirebaseMessagingService();
   // await firebaseMessagingService.initialize();

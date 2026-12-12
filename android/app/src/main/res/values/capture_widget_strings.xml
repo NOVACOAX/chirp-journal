@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_widget_description">New entry, photo, video, voice and today\'s second</string>
+    <string name="capture_widget_new_entry">New entry</string>
+    <string name="capture_widget_photo">Take a photo</string>
+    <string name="capture_widget_video">Add a video</string>
+    <string name="capture_widget_voice">Record a voice note</string>
+    <string name="capture_widget_clip">Today\'s second</string>
+    <string name="capture_widget_clip_done">Today\'s second, saved</string>
+</resources>

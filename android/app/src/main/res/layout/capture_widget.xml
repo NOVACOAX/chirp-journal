@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The capture widget: one row of round buttons. CaptureWidgetProvider
+     hides buttons from the end when the widget is narrow. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/capture_widget"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/capture_widget_bg"
+    android:gravity="center"
+    android:orientation="horizontal"
+    android:paddingStart="6dp"
+    android:paddingEnd="6dp">
+    <FrameLayout
+        android:id="@+id/btn_new_entry"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:contentDescription="@string/capture_widget_new_entry">
+        <ImageView
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center"
+            android:background="@drawable/capture_widget_button_bg"
+            android:importantForAccessibility="no"
+            android:padding="11dp"
+            android:src="@drawable/widget_ic_edit"
+            android:tint="@color/capture_widget_icon" />
+
+    </FrameLayout>
+    <FrameLayout
+        android:id="@+id/btn_photo"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:contentDescription="@string/capture_widget_photo">
+        <ImageView
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center"
+            android:background="@drawable/capture_widget_button_bg"
+            android:importantForAccessibility="no"
+            android:padding="11dp"
+            android:src="@drawable/widget_ic_photo"
+            android:tint="@color/capture_widget_icon" />
+
+    </FrameLayout>
+    <FrameLayout
+        android:id="@+id/btn_video"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:contentDescription="@string/capture_widget_video">
+        <ImageView
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center"
+            android:background="@drawable/capture_widget_button_bg"
+            android:importantForAccessibility="no"
+            android:padding="11dp"
+            android:src="@drawable/widget_ic_video"
+            android:tint="@color/capture_widget_icon" />
+
+    </FrameLayout>
+    <FrameLayout
+        android:id="@+id/btn_voice"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:contentDescription="@string/capture_widget_voice">
+        <ImageView
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center"
+            android:background="@drawable/capture_widget_button_bg"
+            android:importantForAccessibility="no"
+            android:padding="11dp"
+            android:src="@drawable/widget_ic_mic"
+            android:tint="@color/capture_widget_icon" />
+
+    </FrameLayout>
+    <FrameLayout
+        android:id="@+id/btn_clip"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:contentDescription="@string/capture_widget_clip">
+        <ImageView
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center"
+            android:background="@drawable/capture_widget_button_bg"
+            android:importantForAccessibility="no"
+            android:padding="11dp"
+            android:src="@drawable/widget_ic_clip"
+            android:tint="@color/capture_widget_icon" />
+        <ImageView
+            android:id="@+id/clip_done"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="center"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/capture_widget_badge_bg"
+            android:importantForAccessibility="no"
+            android:padding="3dp"
+            android:src="@drawable/widget_ic_check"
+            android:tint="@color/capture_widget_badge_icon"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

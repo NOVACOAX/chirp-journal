@@ -136,7 +136,9 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await _settle(tester);
-    await tester.ensureVisible(find.text('Map'));
+    // * The drawer is taller than the test screen: scroll to its end.
+    await tester.drag(find.byType(Drawer), const Offset(0, -400));
+    await _settle(tester);
     await tester.tap(find.text('Map'));
     await _settle(tester);
     expect(opened, RouteClass.map);

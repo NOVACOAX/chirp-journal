@@ -15,6 +15,7 @@ import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/let_go_log.dart';
 import 'package:chirp_journal/services/streak_service.dart';
 import 'package:chirp_journal/services/media_cleanup.dart';
+import 'package:chirp_journal/services/home_widget_sync.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
@@ -163,6 +164,7 @@ class UserController extends GetxController {
       Get.delete<JournalEntriesController>(force: true);
     }
     NewEntries.clearAll();
+    await HomeWidgetSync.update(hasClipToday: false);
     await DraftEntries.discardAll();
     await AppFunctions().closeJournalBox();
     await LetGoLog.instance.close();
@@ -238,6 +240,7 @@ class JournalEntriesController extends GetxController {
     AppFunctions().warmThumbnails(entries);
     _scheduleSearchIndexRebuild();
     NotificationService.instance.scheduleReschedule();
+    HomeWidgetSync.refresh();
   }
 
   /// Rebuilds the search index in the background. The editor saves while
