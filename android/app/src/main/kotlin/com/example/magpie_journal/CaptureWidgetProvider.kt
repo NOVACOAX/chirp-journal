@@ -1,7 +1,11 @@
 package com.magpiethebrand.journal
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
@@ -10,6 +14,10 @@ import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
  * The capture widget: New entry, Photo, Video, Voice and Today's second.
@@ -25,6 +33,39 @@ class CaptureWidgetProvider : HomeWidgetProvider() {
         widgetData: SharedPreferences,
     ) {
         for (id in appWidgetIds) draw(context, appWidgetManager, id, widgetData)
+        wakeAtMidnight(context)
+    }
+
+    /**
+     * Redraws every capture widget just after midnight, so yesterday's tick
+     * goes even if Chirp isn't opened. Inexact: a few minutes late is fine.
+     */
+    private fun wakeAtMidnight(context: Context) {
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, CaptureWidgetProvider::class.java))
+        val intent = Intent(context, CaptureWidgetProvider::class.java).apply {
+            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context,
+            MIDNIGHT_REQUEST,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        if (ids.isEmpty()) {
+            alarms.cancel(pending)
+            return
+        }
+        val next = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 1)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        alarms.set(AlarmManager.RTC, next.timeInMillis, pending)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -59,7 +100,9 @@ class CaptureWidgetProvider : HomeWidgetProvider() {
                 ),
             )
         }
-        val done = data.getBoolean("has_clip_today", false)
+        // * The app saves the day of today's clip; it only counts on that day.
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val done = data.getString("clip_day", "") == today
         views.setViewVisibility(R.id.clip_done, if (done) View.VISIBLE else View.GONE)
         views.setContentDescription(
             R.id.btn_clip,
@@ -71,6 +114,7 @@ class CaptureWidgetProvider : HomeWidgetProvider() {
     }
 
     private companion object {
+        const val MIDNIGHT_REQUEST = 4101
         val BUTTONS = listOf(
             R.id.btn_new_entry to "new_entry",
             R.id.btn_photo to "new_photo_entry",

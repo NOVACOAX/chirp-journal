@@ -57,6 +57,32 @@ void main() {
     }
   });
 
+  test('date label box sits at the bottom centre of the picture', () {
+    const picture = Size(1080, 607.5);
+    final box = movieDateLabelBox(DateTime(2026, 12, 12), picture);
+    expect(box.width, lessThan(picture.width / 2));
+    expect(box.height, lessThan(picture.height / 5));
+    expect(box.center.dx, closeTo(picture.width / 2, 1));
+    expect(box.bottom, greaterThan(picture.height * 0.9));
+    expect(box.bottom, lessThanOrEqualTo(picture.height));
+    expect(box.left, greaterThanOrEqualTo(0));
+  });
+
+  testWidgets('cropped label renders at its box size', (tester) async {
+    const picture = Size(1080, 1920);
+    final day = DateTime(2026, 12, 12);
+    final box = movieDateLabelBox(day, picture);
+    final png = await tester.runAsync(
+      () => renderToPng(
+        MovieCroppedLabelPainter(day: day, picture: picture, box: box),
+        box.size,
+      ),
+    );
+    final image = (await tester.runAsync(() => _decode(png!)))!;
+    expect(image.width, box.width.round());
+    expect(image.height, box.height.round());
+  });
+
   test('outro fades in: nothing drawn but paper at t = 0', () {
     expect(outroOpacity(0, start: 0, end: 0.4), 0);
     expect(outroOpacity(1, start: 0, end: 0.4), 1);

@@ -36,26 +36,35 @@ void main() {
     expect(HomeWidgetSync.actionFromUri(null), isNull);
   });
 
-  test('update writes has_clip_today', () async {
+  test('update writes the day of the latest clip', () async {
+    // * A day, not a yes/no: the widget compares it with today itself, so
+    // * the tick goes at midnight even when Chirp isn't opened.
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    await HomeWidgetSync.update(hasClipToday: true);
+    await HomeWidgetSync.update(clipDay: DateTime(2026, 12, 3, 22, 15));
     debugDefaultTargetPlatformOverride = null;
     expect(calls.map((c) => c.method), ['saveWidgetData', 'updateWidget']);
-    expect(calls.first.arguments, {'id': 'has_clip_today', 'data': true});
+    expect(calls.first.arguments, {'id': 'clip_day', 'data': '2026-12-03'});
     expect((calls.last.arguments as Map)['android'], 'CaptureWidgetProvider');
+  });
+
+  test('no clip today writes an empty day', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await HomeWidgetSync.update(clipDay: null);
+    debugDefaultTargetPlatformOverride = null;
+    expect(calls.first.arguments, {'id': 'clip_day', 'data': ''});
   });
 
   test('update does nothing on iOS', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    await HomeWidgetSync.update(hasClipToday: true);
+    await HomeWidgetSync.update(clipDay: DateTime(2026, 12, 3));
     debugDefaultTargetPlatformOverride = null;
     expect(calls, isEmpty);
   });
 
   test('the same value is not sent twice', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    await HomeWidgetSync.update(hasClipToday: false);
-    await HomeWidgetSync.update(hasClipToday: false);
+    await HomeWidgetSync.update(clipDay: null);
+    await HomeWidgetSync.update(clipDay: null);
     debugDefaultTargetPlatformOverride = null;
     expect(calls.where((c) => c.method == 'updateWidget'), hasLength(1));
   });

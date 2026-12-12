@@ -37,10 +37,9 @@ abstract final class VideoNative {
 
   /// The picture size of [path] as shown (rotation applied), or null.
   static Future<({int width, int height})?> videoSize(String path) async {
-    final size = await _channel.invokeMapMethod<String, Object?>(
-      'videoSize',
-      {'path': path},
-    );
+    final size = await _channel.invokeMapMethod<String, Object?>('videoSize', {
+      'path': path,
+    });
     if (size == null) return null;
     return (
       width: (size['width']! as num).toInt(),
@@ -64,11 +63,15 @@ abstract final class VideoNative {
   }
 
   /// Joins [clips] in order with hard cuts, each fitted into [width] ×
-  /// [height] with black bars, its date PNG over its picture and its sound
+  /// [height] with black bars, its date PNG drawn with its top-left corner
+  /// at (labelX, labelY) in the frame and its sound
   /// moved by its gain, then the outro frames in [outroFramesDir]
   /// (`0000.png`, `0001.png`, … at [outroFps]). Progress on [progress].
   static Future<void> makeMovie({
-    required List<({String path, String labelPng, double gainDb})> clips,
+    required List<
+      ({String path, String labelPng, int labelX, int labelY, double gainDb})
+    >
+    clips,
     required String outroFramesDir,
     required int width,
     required int height,
@@ -77,7 +80,13 @@ abstract final class VideoNative {
   }) => _channel.invokeMethod<void>('makeMovie', {
     'clips': [
       for (final c in clips)
-        {'path': c.path, 'labelPng': c.labelPng, 'gainDb': c.gainDb},
+        {
+          'path': c.path,
+          'labelPng': c.labelPng,
+          'labelX': c.labelX,
+          'labelY': c.labelY,
+          'gainDb': c.gainDb,
+        },
     ],
     'outroFramesDir': outroFramesDir,
     'outroFps': outroFps,

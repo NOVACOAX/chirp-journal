@@ -246,25 +246,29 @@ class VideoChannel(private val context: Context, messenger: BinaryMessenger) :
         val h = call.argument<Number>("height")!!.toInt()
         val keepSound = call.argument<Boolean>("keepSound")!!
         val dst = call.argument<String>("dst")!!
+        // * Claimed now, so Cancel during set-up (and a second call) see it.
+        pending = result
+        pendingDst = dst
         worker.execute {
-            val labels = try {
-                clips.map { BitmapFactory.decodeFile(it["labelPng"] as String) }
-            } catch (e: Exception) {
-                main.post { result.error("failed", e.message, null) }
-                return@execute
-            }
             val frames = outroDir.listFiles { f -> f.name.endsWith(".png") }
                 ?.sortedBy { it.name } ?: emptyList()
             main.post {
+                if (pending !== result) return@post // Cancelled meanwhile.
                 try {
+                    val labels = LabelCache(w, h)
                     val fit = Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT)
                     val items = mutableListOf<EditedMediaItem>()
                     clips.forEachIndexed { i, c ->
                         val item = MediaItem.fromUri(Uri.fromFile(File(c["path"] as String)))
                         val video = mutableListOf<androidx.media3.common.Effect>(fit)
-                        labels[i]?.let {
-                            video.add(OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(BitmapOverlay.createStaticBitmapOverlay(it))))
+                        val png = c["labelPng"] as String
+                        val x = (c["labelX"] as Number).toInt()
+                        val y = (c["labelY"] as Number).toInt()
+                        val label = object : BitmapOverlay() {
+                            override fun getBitmap(presentationTimeUs: Long): Bitmap =
+                                labels.get(png, x, y)
                         }
+                        video.add(OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(label)))
                         val audio = if (keepSound) {
                             listOf(gain((c["gainDb"] as Number).toFloat()))
                         } else {
@@ -295,11 +299,12 @@ class VideoChannel(private val context: Context, messenger: BinaryMessenger) :
                     }
                     val composition = Composition.Builder(EditedMediaItemSequence.Builder(items).build())
                         .experimentalSetForceAudioTrack(keepSound)
+                        .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
                         .build()
                     start(composition, dst, result)
                     watchProgress()
                 } catch (e: Exception) {
-                    result.error("failed", e.message, null)
+                    finish { it.error("failed", e.message, null) }
                 }
             }
         }
@@ -364,6 +369,8 @@ class VideoChannel(private val context: Context, messenger: BinaryMessenger) :
             result.error("failed", "Busy", null)
             return
         }
+        pending = result
+        pendingDst = dst
         worker.execute {
             val duration = try {
                 durationMs(src)
@@ -376,8 +383,9 @@ class VideoChannel(private val context: Context, messenger: BinaryMessenger) :
                 0
             }
             main.post {
+                if (pending !== result) return@post // Cancelled meanwhile.
                 if (duration < 1000) {
-                    result.error("too_short", "Shorter than a second", null)
+                    finish { it.error("too_short", "Shorter than a second", null) }
                     return@post
                 }
                 val clipping = MediaItem.ClippingConfiguration.Builder()
@@ -395,7 +403,12 @@ class VideoChannel(private val context: Context, messenger: BinaryMessenger) :
                     Effects.EMPTY
                 }
                 val edited = EditedMediaItem.Builder(item).setEffects(effects).build()
-                start(Composition.Builder(EditedMediaItemSequence.Builder(edited).build()).build(), dst, result)
+                // * HDR sources (10-bit phone video, iPhone HLG) become SDR: few
+                // * phones can encode HDR H.264.
+                val composition = Composition.Builder(EditedMediaItemSequence.Builder(edited).build())
+                    .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+                    .build()
+                start(composition, dst, result)
             }
         }
     }
@@ -440,5 +453,27 @@ class VideoChannel(private val context: Context, messenger: BinaryMessenger) :
         transformer?.cancel()
         pendingDst?.let { File(it).delete() }
         finish { it.error("cancelled", "Cancelled", null) }
+    }
+
+    /**
+     * Date labels for the movie, made only when Media3 draws them: each is a
+     * small PNG put onto a clear frame-sized bitmap at its place. Only the
+     * last two are kept, so a year of clips doesn't fill the memory.
+     */
+    private class LabelCache(private val width: Int, private val height: Int) {
+        private val kept = LinkedHashMap<String, Bitmap>()
+
+        @Synchronized
+        fun get(png: String, x: Int, y: Int): Bitmap {
+            kept[png]?.let { return it }
+            val frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            BitmapFactory.decodeFile(png)?.let { small ->
+                android.graphics.Canvas(frame).drawBitmap(small, x.toFloat(), y.toFloat(), null)
+                small.recycle()
+            }
+            kept[png] = frame
+            if (kept.size > 2) kept.remove(kept.keys.first())
+            return frame
+        }
     }
 }

@@ -47,10 +47,43 @@ double outroOpacity(double t, {required double start, required double end}) {
   return (t - start) / (end - start);
 }
 
-/// The date at the bottom of one clip's picture. Paint it at the size of
-/// the clip's picture (not the whole frame), or through
-/// [MovieFramedLabelPainter] for a whole-frame image, so the date never sits
-/// on the black bars.
+/// Lays out [day]'s date for a clip picture of [size]: the text and where
+/// its top-left corner goes.
+(TextPainter, Offset, double) _layoutDate(DateTime day, Size size) {
+  final short = math.min(size.width, size.height);
+  final fontSize = short * 0.034;
+  final text = TextPainter(
+    text: TextSpan(
+      text: movieDateText(day),
+      style: TextStyle(
+        fontFamily: movieFontFamily,
+        fontWeight: FontWeight.w400,
+        fontSize: fontSize,
+        letterSpacing: fontSize * 0.02,
+        color: Colors.white,
+        shadows: [
+          Shadow(
+            color: Colors.black.withValues(alpha: 0.55),
+            blurRadius: fontSize * 0.45,
+            offset: Offset(0, fontSize * 0.06),
+          ),
+        ],
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final bottom = size.height - size.height * 0.04;
+  return (
+    text,
+    Offset((size.width - text.width) / 2, bottom - text.height),
+    fontSize,
+  );
+}
+
+/// The date at the bottom of one clip's picture, painted at the size of
+/// the clip's picture (not the whole frame), so it never sits on the black
+/// bars. The movie uses only the part [movieDateLabelBox] gives, through
+/// [MovieCroppedLabelPainter].
 class MovieDateLabelPainter extends CustomPainter {
   MovieDateLabelPainter({required this.day});
 
@@ -58,33 +91,8 @@ class MovieDateLabelPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final short = math.min(size.width, size.height);
-    final fontSize = short * 0.034;
-    final text = TextPainter(
-      text: TextSpan(
-        text: movieDateText(day),
-        style: TextStyle(
-          fontFamily: movieFontFamily,
-          fontWeight: FontWeight.w400,
-          fontSize: fontSize,
-          letterSpacing: fontSize * 0.02,
-          color: Colors.white,
-          shadows: [
-            Shadow(
-              color: Colors.black.withValues(alpha: 0.55),
-              blurRadius: fontSize * 0.45,
-              offset: Offset(0, fontSize * 0.06),
-            ),
-          ],
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final bottom = size.height - size.height * 0.04;
-    text.paint(
-      canvas,
-      Offset((size.width - text.width) / 2, bottom - text.height),
-    );
+    final (text, at, _) = _layoutDate(day, size);
+    text.paint(canvas, at);
     text.dispose();
   }
 
@@ -92,25 +100,45 @@ class MovieDateLabelPainter extends CustomPainter {
   bool shouldRepaint(MovieDateLabelPainter old) => old.day != day;
 }
 
-/// [label] painted inside [picture], on an otherwise clear frame-sized
-/// image: the movie lays it over the whole frame.
-class MovieFramedLabelPainter extends CustomPainter {
-  MovieFramedLabelPainter({required this.picture, required this.label});
+/// Where [day]'s date (shadow included) sits in a clip picture of [picture]
+/// size, in whole pixels.
+Rect movieDateLabelBox(DateTime day, Size picture) {
+  final (text, at, fontSize) = _layoutDate(day, picture);
+  final pad = fontSize * 0.9;
+  final r = Rect.fromLTWH(at.dx, at.dy, text.width, text.height).inflate(pad);
+  text.dispose();
+  return Rect.fromLTRB(
+    math.max(0, r.left.floorToDouble()),
+    math.max(0, r.top.floorToDouble()),
+    math.min(picture.width, r.right.ceilToDouble()),
+    math.min(picture.height, r.bottom.ceilToDouble()),
+  );
+}
 
-  final Rect picture;
-  final CustomPainter label;
+/// Just the [box] part of a [picture]-sized date label: small enough that
+/// a year of clips doesn't fill the phone's memory when the movie is made.
+class MovieCroppedLabelPainter extends CustomPainter {
+  MovieCroppedLabelPainter({
+    required this.day,
+    required this.picture,
+    required this.box,
+  });
+
+  final DateTime day;
+  final Size picture;
+  final Rect box;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    canvas.translate(picture.left, picture.top);
-    label.paint(canvas, picture.size);
+    canvas.translate(-box.left, -box.top);
+    MovieDateLabelPainter(day: day).paint(canvas, picture);
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(MovieFramedLabelPainter old) =>
-      old.picture != picture || old.label != label;
+  bool shouldRepaint(MovieCroppedLabelPainter old) =>
+      old.day != day || old.picture != picture || old.box != box;
 }
 
 /// One frame of the outro at time [t] (0 → 1 over [outroLength]): Nib,

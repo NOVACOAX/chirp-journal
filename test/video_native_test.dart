@@ -69,7 +69,15 @@ void main() {
   test('makeMovie sends each clip and the frame', () async {
     answer((_) => null);
     await VideoNative.makeMovie(
-      clips: [(path: '/c1.mp4', labelPng: '/l1.png', gainDb: 2.5)],
+      clips: [
+        (
+          path: '/c1.mp4',
+          labelPng: '/l1.png',
+          labelX: 400,
+          labelY: 1800,
+          gainDb: 2.5,
+        ),
+      ],
       outroFramesDir: '/outro',
       width: 1080,
       height: 1920,
@@ -79,7 +87,13 @@ void main() {
     expect(calls.single.method, 'makeMovie');
     expect(calls.single.arguments, {
       'clips': [
-        {'path': '/c1.mp4', 'labelPng': '/l1.png', 'gainDb': 2.5},
+        {
+          'path': '/c1.mp4',
+          'labelPng': '/l1.png',
+          'labelX': 400,
+          'labelY': 1800,
+          'gainDb': 2.5,
+        },
       ],
       'outroFramesDir': '/outro',
       'outroFps': 30,

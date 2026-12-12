@@ -74,8 +74,12 @@ class DictationSession extends ChangeNotifier {
     }
   }
 
+  /// Stops listening. Words heard but not yet final are typed in, so a
+  /// tap (or the silence stop) mid-phrase doesn't lose them.
   Future<void> stop() async {
     if (!_listening) return;
+    final heard = _partial.trim();
+    if (heard.isNotEmpty) _type(heard);
     _finish();
     await _d.stop();
   }

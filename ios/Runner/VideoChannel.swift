@@ -269,8 +269,14 @@ final class VideoChannel: NSObject, FlutterStreamHandler {
         }
       }
       if let image = UIImage(contentsOfFile: clip["labelPng"] as! String)?.cgImage {
+        // * A small image of the date alone, so a year of clips stays light.
+        // * Core Animation here counts y from the bottom of the frame.
+        let x = CGFloat((clip["labelX"] as? NSNumber)?.doubleValue ?? 0)
+        let y = CGFloat((clip["labelY"] as? NSNumber)?.doubleValue ?? 0)
+        let w = CGFloat(image.width)
+        let h = CGFloat(image.height)
         let label = CALayer()
-        label.frame = parent.frame
+        label.frame = CGRect(x: x, y: size.height - y - h, width: w, height: h)
         label.contents = image
         label.opacity = 0
         let show = CABasicAnimation(keyPath: "opacity")

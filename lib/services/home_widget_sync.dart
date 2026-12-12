@@ -14,7 +14,10 @@ import 'package:home_widget/home_widget.dart';
 /// iOS, which has no widget.
 abstract final class HomeWidgetSync {
   static const androidName = 'CaptureWidgetProvider';
-  static const _hasClipKey = 'has_clip_today';
+
+  /// The day of today's clip as yyyy-MM-dd, or ''. The widget compares it
+  /// with its own today, so the tick goes at midnight without the app.
+  static const _clipDayKey = 'clip_day';
 
   static const _actions = {
     quickNewEntry,
@@ -24,7 +27,7 @@ abstract final class HomeWidgetSync {
     quickTodaysClip,
   };
 
-  static bool? _sent;
+  static String? _sent;
   static StreamSubscription<Uri?>? _clicks;
   static AppLifecycleListener? _lifecycle;
 
@@ -63,17 +66,21 @@ abstract final class HomeWidgetSync {
     if (action != null) AppActions.handle(action);
   }
 
-  /// Shows or hides the tick on Today's second. Sends only changes, unless
-  /// [force] (on start and resume, as a new day may have begun).
+  /// Tells the widget the day of today's clip ([clipDay], null for none).
+  /// Sends only changes, unless [force] (on start and resume).
   static Future<void> update({
-    required bool hasClipToday,
+    required DateTime? clipDay,
     bool force = false,
   }) async {
     if (!_android) return;
-    if (!force && _sent == hasClipToday) return;
-    _sent = hasClipToday;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final day = clipDay == null
+        ? ''
+        : '${clipDay.year}-${two(clipDay.month)}-${two(clipDay.day)}';
+    if (!force && _sent == day) return;
+    _sent = day;
     try {
-      await HomeWidget.saveWidgetData<bool>(_hasClipKey, hasClipToday);
+      await HomeWidget.saveWidgetData<String>(_clipDayKey, day);
       await HomeWidget.updateWidget(androidName: androidName);
     } catch (e) {
       if (kDebugMode) print('Home widget update failed: $e');
@@ -81,8 +88,11 @@ abstract final class HomeWidgetSync {
   }
 
   /// [update] from the clips in the journal now.
-  static Future<void> refresh({bool force = false}) => update(
-    hasClipToday: clipForDay(clipEntriesList, DateTime.now()) != null,
-    force: force,
-  );
+  static Future<void> refresh({bool force = false}) {
+    final now = DateTime.now();
+    return update(
+      clipDay: clipForDay(clipEntriesList, now) != null ? now : null,
+      force: force,
+    );
+  }
 }

@@ -75,19 +75,27 @@ Future<void> makeMovie(MoviePlan plan, MovieRequest request) async {
     await outroDir.create(recursive: true);
 
     // * Dates and sound levels: the first 20%.
-    final clips = <({String path, String labelPng, double gainDb})>[];
+    final clips =
+        <
+          ({
+            String path,
+            String labelPng,
+            int labelX,
+            int labelY,
+            double gainDb,
+          })
+        >[];
     for (final (i, c) in plan.clips.indexed) {
       if (cancelled) throw _Cancelled();
       final size = await VideoNative.videoSize(c.path);
       final picture = size == null
           ? Offset.zero & frame
           : fittedPicture(size.width, size.height, w, h);
+      // * Only the date's own box is drawn; the native side places it.
+      final box = movieDateLabelBox(c.day, picture.size);
       final png = await renderToPng(
-        MovieFramedLabelPainter(
-          picture: picture,
-          label: MovieDateLabelPainter(day: c.day),
-        ),
-        frame,
+        MovieCroppedLabelPainter(day: c.day, picture: picture.size, box: box),
+        box.size,
       );
       final label = '${work.path}/label_$i.png';
       await File(label).writeAsBytes(png);
@@ -102,7 +110,13 @@ Future<void> makeMovie(MoviePlan plan, MovieRequest request) async {
           if (kDebugMode) print('Sound level failed: $e');
         }
       }
-      clips.add((path: c.path, labelPng: label, gainDb: gain));
+      clips.add((
+        path: c.path,
+        labelPng: label,
+        labelX: (picture.left + box.left).round(),
+        labelY: (picture.top + box.top).round(),
+        gainDb: gain,
+      ));
       progress.value = 0.2 * (i + 1) / plan.clips.length;
     }
 

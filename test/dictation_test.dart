@@ -83,6 +83,19 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('tapping stop keeps the words being said', (tester) async {
+    await pumpMic(tester);
+    await tester.tap(find.byType(DictationMicButton));
+    await tester.pump();
+    fake.hear('it was');
+    await tester.pump();
+    await tester.tap(find.byType(DictationMicButton));
+    await tester.pump();
+    expect(quill.document.toPlainText(), 'Hello it was\n');
+    expect(fake.stops, 1);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('stops after 5 seconds of silence', (tester) async {
     await pumpMic(tester);
     await tester.tap(find.byType(DictationMicButton));
