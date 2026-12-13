@@ -70,8 +70,7 @@ Future<List<int>?> _unwrap(List<int> key, String wrapped, String aad) async {
   } on FormatException {
     return null;
   } on ArgumentError {
-    return null;
-  } on RangeError {
+    // * Includes RangeError: a wrapped key too short to hold a nonce.
     return null;
   }
 }
