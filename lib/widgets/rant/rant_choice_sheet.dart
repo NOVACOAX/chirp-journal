@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 /// What to do with a finished rant.
-enum RantChoice { keep, keepPrivate, letGo }
+enum RantChoice { keep, keepInVault, letGo }
 
-/// Asks whether to keep a rant, keep it private, or let it go. With
-/// [alwaysPrivate] the two keeps are one, **Keep it (private)**. Null when
+/// Asks whether to keep a rant, keep it in the vault, or let it go. With
+/// [alwaysPrivate] ("Always put rants in the vault") the two keeps are one,
+/// **Keep it (in the vault)**. Null when
 /// the sheet is dismissed: the writer goes on writing.
 Future<RantChoice?> showRantChoiceSheet(
   BuildContext context, {
@@ -26,15 +27,15 @@ Future<RantChoice?> showRantChoiceSheet(
             if (alwaysPrivate)
               row(
                 Icons.lock_outline,
-                'Keep it (private)',
-                RantChoice.keepPrivate,
+                'Keep it (in the vault)',
+                RantChoice.keepInVault,
               )
             else ...[
               row(Icons.check, 'Keep it', RantChoice.keep),
               row(
                 Icons.lock_outline,
-                'Keep it private',
-                RantChoice.keepPrivate,
+                'Keep it in the vault',
+                RantChoice.keepInVault,
               ),
             ],
             row(Icons.air, 'Let it go', RantChoice.letGo),

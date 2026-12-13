@@ -173,6 +173,7 @@ class EntryCard extends StatelessWidget {
         if (moodLabel != null) 'Mood: $moodLabel',
         if (entry.isRant) 'Rant',
         if (entry.isTea) 'Tea',
+        if (entry.inVault) 'In the vault',
         if (written != null) writtenAgoLabel(written, today),
         if (text.isNotEmpty) text,
       ].join('. '),

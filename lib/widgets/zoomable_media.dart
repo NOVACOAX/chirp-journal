@@ -31,10 +31,9 @@ class ZoomableMedia extends StatefulWidget {
 class _ZoomableMediaState extends State<ZoomableMedia>
     with SingleTickerProviderStateMixin {
   final _transform = TransformationController();
-  late final AnimationController _animation = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 220),
-  )..addListener(_onAnimate);
+  // * Made in initState: made lazily, a viewer closed before any zoom
+  // * would make it in dispose, after its ticker can no longer start.
+  late final AnimationController _animation;
   Animation<Matrix4>? _tween;
   Offset _doubleTapAt = Offset.zero;
   bool _zoomed = false;
@@ -42,6 +41,10 @@ class _ZoomableMediaState extends State<ZoomableMedia>
   @override
   void initState() {
     super.initState();
+    _animation = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    )..addListener(_onAnimate);
     _transform.addListener(_onTransform);
   }
 

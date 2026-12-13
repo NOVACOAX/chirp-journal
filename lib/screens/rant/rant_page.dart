@@ -1,3 +1,4 @@
+import 'package:chirp_journal/screens/vault/vault_flows.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/journal/journal.dart';
 import 'package:chirp_journal/services/controllers.dart';
@@ -16,7 +17,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 
 /// A rant: the normal editor, full-screen, on an in-memory draft
 /// ([DraftEntries]). Nothing is stored until **Done** → **Keep it** or
-/// **Keep it private**. **Let it go** crumples the page, forgets the draft
+/// **Keep it in the vault**. **Let it go** crumples the page, forgets the draft
 /// and its media, and logs only the time.
 class RantPage extends StatefulWidget {
   const RantPage({super.key, required this.entryId});
@@ -76,19 +77,28 @@ class _RantPageState extends State<RantPage> {
     if (!_hasContent(draft)) return _closeEmpty();
     _busy = true;
     try {
-      final choice = await showRantChoiceSheet(
-        context,
-        alwaysPrivate: appData.value.alwaysPrivateRants,
-      );
-      switch (choice) {
-        case RantChoice.keep:
-          await _keep(private: false);
-        case RantChoice.keepPrivate:
-          await _keep(private: true);
-        case RantChoice.letGo:
-          await _letGo();
-        case null:
-          break;
+      while (true) {
+        if (!mounted) break;
+        final choice = await showRantChoiceSheet(
+          context,
+          alwaysPrivate: appData.value.alwaysPrivateRants,
+        );
+        // * No vault yet: set one up first. Backing out of setup shows the
+        // * choices again.
+        if (choice == RantChoice.keepInVault && !await ensureVaultSetUp()) {
+          continue;
+        }
+        switch (choice) {
+          case RantChoice.keep:
+            await _keep(vault: false);
+          case RantChoice.keepInVault:
+            await _keep(vault: true);
+          case RantChoice.letGo:
+            await _letGo();
+          case null:
+            break;
+        }
+        break;
       }
     } finally {
       _busy = false;
@@ -126,11 +136,12 @@ class _RantPageState extends State<RantPage> {
   }
 
   /// Stores the rant as a normal entry of kind `rant`, then asks for a
-  /// mood like any new entry, then closes.
-  Future<void> _keep({required bool private}) async {
+  /// mood like any new entry, then closes. In the [vault] it waits, hidden,
+  /// and is sealed as the editor closes (or at the next unlock).
+  Future<void> _keep({required bool vault}) async {
     final entry = DraftEntries.take(_id);
     if (entry == null) return _close();
-    entry.privacyLevel = private ? 1 : 0;
+    entry.privacyLevel = vault ? 1 : 0;
     // * The media now belongs to a saved entry. Cleared before the save:
     // * a crash between the two leaves a stray file, never a kept rant
     // * with its media deleted by the start-up sweep.

@@ -10,6 +10,8 @@ import 'package:chirp_journal/services/prompt_library.dart';
 import 'package:chirp_journal/widgets/prompts/prompt_header.dart';
 import 'package:chirp_journal/widgets/prompts/prompt_suggestion.dart';
 import 'package:chirp_journal/services/routes.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
+import 'package:chirp_journal/widgets/vault/vault_lock_icon.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/backgrounds/mood_background.dart';
 import 'package:flutter/material.dart';
@@ -318,6 +320,130 @@ void main() {
       await show(tester, open: true);
       await show(tester, open: false);
       expect(entries.deleted, isEmpty);
+    });
+  });
+
+  group('Vault', () {
+    Finder menu() => find.byWidgetPredicate((w) => w is PopupMenuButton);
+
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    Future<void> openMenu(WidgetTester tester) async {
+      await tester.tap(menu());
+      await settle(tester);
+    }
+
+    /// A vault service whose vault exists ([state]) without a key.
+    VaultService vaultIn(VaultState state) {
+      final vault = VaultService()..state.value = state;
+      VaultService.instance = vault;
+      return vault;
+    }
+
+    tearDown(() => VaultService.instance = VaultService());
+
+    /// Lets a Get snackbar show, wait and leave.
+    Future<void> snackbarGone(WidgetTester tester) async {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+    }
+
+    Future<void> showTwoPane(WidgetTester tester) async {
+      allJournalEntries.assignAll(journalEntriesList);
+      selectedEntryId.value = 'e1';
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: Scaffold(
+            body: Obx(
+              () => selectedEntryId.value.isEmpty
+                  ? const Text('no entry')
+                  : const Journal(entryId: 'e1', isTwoPane: true),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+
+    testWidgets(
+      'Move to vault hides the entry and closes the two-pane editor without '
+      'asking for a PIN',
+      (tester) async {
+        vaultIn(VaultState.locked);
+        await showTwoPane(tester);
+        await openMenu(tester);
+        expect(find.text('Take out of vault'), findsNothing);
+        await tester.tap(find.text('Move to vault'));
+        await settle(tester);
+        expect(entries.savedEntries.last.privacyLevel, 1);
+        expect(selectedEntryId.value, '');
+        expect(find.text('no entry'), findsOneWidget);
+        expect(find.text('Unlock your vault'), findsNothing);
+        expect(find.text('Moved to the vault'), findsOneWidget);
+        await snackbarGone(tester);
+      },
+    );
+
+    testWidgets('Move to vault with no vault opens setup; cancelling changes '
+        'nothing', (tester) async {
+      vaultIn(VaultState.none);
+      await showTwoPane(tester);
+      await openMenu(tester);
+      await tester.tap(find.text('Move to vault'));
+      await settle(tester);
+      expect(find.text('Choose a PIN'), findsOneWidget);
+      await tester.pageBack();
+      await settle(tester);
+      expect(entries.savedEntries, isEmpty);
+      expect(journalEntriesList.first.privacyLevel, 0);
+      expect(selectedEntryId.value, 'e1');
+    });
+
+    testWidgets('Take out of vault puts it back on Home', (tester) async {
+      vaultIn(VaultState.unlocked);
+      journalEntriesList.first.privacyLevel = 2;
+      await showTwoPane(tester);
+      await openMenu(tester);
+      expect(find.text('Move to vault'), findsNothing);
+      await tester.tap(find.text('Take out of vault'));
+      await settle(tester);
+      expect(entries.savedEntries.last.privacyLevel, 0);
+      expect(selectedEntryId.value, 'e1');
+      expect(find.text('Back in your journal'), findsOneWidget);
+      await snackbarGone(tester);
+    });
+
+    testWidgets('the editor shows a lock for a vault entry', (tester) async {
+      vaultIn(VaultState.unlocked);
+      journalEntriesList.first.privacyLevel = 2;
+      await show(tester, open: true);
+      expect(find.byType(VaultLockIcon), findsOneWidget);
+    });
+
+    testWidgets('no lock for an entry outside the vault', (tester) async {
+      await show(tester, open: true);
+      expect(find.byType(VaultLockIcon), findsNothing);
+    });
+
+    testWidgets('clips are not offered Move to vault', (tester) async {
+      vaultIn(VaultState.locked);
+      journalEntriesList.first.kind = 'clip';
+      await show(tester, open: true);
+      await openMenu(tester);
+      expect(find.text('Move to vault'), findsNothing);
+    });
+
+    testWidgets('the editor tells the vault it is open, so locking can '
+        'close it', (tester) async {
+      final vault = vaultIn(VaultState.unlocked);
+      await show(tester, open: true);
+      expect(vault.openEditors, {'e1'});
+      await show(tester, open: false);
+      expect(vault.openEditors, isEmpty);
     });
   });
 

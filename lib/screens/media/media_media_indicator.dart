@@ -7,6 +7,7 @@ import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/audio_duration_widget.dart';
 import 'package:chirp_journal/widgets/local_thumbnail.dart';
+import 'package:chirp_journal/widgets/vault/vault_lock_icon.dart';
 import 'package:chirp_journal/widgets/video_thumbnail_widget.dart';
 
 class MediaIndicator extends StatelessWidget {
@@ -207,6 +208,12 @@ class MediaIndicator extends StatelessWidget {
             //       ),
             //     ),
             //   ),
+            if (entry.inVault)
+              const Positioned(
+                left: 6,
+                bottom: 6,
+                child: VaultLockIcon(size: 18, color: Colors.white),
+              ),
             if (isSelected)
               Positioned(
                 top: 0,

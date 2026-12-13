@@ -1,6 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/screens/journal/journal.dart';
+import 'package:chirp_journal/screens/journal/journal_media_carousel.dart';
+import 'package:chirp_journal/screens/settings/appearance.dart';
+import 'package:chirp_journal/screens/settings/import_export.dart';
 import 'package:chirp_journal/screens/settings/vault_settings.dart';
 import 'package:chirp_journal/screens/vault/vault_flows.dart';
 import 'package:chirp_journal/screens/vault/vault_setup_screen.dart';
@@ -15,6 +20,7 @@ import 'package:chirp_journal/widgets/drawers_widget.dart';
 import 'package:chirp_journal/widgets/vault/vault_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -38,6 +44,11 @@ class _IdleTimer implements Timer {
 
 const _pin = '482913';
 
+/// A 1x1 transparent PNG.
+final _png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -57,6 +68,7 @@ void main() {
   setUp(() async {
     await h.setUp();
     FlutterSecureStorage.setMockInitialValues({});
+    DecryptedMedia.resetChain();
     now = DateTime(2026, 12, 13, 12);
     // * In memory: open the vault box before the service does.
     await Hive.openBox<dynamic>(
@@ -484,6 +496,108 @@ void main() {
     await tester.tap(find.text('Export'));
     await tester.pump();
     expect(await answer, isTrue);
+  });
+
+  /// A vault entry 'v1' with a photo, sealed and open in memory.
+  Future<void> vaultEntry(WidgetTester tester, {bool photo = false}) async {
+    await setUpVault(tester);
+    if (photo) h.photo('p.jpg', _png);
+    await tester.runAsync(() async {
+      await h.save(
+        JournalModel(
+          id: 'v1',
+          timestamp: DateTime(2026, 12, 13, 9),
+          json: '[{"insert":"secret\\n"}]',
+          images: [if (photo) 'p.jpg'],
+          privacyLevel: 1,
+        ),
+      );
+      await vault.sealWaitingNow();
+    });
+    expect(VaultEntries.contains('v1'), isTrue);
+  }
+
+  screenTest('locking closes an open vault entry and a dialog over it', (
+    tester,
+  ) async {
+    KeyboardVisibilityTesting.setVisibilityForTesting(false);
+    await vaultEntry(tester);
+    await host(tester, const Scaffold(body: Text('home')));
+    Get.to(() => const Scaffold(body: Journal(entryId: 'v1')));
+    await settle(tester);
+    expect(find.byType(Journal), findsOneWidget);
+    showDialog<void>(
+      context: tester.element(find.byType(Journal)),
+      builder: (_) => const AlertDialog(title: Text('over it')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('over it'), findsOneWidget);
+
+    await tester.runAsync(vault.lock);
+    await settle(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('over it'), findsNothing);
+    expect(find.byType(Journal), findsNothing);
+    expect(find.text('home'), findsOneWidget);
+  });
+
+  screenTest('locking closes the media viewer showing a vault photo', (
+    tester,
+  ) async {
+    await vaultEntry(tester, photo: true);
+    await host(tester, const Scaffold(body: Text('home')));
+    Get.to(
+      () => MediaCarousel(
+        mediaList: [
+          {
+            'type': MediaType.image,
+            'path': '${h.dir.path}/media/images/p.jpg',
+            'entryId': 'v1',
+          },
+        ],
+      ),
+    );
+    await settle(tester);
+    expect(find.byType(MediaCarousel), findsOneWidget);
+    await tester.runAsync(vault.lock);
+    await settle(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(MediaCarousel), findsNothing);
+    expect(find.text('home'), findsOneWidget);
+  });
+
+  screenTest('the .zip export asks about vault entries while unlocked; '
+      'Cancel exports nothing', (tester) async {
+    await setUpVault(tester);
+    await host(tester, const ImportExportScreen());
+    await tester.tap(find.text('Export Chirp Journal (.zip)'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Before you export'), findsOneWidget);
+    expect(find.text('Include vault entries'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Before you export'), findsNothing);
+    expect(find.text('Creating .zip file'), findsNothing);
+  });
+
+  screenTest('turning on Always put rants in the vault with no vault opens '
+      'setup; backing out leaves it off', (tester) async {
+    await host(tester, const AppearanceScreen());
+    final label = find.text('Always put rants in the vault');
+    await tester.scrollUntilVisible(label, 200);
+    await tester.ensureVisible(label);
+    await tester.pump();
+    await tester.tap(label);
+    await settle(tester);
+    expect(find.text('Choose a PIN'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(appData.value.alwaysPrivateRants, isFalse);
+    expect(find.text('Always put tea in the vault'), findsOneWidget);
   });
 
   screenTest('the drawer has no Private item', (tester) async {

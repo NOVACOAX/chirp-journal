@@ -7,6 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:get/get.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
+import 'package:chirp_journal/screens/vault/vault_flows.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
+import 'package:chirp_journal/widgets/vault/vault_lock_icon.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/quill_json.dart';
 import 'package:chirp_journal/screens/journal/media_carousel.dart';
@@ -111,6 +114,27 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
   bool _draft = false;
 
   bool get _draftTaken => _draft && !DraftEntries.isDraft(widget.entryId);
+
+  /// Tells the vault this editor is open: locking saves and closes it if
+  /// it shows a vault entry, and a waiting entry isn't sealed under it.
+  VaultEditor? _vaultEditor;
+
+  /// Closes this editor: the wrapper's pane, or the route it sits in,
+  /// with any sheet, dialog or screen opened over it. Never asks for a
+  /// mood on the way.
+  void _closeEditor() {
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      navigator.popUntil((r) => r == route);
+    }
+    if (selectedEntryId.value == widget.entryId) {
+      selectedEntryId.value = '';
+    } else if (route != null && !route.isFirst) {
+      navigator.pop();
+    }
+  }
 
   /// Blank-page prompts, in shuffle order, built the first time one shows.
   List<Prompt>? _shuffle;
@@ -292,8 +316,8 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
       !_showTeaCard() &&
       NewEntries.isNew(entry.value?.id ?? '');
 
-  /// Two-pane only: a new tea entry asks **Keep it** / **Keep it private**
-  /// in a card, before the mood card, as leaving doesn't pop there.
+  /// Two-pane only: a new tea entry asks **Keep it** / **Keep it in the
+  /// vault** in a card, before the mood card, as leaving doesn't pop there.
   bool _showTeaCard() {
     final current = entry.value;
     return widget.isTwoPane &&
@@ -308,7 +332,11 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
     final current = entry.value;
     if (current?.id == null) return;
     markTeaAnswered(current!.id!);
-    if (keep) await keepTea(current);
+    if (keep) {
+      await keepTea(current);
+    } else {
+      await keepTeaInVault(current);
+    }
     if (mounted) setState(() {});
   }
 
@@ -328,14 +356,17 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Tea starts out private.', style: theme.textTheme.titleMedium),
+            Text(
+              'Tea goes in the vault unless you keep it.',
+              style: theme.textTheme.titleMedium,
+            ),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton.icon(
                   onPressed: () => _answerTea(keep: false),
                   icon: const Icon(Icons.lock_outline),
-                  label: const Text('Keep it private'),
+                  label: const Text('Keep it in the vault'),
                 ),
                 TextButton.icon(
                   onPressed: () => _answerTea(keep: true),
@@ -348,6 +379,41 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+
+  /// **Move to vault** (never asks for the PIN; sets the vault up first if
+  /// there is none) or **Take out of vault**.
+  Future<void> _moveVault() async {
+    final current = entry.value;
+    if (current == null) return;
+    if (current.isPrivate) {
+      current.privacyLevel = 0;
+      await JournalEntriesController.instance.saveEntriesToLocalStorage(
+        current,
+      );
+      if (!mounted) return;
+      setState(() {});
+      DialogHelper.successSnackBar(body: 'Back in your journal');
+      return;
+    }
+    if (!await ensureVaultSetUp() || !mounted) return;
+    saveJournal();
+    current.privacyLevel = 1;
+    await JournalEntriesController.instance.saveEntriesToLocalStorage(current);
+    // * Hidden now: close the editor, which seals it if the vault is open.
+    _closeEditor();
+    DialogHelper.successSnackBar(body: 'Moved to the vault');
+  }
+
+  /// Two-pane: a new tea entry left without an answer goes to the vault,
+  /// but only if there is one. Without a vault it stays in the journal,
+  /// so nothing is hidden with no way to see it.
+  void _settleTeaWithoutVault() {
+    final current = entry.value;
+    if (current == null || _draft) return;
+    if (VaultService.instance.state.value != VaultState.none) return;
+    if (!shouldAskToKeepTea(current, alwaysPrivate: false)) return;
+    unawaited(keepTea(current));
   }
 
   /// Tea only: a dated heading at the end, cursor under it.
@@ -412,8 +478,15 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
     _docChanges?.cancel();
     _entriesWorker?.dispose();
     _draftChanges?.cancel();
+    final vaultEditor = _vaultEditor;
+    if (vaultEditor != null) VaultService.instance.removeEditor(vaultEditor);
     saveJournal();
     _discardIfBlank();
+    _settleTeaWithoutVault();
+    // * A waiting entry goes into the vault once no editor shows it.
+    if (entry.value?.waitingForVault ?? false) {
+      unawaited(VaultService.instance.sealWaitingNow());
+    }
     // * Leaving an entry spends its new-entry prompt, as the phone's back
     // * does: otherwise the two-pane card would come back on re-opening.
     // * The phone and JournalPage ask before this runs.
@@ -480,6 +553,12 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
     if (widget.entryId.isNotEmpty) {
       _draft = DraftEntries.isDraft(widget.entryId);
       entry.value = findEntry(widget.entryId);
+      _vaultEditor = VaultEditor(
+        widget.entryId,
+        flush: saveJournal,
+        close: _closeEditor,
+      );
+      VaultService.instance.addEditor(_vaultEditor!);
 
       String jsonString = entry.value?.json ?? '';
       if (jsonString.isNotEmpty) {
@@ -930,6 +1009,11 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
       backgroundColor: _appBarColor(),
       elevation: widget.isTwoPane ? 0 : 1,
       actions: [
+        if (entry.value?.inVault ?? false)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: VaultLockIcon(size: 18),
+          ),
         if ((entry.value?.isTea ?? false) && !_draft)
           IconButton(
             tooltip: 'Add update',
@@ -960,13 +1044,13 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
                       (entry.value?.pinned ?? false) ? 'Unpin' : 'Pin to top',
                     ),
                   ),
-                if (!draft)
+                if (!draft && !(entry.value?.isClip ?? false))
                   PopupMenuItem(
-                    value: 'private',
+                    value: 'vault',
                     child: Text(
                       (entry.value?.isPrivate ?? false)
-                          ? 'Make not private'
-                          : 'Make private',
+                          ? 'Take out of vault'
+                          : 'Move to vault',
                     ),
                   ),
                 if (appData.value.moodBackgrounds)
@@ -1018,25 +1102,8 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
                 DialogHelper.successSnackBar(
                   body: current.pinned ? 'Pinned to Home' : 'Unpinned',
                 );
-              } else if (value == 'private') {
-                final current = entry.value;
-                if (current == null) return;
-                final makePrivate = !current.isPrivate;
-                current.privacyLevel = makePrivate ? 1 : 0;
-                await JournalEntriesController.instance
-                    .saveEntriesToLocalStorage(current);
-                if (makePrivate && widget.isTwoPane) {
-                  // * Home no longer lists it; close the pane's editor.
-                  selectedEntryId.value = '';
-                  return;
-                }
-                if (!mounted) return;
-                setState(() {});
-                DialogHelper.successSnackBar(
-                  body: makePrivate
-                      ? 'Moved to Private'
-                      : 'Back in your journal',
-                );
+              } else if (value == 'vault') {
+                await _moveVault();
               } else if (value == 'background') {
                 final current = entry.value;
                 if (current == null) return;

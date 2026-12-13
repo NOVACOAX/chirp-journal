@@ -1,4 +1,5 @@
 import 'package:chirp_journal/services/search_index.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/search_results.dart';
 import 'package:flutter/material.dart';
@@ -98,5 +99,41 @@ void main() {
     await tester.tap(find.text('Clear'));
     await tester.pump();
     expect(filters.value.people, isEmpty);
+  });
+
+  group('Vault chip', () {
+    tearDown(() => VaultService.instance = VaultService());
+
+    Future<Rx<SearchFilters>> show(
+      WidgetTester tester,
+      VaultState state,
+    ) async {
+      VaultService.instance = VaultService()..state.value = state;
+      final filters = const SearchFilters().obs;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Obx(() {
+              filters.value;
+              return SearchFilterBar(filters: filters);
+            }),
+          ),
+        ),
+      );
+      return filters;
+    }
+
+    testWidgets('while unlocked it filters to vault entries', (tester) async {
+      final filters = await show(tester, VaultState.unlocked);
+      await tester.ensureVisible(find.text('Vault'));
+      await tester.tap(find.text('Vault'));
+      await tester.pump();
+      expect(filters.value.vaultOnly, isTrue);
+    });
+
+    testWidgets('not shown while locked', (tester) async {
+      await show(tester, VaultState.locked);
+      expect(find.text('Vault'), findsNothing);
+    });
   });
 }

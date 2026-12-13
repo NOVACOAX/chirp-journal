@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/widgets/profile_image.dart';
 import 'package:chirp_journal/screens/other/feedback.dart';
 import 'package:chirp_journal/services/analytics.dart';
@@ -74,7 +75,9 @@ class ImageShareScreenState extends State<ImageShareScreen> {
     final file = await File('${tempDir.path}/screenshot.png').create();
     await file.writeAsBytes(pngBytes);
 
-    final result = await Share.shareXFiles([XFile(file.path)]);
+    final result = await ExternalActivity.run(
+      () => Share.shareXFiles([XFile(file.path)]),
+    );
     if (result.status != ShareResultStatus.dismissed) {
       Analytics.logShare(
         contentType: EntryShareContentType.customImage,

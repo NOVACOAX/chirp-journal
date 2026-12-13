@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/media_cleanup.dart';
 import 'package:chirp_journal/services/sync/journal_crypto.dart';
@@ -79,7 +80,6 @@ class VaultService with WidgetsBindingObserver {
   int _fails = 0;
   DateTime? _until;
   Timer? _idle;
-  int _awayCount = 0;
   DateTime? _leftAt;
   bool _observing = false;
   Future<void>? _locking;
@@ -102,6 +102,9 @@ class VaultService with WidgetsBindingObserver {
   /// question about it is open.
   void hold(String id) => _held.add(id);
   void release(String id) => _held.remove(id);
+
+  @visibleForTesting
+  bool isHeld(String id) => _held.contains(id);
 
   /// How long until a PIN is accepted again.
   Duration get waitLeft {
@@ -412,6 +415,10 @@ class VaultService with WidgetsBindingObserver {
     _key = null;
     state.value = VaultState.locked;
     _rebuild();
+    // * Decoded vault photos stay in memory otherwise.
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
     await DecryptedMedia.wipe(keep: await _plainMediaInUse());
   }
 
@@ -430,14 +437,11 @@ class VaultService with WidgetsBindingObserver {
   /// dialog) without locking when the app goes to the background for it.
   /// If the writer stays away longer than the lock time, the vault locks
   /// when they come back.
-  Future<T> away<T>(Future<T> Function() action) async {
-    _awayCount++;
-    try {
-      return await action();
-    } finally {
-      _awayCount--;
-    }
-  }
+  ///
+  /// The same count as [ExternalActivity], so pickers the app already runs
+  /// through it are covered too.
+  Future<T> away<T>(Future<T> Function() action) =>
+      ExternalActivity.run(action);
 
   /// A touch: restarts the idle timer.
   void touch() {
@@ -463,7 +467,7 @@ class VaultService with WidgetsBindingObserver {
     switch (state) {
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
-        if (_awayCount > 0) {
+        if (ExternalActivity.active) {
           _leftAt ??= clock();
         } else {
           lock();

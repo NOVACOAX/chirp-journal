@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/services/app_actions.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/notification_planner.dart';
@@ -163,17 +164,22 @@ class NotificationService with WidgetsBindingObserver {
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
           >();
-      return await android?.requestNotificationsPermission() ?? false;
+      return await ExternalActivity.run<bool?>(
+            () async => await android?.requestNotificationsPermission(),
+          ) ??
+          false;
     }
     if (Platform.isIOS) {
       final ios = _plugin
           .resolvePlatformSpecificImplementation<
             IOSFlutterLocalNotificationsPlugin
           >();
-      return await ios?.requestPermissions(
-            alert: true,
-            badge: true,
-            sound: true,
+      return await ExternalActivity.run<bool?>(
+            () async => await ios?.requestPermissions(
+              alert: true,
+              badge: true,
+              sound: true,
+            ),
           ) ??
           false;
     }

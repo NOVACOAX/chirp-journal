@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/controllers.dart';
@@ -54,7 +55,7 @@ class DeviceLocationSource implements LocationSource {
   Future<LocationAccess> request() async {
     final now = await access();
     if (now != LocationAccess.denied) return now;
-    return _map(await Geolocator.requestPermission());
+    return _map(await ExternalActivity.run(Geolocator.requestPermission));
   }
 
   LocationAccess _map(LocationPermission p) => switch (p) {

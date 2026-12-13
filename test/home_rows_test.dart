@@ -4,6 +4,7 @@ import 'package:chirp_journal/screens/other/entry_list.dart';
 import 'package:chirp_journal/services/home_rows.dart';
 import 'package:chirp_journal/services/moods.dart';
 import 'package:chirp_journal/widgets/mood/mood_face.dart';
+import 'package:chirp_journal/widgets/vault/vault_lock_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -324,6 +325,54 @@ void main() {
       );
       await tester.pump();
       expect(find.byIcon(Icons.local_fire_department_outlined), findsOneWidget);
+    });
+
+    testWidgets('a vault entry row shows a lock', (tester) async {
+      await pump(
+        tester,
+        JournalModel(
+          id: 'e',
+          timestamp: DateTime(2026, 12, 6, 9),
+          kind: 'rant',
+          privacyLevel: 2,
+        ),
+      );
+      expect(find.byType(VaultLockIcon), findsOneWidget);
+      expect(find.byIcon(Icons.local_fire_department_outlined), findsOneWidget);
+    });
+
+    testWidgets('an entry outside the vault has no lock', (tester) async {
+      await pump(
+        tester,
+        JournalModel(id: 'e', timestamp: DateTime(2026, 12, 6, 9)),
+      );
+      expect(find.byType(VaultLockIcon), findsNothing);
+    });
+
+    testWidgets('a vault Home card shows a lock and says so', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 160,
+              height: 220,
+              child: EntryCard(
+                entry: JournalModel(
+                  id: 'e',
+                  timestamp: DateTime(2025, 12, 7, 9),
+                  privacyLevel: 2,
+                ),
+                today: today,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(VaultLockIcon), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('In the vault')), findsOneWidget);
+      semantics.dispose();
     });
   });
 }

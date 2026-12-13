@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/services/dictation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -198,7 +199,7 @@ class DictationSession extends ChangeNotifier {
   }
 
   static Future<bool> _askForMic() async {
-    final status = await Permission.microphone.request();
+    final status = await ExternalActivity.run(Permission.microphone.request);
     return status.isGranted;
   }
 }

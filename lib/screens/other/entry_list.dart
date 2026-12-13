@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
+import 'package:chirp_journal/widgets/vault/vault_lock_icon.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chirp_journal/services/functions.dart';
@@ -160,7 +161,8 @@ class EntryListWidget extends StatelessWidget {
 
 /// A small mark before the time: Nib's face for a scored entry, or a dot in
 /// the feeling's colour when the entry only has feelings. Nothing otherwise.
-/// Small flame for a rant, cup for tea; nothing for a normal entry.
+/// Small flame for a rant, cup for tea; nothing for a normal entry. A lock
+/// after it for an entry in the vault.
 class EntryKindMark extends StatelessWidget {
   const EntryKindMark({super.key, required this.entry, this.color, this.size});
 
@@ -175,18 +177,27 @@ class EntryKindMark extends StatelessWidget {
         : entry.isTea
         ? Icons.emoji_food_beverage_outlined
         : null;
-    if (icon == null) return const SizedBox.shrink();
-    return Semantics(
-      label: entry.isRant ? 'Rant' : 'Tea',
-      excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.only(right: 6.0),
-        child: Icon(
-          icon,
-          size: size ?? 18,
-          color: color ?? Theme.of(context).colorScheme.onSurfaceVariant,
+    final tint = color ?? Theme.of(context).colorScheme.onSurfaceVariant;
+    final kind = icon == null
+        ? null
+        : Semantics(
+            label: entry.isRant ? 'Rant' : 'Tea',
+            excludeSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6.0),
+              child: Icon(icon, size: size ?? 18, color: tint),
+            ),
+          );
+    if (!entry.inVault) return kind ?? const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ?kind,
+        Padding(
+          padding: const EdgeInsets.only(right: 6.0),
+          child: VaultLockIcon(size: (size ?? 18) - 2, color: tint),
         ),
-      ),
+      ],
     );
   }
 }

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:path/path.dart' as p;
+import 'package:chirp_journal/services/vault/vault_media.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/sync/sync_service.dart';
 
@@ -29,9 +31,15 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
   bool _hasError = false;
   Worker? _mediaWorker;
 
+  /// A vault video not decrypted yet. Videos are decrypted only when
+  /// opened, so the tile shows a plain mark instead of a frame.
+  bool _sealedVideo = false;
+
   @override
   void initState() {
     super.initState();
+    _sealedVideo = VaultMediaQueue.isPending(p.basename(widget.videoPath));
+    if (_sealedVideo) return;
     _generateThumbnail();
     // A synced entry can show up before its video has downloaded. Try again
     // once sync says new media has arrived.
@@ -74,6 +82,15 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
 
   @override
   Widget build(BuildContext context) {
+    if (_sealedVideo) {
+      return Center(
+        child: Icon(
+          Icons.videocam_outlined,
+          color: Get.theme.colorScheme.onTertiaryContainer,
+          size: 30,
+        ),
+      );
+    }
     if (_isLoading) {
       return SizedBox(
         height: widget.height * 0.5,

@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/services/vault/vault_media.dart';
 import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/analytics.dart';
@@ -304,7 +305,28 @@ class AppFunctions {
   ///
   /// **Returns**:
   ///   A `Future<List<File?>>` is being returned from the `selectFiles` function.
+  ///
+  /// Pickers, the camera and the cropper leave the app, so the whole run
+  /// counts as [ExternalActivity] and doesn't lock the vault.
   Future<List<File?>> selectFiles({
+    FileSelectType? type,
+    bool lockAspectRatio = false,
+    double ratioX = 1,
+    double ratioY = 1,
+    List<String>? fileExtensions,
+    bool allowMultiple = true,
+  }) => ExternalActivity.run(
+    () => _selectFiles(
+      type: type,
+      lockAspectRatio: lockAspectRatio,
+      ratioX: ratioX,
+      ratioY: ratioY,
+      fileExtensions: fileExtensions,
+      allowMultiple: allowMultiple,
+    ),
+  );
+
+  Future<List<File?>> _selectFiles({
     FileSelectType? type,
     bool lockAspectRatio = false,
     double ratioX = 1,
@@ -877,7 +899,8 @@ class AppFunctions {
     bool allGranted = true;
     for (var permission in permissions) {
       if (await permission.isGranted == false) {
-        var result = await permission.request();
+        // * The system dialog sends the app to the background.
+        var result = await ExternalActivity.run(permission.request);
         if (result == PermissionStatus.permanentlyDenied) {
           allGranted = false;
           if (showDialog) {

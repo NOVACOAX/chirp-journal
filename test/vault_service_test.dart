@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/controllers.dart';
@@ -288,6 +289,31 @@ void main() {
     vault.didChangeAppLifecycleState(AppLifecycleState.hidden);
     await vault.lock();
     expect(vault.state.value, VaultState.locked);
+  });
+
+  test('a picker the app runs as an outside screen does not lock', () async {
+    await vault.setUp('482913');
+    final picked = Completer<void>();
+    final result = ExternalActivity.run(() => picked.future);
+    vault.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await pumpEventQueue();
+    expect(vault.state.value, VaultState.unlocked);
+    vault.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    picked.complete();
+    await result;
+    expect(vault.state.value, VaultState.unlocked);
+  });
+
+  test('lock forgets decoded pictures, so none shows again', () async {
+    await vault.setUp('482913');
+    final cache = PaintingBinding.instance.imageCache;
+    final completer = OneFrameImageStreamCompleter(
+      Completer<ImageInfo>().future,
+    );
+    cache.putIfAbsent('vault photo', () => completer);
+    expect(cache.containsKey('vault photo'), isTrue);
+    await vault.lock();
+    expect(cache.containsKey('vault photo'), isFalse);
   });
 
   test('away longer than the lock time locks on resume', () async {

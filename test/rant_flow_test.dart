@@ -15,6 +15,9 @@ import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/nib_rhymes.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/services/sync/sync_service.dart';
+import 'package:chirp_journal/services/vault/vault_entries.dart';
+import 'package:chirp_journal/services/vault/vault_media.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/new_entry_sheet.dart';
 import 'package:chirp_journal/widgets/prompts/prompt_suggestion.dart';
@@ -23,6 +26,7 @@ import 'package:chirp_journal/widgets/rant/rant_choice_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
 import 'package:flutter_quill/flutter_quill.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
@@ -62,6 +66,20 @@ class _Sync extends SyncService {
   void scheduleSoon() => scheduled++;
 }
 
+/// A timer that never fires on its own.
+class _IdleTimer implements Timer {
+  bool _cancelled = false;
+
+  @override
+  void cancel() => _cancelled = true;
+
+  @override
+  bool get isActive => !_cancelled;
+
+  @override
+  int get tick => 0;
+}
+
 /// A 1x1 transparent PNG, so the carousel has a real image to show.
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
@@ -87,6 +105,9 @@ void main() {
     KeyboardVisibilityTesting.setVisibilityForTesting(false);
     tempDir = Directory.systemTemp.createTempSync('rant_flow_test');
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    // * A vault exists, locked, unless a test says otherwise.
+    VaultService.instance = VaultService()..state.value = VaultState.locked;
     Hive.init(tempDir.path);
     Hive.registerAdapter(JournalModelAdapter(), override: true);
     Hive.registerAdapter(AppDataAdapter(), override: true);
@@ -111,6 +132,9 @@ void main() {
   });
 
   tearDown(() async {
+    VaultEntries.close();
+    VaultMediaQueue.cancel();
+    VaultService.instance = VaultService();
     Get.delete<JournalEntriesController>(force: true);
     Get.reset();
     DraftEntries.reset();
@@ -263,7 +287,7 @@ void main() {
       await tester.tap(find.text('Done'));
       await settle(tester);
       expect(find.text('Keep it'), findsOneWidget);
-      expect(find.text('Keep it private'), findsOneWidget);
+      expect(find.text('Keep it in the vault'), findsOneWidget);
       await tester.tap(find.text('Let it go'));
       await tester.pump();
       await letFilesFinish(tester);
@@ -282,30 +306,90 @@ void main() {
       expect(LetGoLog.instance.times.length, 1);
     });
 
-    testWidgets('Keep it private stores a private rant, not on Home', (
-      tester,
-    ) async {
+    /// A real vault for uid-1 with PIN 482913, left [locked] or open.
+    Future<VaultService> realVault(
+      WidgetTester tester, {
+      required bool locked,
+    }) async {
+      final vault = VaultService()
+        ..pinIterations = 1000
+        ..startTimer = ((_, _) => _IdleTimer());
+      VaultService.instance = vault;
+      await tester.runAsync(() async {
+        await Hive.openBox<dynamic>(
+          VaultService.boxName('uid-1'),
+          bytes: Uint8List(0),
+        );
+        await vault.open('uid-1');
+        await vault.setUp('482913');
+        if (locked) await vault.lock();
+      });
+      return vault;
+    }
+
+    /// Done, then Keep it in the vault, then the page closes.
+    Future<JournalModel> keepInVault(WidgetTester tester, String text) async {
       await openRant(tester);
-      await type(tester, 'Still cross about it');
+      await type(tester, text);
       await tester.tap(find.text('Done'));
       await settle(tester);
-      await tester.tap(find.text('Keep it private'));
+      await tester.tap(find.text('Keep it in the vault'));
       await settle(tester);
+      await letFilesFinish(tester);
+      expect(find.byType(RantPage), findsNothing);
+      return journalBox.values.single;
+    }
 
-      expect(journalBox.length, 1);
-      final kept = journalBox.values.single;
+    testWidgets('Keep it in the vault after a rant leaves it hidden, and '
+        'sealed once unlocked', (tester) async {
+      final vault = await realVault(tester, locked: true);
+      final kept = await keepInVault(tester, 'Still cross about it');
       expect(kept.kind, 'rant');
       expect(kept.privacyLevel, 1);
       expect(kept.json, contains('Still cross about it'));
       expect(DraftEntries.isDraft(kept.id!), isFalse);
       expect(journalEntriesList.map((e) => e.id), isNot(contains(kept.id)));
-      expect(
-        allJournalEntries.where((e) => e.hiddenByVault).map((e) => e.id),
-        contains(kept.id),
-      );
       expect(LetGoLog.instance.times, isEmpty);
-      expect(find.byType(RantPage), findsNothing);
+
+      await tester.runAsync(() => vault.unlockWithPin('482913'));
+      await letFilesFinish(tester);
+      expect(journalBox.get(kept.id)!.isVaultStub, isTrue);
+      expect(journalBox.get(kept.id)!.json, isNull);
+      expect(journalEntriesList.map((e) => e.id), contains(kept.id));
+      await tester.runAsync(vault.close);
       await drainTimers(tester);
+    });
+
+    testWidgets('Keep it in the vault while it is open seals it as the page '
+        'closes', (tester) async {
+      final vault = await realVault(tester, locked: false);
+      final kept = await keepInVault(tester, 'Sealed straight away');
+      expect(journalBox.get(kept.id)!.isVaultStub, isTrue);
+      expect(
+        journalEntriesList.singleWhere((e) => e.id == kept.id).json,
+        contains('Sealed straight away'),
+      );
+      await tester.runAsync(vault.close);
+      await drainTimers(tester);
+    });
+
+    testWidgets('Keep it in the vault with no vault opens setup; going back '
+        'shows the choices again', (tester) async {
+      VaultService.instance = VaultService();
+      await openRant(tester);
+      await type(tester, 'Nowhere to put it');
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      await tester.tap(find.text('Keep it in the vault'));
+      await settle(tester);
+      expect(find.text('Choose a PIN'), findsOneWidget);
+      await tester.pageBack();
+      await settle(tester);
+      expect(find.text('Keep it in the vault'), findsOneWidget);
+      expect(journalBox.isEmpty, isTrue);
+      await tester.tapAt(const Offset(10, 10));
+      await settle(tester);
+      expect(find.byType(RantPage), findsOneWidget);
     });
 
     testWidgets('Keep it stores a rant on Home', (tester) async {
@@ -340,7 +424,7 @@ void main() {
       await drainTimers(tester);
     });
 
-    testWidgets('with Always keep rants private, two choices only', (
+    testWidgets('with Always put rants in the vault, two choices only', (
       tester,
     ) async {
       appData.value.alwaysPrivateRants = true;
@@ -349,10 +433,10 @@ void main() {
       await tester.tap(find.text('Done'));
       await settle(tester);
       expect(find.text('Keep it'), findsNothing);
-      expect(find.text('Keep it private'), findsNothing);
-      expect(find.text('Keep it (private)'), findsOneWidget);
+      expect(find.text('Keep it in the vault'), findsNothing);
+      expect(find.text('Keep it (in the vault)'), findsOneWidget);
       expect(find.text('Let it go'), findsOneWidget);
-      await tester.tap(find.text('Keep it (private)'));
+      await tester.tap(find.text('Keep it (in the vault)'));
       await settle(tester);
       expect(journalBox.values.single.privacyLevel, 1);
       await drainTimers(tester);
@@ -468,16 +552,16 @@ void main() {
         RantChoice.keep,
       );
       expect(
-        await pick(tester, alwaysPrivate: false, tap: 'Keep it private'),
-        RantChoice.keepPrivate,
+        await pick(tester, alwaysPrivate: false, tap: 'Keep it in the vault'),
+        RantChoice.keepInVault,
       );
       expect(
         await pick(tester, alwaysPrivate: false, tap: 'Let it go'),
         RantChoice.letGo,
       );
       expect(
-        await pick(tester, alwaysPrivate: true, tap: 'Keep it (private)'),
-        RantChoice.keepPrivate,
+        await pick(tester, alwaysPrivate: true, tap: 'Keep it (in the vault)'),
+        RantChoice.keepInVault,
       );
     });
   });

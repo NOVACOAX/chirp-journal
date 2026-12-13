@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:path/path.dart' as p;
+import 'package:chirp_journal/services/vault/vault_media.dart';
 import 'package:chirp_journal/services/functions.dart';
 
 /// Shows the cached thumbnail of a local photo, generating it if needed.
@@ -48,6 +50,15 @@ class _LocalThumbnailState extends State<LocalThumbnail> {
   void _load() {
     final path = widget.imagePath;
     _failed = false;
+    // * A vault photo still being decrypted: wait for it, then load.
+    final name = p.basename(path);
+    if (VaultMediaQueue.isPending(name)) {
+      _file = null;
+      VaultMediaQueue.ready(name).then((_) {
+        if (mounted && widget.imagePath == path) setState(_load);
+      });
+      return;
+    }
     _file = AppFunctions().readyThumbnail(path);
     if (_file != null) return;
     AppFunctions()

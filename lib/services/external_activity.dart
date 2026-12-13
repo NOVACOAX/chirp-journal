@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 /// Counts screens outside the app the user opened from inside it (camera,
-/// photo picker, cropper, share sheet). They send the app to the
-/// background, so the Private screen checks this before locking.
+/// photo picker, cropper, share sheet, permission dialog). They send the
+/// app to the background, so the vault checks this before locking.
 class ExternalActivity {
   ExternalActivity._();
 

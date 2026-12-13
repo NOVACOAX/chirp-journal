@@ -1,4 +1,5 @@
 import 'package:chirp_journal/models/app_data_model.dart';
+import 'package:chirp_journal/screens/vault/vault_flows.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/shared/theme_settings.dart';
@@ -145,19 +146,24 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             ),
             SwitchListTile(
               secondary: const Icon(Icons.local_fire_department_outlined),
-              title: const Text('Always keep rants private'),
-              subtitle: const Text('Kept rants go straight to Private'),
+              title: const Text('Always put rants in the vault'),
+              subtitle: const Text('Kept rants go straight to the vault'),
               value: appData.value.alwaysPrivateRants,
-              onChanged: (value) =>
-                  _save((data) => data.alwaysPrivateRants = value),
+              onChanged: (value) async {
+                // * Needs a vault: set one up first.
+                if (value && !await ensureVaultSetUp()) return;
+                await _save((data) => data.alwaysPrivateRants = value);
+              },
             ),
             SwitchListTile(
               secondary: const Icon(Icons.emoji_food_beverage_outlined),
-              title: const Text('Always keep tea private'),
+              title: const Text('Always put tea in the vault'),
               subtitle: const Text("Don't ask when you close new tea"),
               value: appData.value.alwaysPrivateTea,
-              onChanged: (value) =>
-                  _save((data) => data.alwaysPrivateTea = value),
+              onChanged: (value) async {
+                if (value && !await ensureVaultSetUp()) return;
+                await _save((data) => data.alwaysPrivateTea = value);
+              },
             ),
           ],
         );

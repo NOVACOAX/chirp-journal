@@ -7,6 +7,7 @@ import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/tea.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/new_entry_sheet.dart';
 import 'package:chirp_journal/widgets/people_chips.dart';
@@ -81,9 +82,19 @@ void main() {
     selectedEntryId.value = '';
     appData.value = AppData();
     resetTeaAnswers();
+    // * A vault exists, locked, unless a test says otherwise.
+    VaultService.instance = VaultService()..state.value = VaultState.locked;
   });
 
+  /// Lets a Get snackbar show, wait and leave.
+  Future<void> snackbarGone(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+  }
+
   tearDown(() {
+    VaultService.instance = VaultService();
     Get.reset();
     NewEntries.clearAll();
     DraftEntries.reset();
@@ -224,47 +235,104 @@ void main() {
     testWidgets('Keep it makes it not private', (tester) async {
       await leave(tester);
       expect(find.text('Keep it'), findsOneWidget);
-      expect(find.text('Keep it private'), findsOneWidget);
+      expect(find.text('Keep it in the vault'), findsOneWidget);
       await tester.tap(find.text('Keep it'));
       await tester.pumpAndSettle();
       expect(tea.privacyLevel, 0);
       expect(entries.savedPrivacy, [0]);
     });
 
-    testWidgets('Keep it private leaves it private', (tester) async {
+    testWidgets('Keep it in the vault leaves it waiting for the vault', (
+      tester,
+    ) async {
       await leave(tester);
-      await tester.tap(find.text('Keep it private'));
+      await tester.tap(find.text('Keep it in the vault'));
       await tester.pumpAndSettle();
       expect(tea.privacyLevel, 1);
       expect(entries.saved, isEmpty);
     });
 
-    testWidgets('dismissing leaves it private and does not ask again', (
+    testWidgets('dismissing puts it in the vault and does not ask again', (
       tester,
     ) async {
       await leave(tester);
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
       expect(tea.privacyLevel, 1);
-      expect(find.text('Keep it private'), findsNothing);
+      expect(find.text('Keep it in the vault'), findsNothing);
       await tester.tap(find.text('leave'));
       await tester.pumpAndSettle();
-      expect(find.text('Keep it private'), findsNothing);
+      expect(find.text('Keep it in the vault'), findsNothing);
     });
 
-    testWidgets('no sheet with Always keep tea private on', (tester) async {
+    testWidgets('the vault holds it back from sealing while the sheet is up', (
+      tester,
+    ) async {
+      await leave(tester);
+      expect(VaultService.instance.isHeld('t1'), isTrue);
+      await tester.tap(find.text('Keep it in the vault'));
+      await tester.pumpAndSettle();
+      expect(VaultService.instance.isHeld('t1'), isFalse);
+    });
+
+    testWidgets('no vault: Keep it in the vault opens setup; backing out '
+        'keeps it in the journal', (tester) async {
+      VaultService.instance = VaultService();
+      await leave(tester);
+      await tester.tap(find.text('Keep it in the vault'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a PIN'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tea.privacyLevel, 0);
+      expect(entries.savedPrivacy, [0]);
+      expect(find.text('Kept in your journal'), findsOneWidget);
+      await snackbarGone(tester);
+    });
+
+    testWidgets('no vault: dismissing opens setup too', (tester) async {
+      VaultService.instance = VaultService();
+      await leave(tester);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a PIN'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tea.privacyLevel, 0);
+      await snackbarGone(tester);
+    });
+
+    testWidgets('no sheet with Always put tea in the vault on', (tester) async {
       appData.value = AppData()
         ..askMoodOnNewEntry = false
         ..alwaysPrivateTea = true;
       await leave(tester);
-      expect(find.text('Keep it private'), findsNothing);
+      expect(find.text('Keep it in the vault'), findsNothing);
       expect(tea.privacyLevel, 1);
+    });
+
+    testWidgets('Always put tea in the vault with no vault opens setup', (
+      tester,
+    ) async {
+      VaultService.instance = VaultService();
+      appData.value = AppData()
+        ..askMoodOnNewEntry = false
+        ..alwaysPrivateTea = true;
+      await leave(tester);
+      expect(find.text('Choose a PIN'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tea.privacyLevel, 0);
+      await snackbarGone(tester);
     });
 
     testWidgets('no sheet for an empty tea entry', (tester) async {
       tea.json = null;
       await leave(tester);
-      expect(find.text('Keep it private'), findsNothing);
+      expect(find.text('Keep it in the vault'), findsNothing);
     });
 
     testWidgets('no sheet for a tea entry not made this session', (
@@ -272,13 +340,13 @@ void main() {
     ) async {
       NewEntries.clearAll();
       await leave(tester);
-      expect(find.text('Keep it private'), findsNothing);
+      expect(find.text('Keep it in the vault'), findsNothing);
     });
 
     testWidgets('then asks for a mood when that is on', (tester) async {
       appData.value = AppData()..askMoodOnNewEntry = true;
       await leave(tester);
-      await tester.tap(find.text('Keep it private'));
+      await tester.tap(find.text('Keep it in the vault'));
       await tester.pumpAndSettle();
       expect(find.text('Skip'), findsOneWidget);
     });
@@ -428,13 +496,34 @@ void main() {
       NewEntries.mark('t1');
       final entry = tea();
       await open(tester, entry, twoPane: true);
-      expect(find.text('Keep it private'), findsOneWidget);
+      expect(find.text('Keep it in the vault'), findsOneWidget);
       expect(find.text('How did today feel?'), findsNothing);
       await tester.tap(find.text('Keep it'));
       await tester.pump();
       expect(entry.privacyLevel, 0);
-      expect(find.text('Keep it private'), findsNothing);
+      expect(find.text('Keep it in the vault'), findsNothing);
       expect(find.text('How did today feel?'), findsOneWidget);
+    });
+
+    testWidgets('two-pane: tea left unanswered goes to the vault', (
+      tester,
+    ) async {
+      NewEntries.mark('t1');
+      final entry = tea();
+      await open(tester, entry, twoPane: true);
+      await tester.pumpWidget(const SizedBox());
+      expect(entry.privacyLevel, 1);
+    });
+
+    testWidgets('two-pane: tea left unanswered with no vault is kept in the '
+        'journal', (tester) async {
+      VaultService.instance = VaultService();
+      NewEntries.mark('t1');
+      final entry = tea();
+      await open(tester, entry, twoPane: true);
+      await tester.pumpWidget(const SizedBox());
+      expect(entry.privacyLevel, 0);
+      expect(entries.savedPrivacy, contains(0));
     });
   });
 }

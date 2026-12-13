@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/pdf/journal_pdf.dart';
 import 'package:chirp_journal/services/pdf/pdf_options.dart';
@@ -185,11 +186,18 @@ class _PdfOptionsSheetState extends State<PdfOptionsSheet> {
           check('Place', o.place, (v) => o.place = v),
           check('People', o.people, (v) => o.people = v),
           check('Labels', o.labels, (v) => o.labels = v),
-          if (_export)
-            check(
-              'Include private entries',
-              o.includeVault,
-              (v) => o.includeVault = v,
+          // * Only while unlocked: locked vault entries can't be read.
+          if (_export && VaultService.instance.isUnlocked)
+            CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('Include vault entries'),
+              subtitle: const Text(
+                'Anyone who opens this file can read these entries.',
+              ),
+              value: o.includeVault,
+              onChanged: (v) => setState(() => o.includeVault = v ?? false),
             ),
           const SizedBox(height: 12),
           Align(
@@ -268,6 +276,7 @@ PdfConfirm _buildAndPreview(PdfJob job, BuildContext context) {
           bytes: bytes,
           fileName: pdfFileName(entries),
           pageCount: pageCount,
+          vaultEntryId: vaultEntryIn(entries),
         ),
       );
     } on PdfCancelled {

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:chirp_journal/services/vault/vault_media.dart';
 import 'package:chirp_journal/services/functions.dart';
 
 /// The `AudioDurationWidget` class in Dart is a StatefulWidget that displays the duration of an audio
@@ -44,6 +46,10 @@ class _AudioDurationWidgetState extends State<AudioDurationWidget> {
   }
 
   Future setAudio() async {
+    // * A vault voice note still being decrypted: wait for it.
+    final name = p.basename(widget.link);
+    if (VaultMediaQueue.isPending(name)) await VaultMediaQueue.ready(name);
+    if (!mounted) return;
     try {
       await audioPlayer.setSourceUrl(widget.link);
     } on StateError catch (e) {

@@ -105,6 +105,11 @@ class DecryptedMedia {
 
   static String get _key => 'vault_decrypted_${_uid ?? ''}';
 
+  /// Forgets the chain of earlier edits. Widget tests each run in their own
+  /// fake-time zone, and a chain left from another test never moves on.
+  @visibleForTesting
+  static void resetChain() => _tail = null;
+
   /// Runs [edit] after every earlier edit, so no write is lost.
   static Future<T> _serial<T>(Future<T> Function() edit) {
     final previous = _tail ?? Future<void>.value();

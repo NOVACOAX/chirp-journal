@@ -1,5 +1,7 @@
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/pdf/pdf_options.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
+import 'package:chirp_journal/widgets/pdf/pdf_preview_screen.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/pdf/pdf_options_sheet.dart';
 import 'package:flutter/material.dart';
@@ -18,7 +20,10 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     allJournalEntries.clear();
+    VaultService.instance = VaultService()..state.value = VaultState.unlocked;
   });
+
+  tearDown(() => VaultService.instance = VaultService());
 
   testWidgets('share sheet starts with place, people and labels unticked', (
     tester,
@@ -33,7 +38,7 @@ void main() {
     expect(_ticked(tester, 'Place'), isFalse);
     expect(_ticked(tester, 'People'), isFalse);
     expect(_ticked(tester, 'Labels'), isFalse);
-    expect(find.text('Include private entries'), findsNothing);
+    expect(find.text('Include vault entries'), findsNothing);
   });
 
   testWidgets('share sheet remembers the last choice', (tester) async {
@@ -119,12 +124,45 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('1 entry'), findsOneWidget);
-    await tester.tap(find.text('Include private entries'));
+    expect(
+      find.text('Anyone who opens this file can read these entries.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Include vault entries'));
     await tester.pump();
     expect(find.text('2 entries'), findsOneWidget);
     await tester.ensureVisible(find.text('Create PDF'));
     await tester.tap(find.text('Create PDF'));
     await tester.pumpAndSettle();
     expect(sent?.map((e) => e.id), ['a', 'p']);
+  });
+
+  testWidgets('no vault tick box while the vault is locked', (tester) async {
+    VaultService.instance = VaultService()..state.value = VaultState.locked;
+    await tester.pumpWidget(
+      _host(
+        PdfOptionsSheet(
+          job: PdfJob.export,
+          now: now,
+          onConfirm: (_, _) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Include vault entries'), findsNothing);
+  });
+
+  test('the preview is tied to the first vault entry in the PDF', () {
+    expect(
+      vaultEntryIn([
+        JournalModel(id: 'a', json: '[]', timestamp: now),
+        JournalModel(id: 'v', json: '[]', timestamp: now, privacyLevel: 2),
+      ]),
+      'v',
+    );
+    expect(
+      vaultEntryIn([JournalModel(id: 'a', json: '[]', timestamp: now)]),
+      isNull,
+    );
   });
 }

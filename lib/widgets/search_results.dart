@@ -1,3 +1,4 @@
+import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/mood/mood_picker.dart';
@@ -178,6 +179,15 @@ class SearchFilterBar extends StatelessWidget {
             f.pinned,
             (v) => f.copyWith(pinned: v),
           ),
+          // * Locked vault entries aren't searchable, so no chip then,
+          // * unless it is still on and needs turning off.
+          if (VaultService.instance.isUnlocked || f.vaultOnly)
+            toggle(
+              'Vault',
+              Icons.lock_outline,
+              f.vaultOnly,
+              (v) => f.copyWith(vaultOnly: v),
+            ),
         ],
       ),
     );

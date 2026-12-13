@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:chirp_journal/widgets/vault/vault_media_gate.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/services/routes.dart';
@@ -158,11 +159,15 @@ class _JournalCarouselState extends State<JournalCarousel> {
                             width: double.infinity,
                             height: double.infinity,
                           )
-                        : Image.file(
-                            File(mediaPath),
-                            fit: BoxFit.cover,
-                            width: double.infinity,
-                            height: double.infinity,
+                        : VaultMediaGate(
+                            path: mediaPath,
+                            spinnerSize: 24,
+                            builder: (_) => Image.file(
+                              File(mediaPath),
+                              fit: BoxFit.cover,
+                              width: double.infinity,
+                              height: double.infinity,
+                            ),
                           ),
                   );
                 } else if (mediaType == MediaType.video) {

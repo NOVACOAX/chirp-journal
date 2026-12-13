@@ -1,3 +1,6 @@
+import 'package:chirp_journal/screens/vault/vault_flows.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
+import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/entry_lookup.dart';
@@ -84,8 +87,8 @@ Iterable<String> knownPeople(Iterable<JournalModel> entries) {
   return sorted;
 }
 
-/// Tea entries already asked about this session (kept, kept private or
-/// dismissed), so leaving one again doesn't ask twice.
+/// Tea entries already asked about this session (kept, kept in the vault
+/// or dismissed), so leaving one again doesn't ask twice.
 final Set<String> _answered = {};
 
 @visibleForTesting
@@ -94,9 +97,10 @@ void resetTeaAnswers() => _answered.clear();
 /// Records that [id] has been asked about.
 void markTeaAnswered(String id) => _answered.add(id);
 
-/// Whether closing [entry] should ask **Keep it** / **Keep it private**:
-/// a tea entry made this session, still private, with something in it,
-/// not asked yet, and "Always keep tea private" off.
+/// Whether closing [entry] should ask **Keep it** / **Keep it in the
+/// vault**: a tea entry made this session, still waiting for the vault,
+/// with something in it, not asked yet, and "Always put tea in the vault"
+/// off.
 bool shouldAskToKeepTea(JournalModel entry, {required bool alwaysPrivate}) {
   final id = entry.id;
   if (alwaysPrivate || id == null || !entry.isTea) return false;
@@ -106,10 +110,10 @@ bool shouldAskToKeepTea(JournalModel entry, {required bool alwaysPrivate}) {
 }
 
 /// What to do with a new tea entry.
-enum TeaChoice { keep, keepPrivate }
+enum TeaChoice { keep, keepInVault }
 
-/// Asks whether a new tea entry shows on Home or stays private. Null when
-/// dismissed, which leaves it private.
+/// Asks whether a new tea entry shows on Home or goes in the vault. Null
+/// when dismissed, which means the vault.
 Future<TeaChoice?> showTeaKeepSheet(BuildContext context) {
   return showModalBottomSheet<TeaChoice>(
     context: context,
@@ -125,7 +129,11 @@ Future<TeaChoice?> showTeaKeepSheet(BuildContext context) {
           mainAxisSize: MainAxisSize.min,
           children: [
             row(Icons.check, 'Keep it', TeaChoice.keep),
-            row(Icons.lock_outline, 'Keep it private', TeaChoice.keepPrivate),
+            row(
+              Icons.lock_outline,
+              'Keep it in the vault',
+              TeaChoice.keepInVault,
+            ),
             const SizedBox(height: 8),
           ],
         ),
@@ -141,23 +149,44 @@ Future<void> keepTea(JournalModel entry) async {
   await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
 }
 
-/// Asks about tea entry [entryId] when [shouldAskToKeepTea] says so.
+/// **Keep it in the vault**: [entry] stays waiting and is sealed once no
+/// editor shows it. With no vault yet, setup comes first; backing out of
+/// it keeps the tea in the journal, so nothing is hidden without a vault.
+Future<void> keepTeaInVault(JournalModel entry) async {
+  if (entry.id != null) markTeaAnswered(entry.id!);
+  if (await ensureVaultSetUp()) return;
+  await keepTea(entry);
+  DialogHelper.infoSnackBar(body: 'Kept in your journal');
+}
+
+/// Asks about new tea entry [entryId]: Keep it, or the vault (also when
+/// dismissed). With "Always put tea in the vault" on, the vault without
+/// asking.
 Future<void> maybeAskToKeepTea(BuildContext context, String entryId) async {
   final entry = findEntry(entryId);
-  if (entry == null ||
-      !shouldAskToKeepTea(
-        entry,
-        alwaysPrivate: appData.value.alwaysPrivateTea,
-      )) {
+  if (entry == null || !shouldAskToKeepTea(entry, alwaysPrivate: false)) {
     return;
   }
   markTeaAnswered(entryId);
-  final choice = await showTeaKeepSheet(context);
-  if (choice == TeaChoice.keep) await keepTea(entry);
+  final vault = VaultService.instance;
+  // * Not sealed while the writer decides.
+  vault.hold(entryId);
+  try {
+    final choice = appData.value.alwaysPrivateTea
+        ? TeaChoice.keepInVault
+        : await showTeaKeepSheet(context);
+    if (choice == TeaChoice.keep) {
+      await keepTea(entry);
+    } else {
+      await keepTeaInVault(entry);
+    }
+  } finally {
+    vault.release(entryId);
+  }
 }
 
 /// Called as the user leaves entry [entryId] on a phone: a new tea entry
-/// asks whether to keep it private, then the usual mood prompt.
+/// asks whether to keep it in the vault, then the usual mood prompt.
 Future<void> askOnLeavingNewEntry(BuildContext context, String entryId) async {
   if (entryId.isEmpty) return;
   await maybeAskToKeepTea(context, entryId);

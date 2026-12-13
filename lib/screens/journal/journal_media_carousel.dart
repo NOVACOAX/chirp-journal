@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
+import 'package:chirp_journal/services/external_activity.dart';
+import 'package:chirp_journal/widgets/vault/vault_media_gate.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
+import 'package:chirp_journal/services/vault/vault_entries.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/services/functions.dart';
@@ -49,8 +53,36 @@ class _MediaCarouselState extends State<MediaCarousel> {
       ? 0
       : widget.startAt.clamp(0, widget.mediaList.length - 1);
 
+  /// Locking the vault closes the viewer when it shows vault media.
+  VaultEditor? _vaultViewer;
+
+  @override
+  void initState() {
+    super.initState();
+    final vaultId = widget.mediaList
+        .map((m) => m['entryId'])
+        .whereType<String>()
+        .where(VaultEntries.contains)
+        .firstOrNull;
+    if (vaultId != null) {
+      _vaultViewer = VaultEditor(vaultId, flush: () {}, close: _closeViewer);
+      VaultService.instance.addEditor(_vaultViewer!);
+    }
+  }
+
+  void _closeViewer() {
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    if (!route.isCurrent) navigator.popUntil((r) => r == route);
+    navigator.pop();
+  }
+
   @override
   void dispose() {
+    final viewer = _vaultViewer;
+    if (viewer != null) VaultService.instance.removeEditor(viewer);
     _pages.dispose();
     super.dispose();
   }
@@ -96,7 +128,11 @@ class _MediaCarouselState extends State<MediaCarousel> {
                   ),
                   fit: BoxFit.contain,
                 )
-              : Image.file(File(media['path']), fit: BoxFit.contain),
+              : VaultMediaGate(
+                  path: media['path'],
+                  builder: (_) =>
+                      Image.file(File(media['path']), fit: BoxFit.contain),
+                ),
         ),
       );
     }
@@ -105,11 +141,19 @@ class _MediaCarouselState extends State<MediaCarousel> {
       return ZoomableMedia(
         doubleTapZoom: false,
         onZoomChanged: _onZoomChanged,
-        child: Center(child: VideoPlayerWidget(link: media['path'])),
+        child: Center(
+          child: VaultMediaGate(
+            path: media['path'],
+            builder: (_) => VideoPlayerWidget(link: media['path']),
+          ),
+        ),
       );
     }
     if (type == MediaType.audio) {
-      return AudioPlayerWidget(link: media['path']);
+      return VaultMediaGate(
+        path: media['path'],
+        builder: (_) => AudioPlayerWidget(link: media['path']),
+      );
     }
     return const SizedBox();
   }
@@ -179,9 +223,11 @@ class _MediaCarouselState extends State<MediaCarousel> {
                     widget.mediaList[currentIndex.value]['path'],
                   );
                 } else if (value == 'share') {
-                  Share.shareXFiles([
-                    XFile(widget.mediaList[currentIndex.value]['path']),
-                  ], subject: 'Journal Entry: ${widget.title}');
+                  ExternalActivity.run(
+                    () => Share.shareXFiles([
+                      XFile(widget.mediaList[currentIndex.value]['path']),
+                    ], subject: 'Journal Entry: ${widget.title}'),
+                  );
                 } else if (value == 'delete') {
                   bool prompted = false;
                   await Get.dialog(

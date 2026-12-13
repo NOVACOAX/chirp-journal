@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/screens/vault/vault_flows.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/widgets/pdf/pdf_options_sheet.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/shared/variables.dart';
@@ -46,8 +48,16 @@ class _ImportExportScreenState extends State<ImportExportScreen> {
                 style: Get.theme.textTheme.bodyLarge,
               ),
               onTap: () async {
+                // * Vault entries go in only if the writer ticks them in,
+                // * and only while the vault is open.
+                var includeVault = false;
+                if (VaultService.instance.isUnlocked) {
+                  final answer = await askIncludeVault(context);
+                  if (answer == null) return;
+                  includeVault = answer;
+                }
                 DialogHelper.showLoading('Creating .zip file');
-                await AppFunctions().exportJournal();
+                await AppFunctions().exportJournal(includeVault: includeVault);
               },
             ),
             ListTile(
