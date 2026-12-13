@@ -1,3 +1,4 @@
+import 'package:chirp_journal/widgets/vault/vault_button.dart';
 import 'package:chirp_journal/widgets/profile_image.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/widgets/search_results.dart';
@@ -433,6 +434,7 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                       icon: const Icon(Icons.search),
                     ),
                   ),
+                const VaultButton(),
                 const SizedBox(width: 4),
                 Tooltip(
                   message: 'Account',

@@ -9,6 +9,7 @@ import 'package:chirp_journal/screens/settings/appearance.dart';
 import 'package:chirp_journal/screens/settings/notifications.dart';
 import 'package:chirp_journal/screens/settings/security.dart';
 import 'package:chirp_journal/screens/settings/user.dart';
+import 'package:chirp_journal/screens/settings/vault_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -76,6 +77,8 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           return const UserScreen();
                         case 'security':
                           return const SecurityScreen();
+                        case 'vault':
+                          return const VaultSettingsScreen();
                         case 'notifications':
                           return const NotificationScreen();
                         case 'appearance':
@@ -262,6 +265,16 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                         selectedPageValue: 'security',
                         onTap: () {
                           selectedPage.value = 'security';
+                          setState(() {});
+                        },
+                        selectedPage: selectedPage,
+                      ),
+                      CustomListTile(
+                        leadingIcon: Icons.lock_outline,
+                        title: 'Vault',
+                        selectedPageValue: 'vault',
+                        onTap: () {
+                          selectedPage.value = 'vault';
                           setState(() {});
                         },
                         selectedPage: selectedPage,

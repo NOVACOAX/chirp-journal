@@ -10,7 +10,7 @@ import 'package:chirp_journal/screens/home/home.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/screens/main_wrapper.dart';
 import 'package:chirp_journal/screens/moods/moods_screen.dart';
-import 'package:chirp_journal/screens/private/private_screen.dart';
+import 'package:chirp_journal/screens/settings/vault_settings.dart';
 import 'package:chirp_journal/screens/clips/clips_screen.dart';
 import 'package:chirp_journal/widgets/clips/movie_sheet.dart';
 import 'package:chirp_journal/screens/prompts/prompts_screen.dart';
@@ -56,7 +56,7 @@ class RouteClass {
   static String moods = '/moods';
   static String prompts = '/prompts';
   static String clips = '/clips';
-  static String private = '/private';
+  static String vaultSettings = '/vaultSettings';
   static String rant = '/rant';
   static String streaks = '/streaks';
 
@@ -188,8 +188,8 @@ class RouteClass {
       transition: Transition.rightToLeft,
     ),
     GetPage(
-      name: private,
-      page: () => const PrivateScreen(),
+      name: vaultSettings,
+      page: () => const VaultSettingsScreen(),
       middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.rightToLeft,
     ),
