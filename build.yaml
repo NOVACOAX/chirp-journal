@@ -1,0 +1,13 @@
+# hive_generator 2.0.1 parses every file it runs on with an old Dart
+# analyzer that doesn't know newer syntax (null-aware elements like
+# `[?value]`), and fails the whole build on the first file that uses it.
+# Only the models carry @HiveType, so it only needs to see them.
+targets:
+  $default:
+    builders:
+      hive_generator:hive_generator:
+        generate_for:
+          - lib/models/**.dart
+      source_gen:combining_builder:
+        generate_for:
+          - lib/models/**.dart
