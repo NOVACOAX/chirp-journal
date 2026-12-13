@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:isolate';
 
+import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/config/local_auth.dart';
 import 'package:client_information/client_information.dart';
 import 'package:dynamic_color/dynamic_color.dart';
@@ -159,6 +160,12 @@ class MyApp extends StatelessWidget {
             showPerformanceOverlay: false,
             getPages: RouteClass.routes,
             home: const MainWrapper(),
+            // * Any touch restarts the vault's idle lock timer.
+            builder: (context, child) => Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) => VaultService.instance.touch(),
+              child: child,
+            ),
           );
         });
       },

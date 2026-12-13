@@ -23,6 +23,7 @@ import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/services/vault/vault_entries.dart';
 import 'package:chirp_journal/services/vault/vault_media.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/shared/theme_settings.dart';
 import 'package:chirp_journal/shared/variables.dart';
 
@@ -82,6 +83,9 @@ class UserController extends GetxController {
       // * Open the journal box and register the controller before showing
       // * the home screen; its widgets read both immediately.
       _openUid = user.uid;
+      // * First: switching accounts locks the last one's vault while its
+      // * journal box is still open.
+      await VaultService.instance.open(user.uid);
       await AppFunctions().initializeJournalBox(user.uid);
       await LetGoLog.instance.open(user.uid);
       await StreakService.instance.open(user.uid);
@@ -149,6 +153,9 @@ class UserController extends GetxController {
 
   /// The `clear` function resets user data and closes the journal box in a Dart application.
   Future<void> clear() async {
+    // * Locks the vault (saving open vault editors and deleting decrypted
+    // * media) while the journal is still open.
+    await VaultService.instance.close();
     userListener?.cancel();
     _accounts.linkedServer.value = null;
     userData.value = UserModel();
@@ -451,6 +458,8 @@ class JournalEntriesController extends GetxController {
       }
       entries.updatedAt = DateTime.now();
       await journalBox.put(entries.id, entries);
+      // * Sealed in a moment if the vault is open and nothing holds it.
+      if (entries.waitingForVault) VaultService.instance.waitingEntrySaved();
     } else if (entries is List<JournalModel>) {
       // * Bulk writes come from imports and restores. They keep the
       // * `updatedAt` they arrived with so sync can compare them later.

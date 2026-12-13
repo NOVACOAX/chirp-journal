@@ -308,6 +308,35 @@ class VaultEntries {
     });
   }
 
+  /// Moves [stub], sealed by a retired vault whose key [old] opens, into
+  /// this vault: decrypts its media with [old], seals it again with this
+  /// vault's key, then deletes the old encrypted files.
+  static Future<void> adoptStub(JournalCipher old, JournalModel stub) async {
+    final cipher = _c;
+    final opened = await openPayload(old, stub);
+    for (final m in opened.media.entries) {
+      final target = vaultMediaFile(m.value.kind, m.key)!;
+      if (await target.exists()) continue;
+      final source = vaultMediaFile(m.value.kind, m.value.enc)!;
+      await DecryptedMedia.track(m.key, m.value.kind);
+      final part = File('${target.path}.vaultpart');
+      try {
+        await old.decryptFile(source, part);
+        await part.rename(target.path);
+      } catch (e) {
+        await _deleteQuietly(part);
+        rethrow;
+      }
+    }
+    if (!identical(cipher, _cipher)) throw StateError('The vault locked');
+    await sealWaiting(opened.entry);
+    _otherVaultStubs.remove(stub.id);
+    for (final m in opened.media.values) {
+      final enc = vaultMediaFile(m.kind, m.enc);
+      if (enc != null) await _deleteQuietly(enc);
+    }
+  }
+
   /// Deletes the opened entry [id]: its plain and encrypted media, then
   /// tombstones the stub.
   static Future<void> delete(String id) => _serial(id, () async {
