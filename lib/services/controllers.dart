@@ -21,6 +21,7 @@ import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/services/sync/sync_service.dart';
+import 'package:chirp_journal/services/vault/vault_media.dart';
 import 'package:chirp_journal/shared/theme_settings.dart';
 import 'package:chirp_journal/shared/variables.dart';
 
@@ -198,6 +199,9 @@ class JournalEntriesController extends GetxController {
     // * Here, not in main(): it needs the box's entries. Queued before any
     // * rant a quick action opens below can track new media.
     DraftEntries.sweepOnStart(journalBox.values);
+    // * Plain copies of vault media left behind if the app was killed
+    // * while the vault was unlocked.
+    _sweepDecryptedVaultMedia();
     // * Media no journal on this phone lists any more. A day's grace keeps
     // * files just added to an entry that isn't saved yet.
     deleteUnusedMedia(
@@ -206,6 +210,22 @@ class JournalEntriesController extends GetxController {
     // * A notification tap or quick action may be waiting for the journal.
     AppActions.journalReady();
     _sync?.journalOpened();
+  }
+
+  Future<void> _sweepDecryptedVaultMedia() async {
+    try {
+      final uid = Get.isRegistered<AccountService>()
+          ? AccountService.instance.uid
+          : null;
+      final path = journalBox.path;
+      if (uid == null || path == null) return;
+      await DecryptedMedia.sweepOnStart(
+        uid,
+        keep: await mediaInUseOnPhone(File(path).parent),
+      );
+    } catch (e) {
+      debugPrint('Could not sweep decrypted vault media: $e');
+    }
   }
 
   /// Rebuilds the entry lists from the box, newest first: every live entry
@@ -329,6 +349,7 @@ class JournalEntriesController extends GetxController {
       if (root == null || root.isEmpty || !journalBox.isOpen) return;
       final inUse = await mediaInUseOnPhone(
         File(journalBox.path!).parent,
+        // Task 5: add the opened vault entries.
         extra: DraftEntries.all,
       );
       final deleted = await deleteUnusedMediaFiles(
