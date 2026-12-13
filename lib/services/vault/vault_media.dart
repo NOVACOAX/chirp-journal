@@ -236,6 +236,9 @@ class VaultMediaQueue {
     _pump();
   }
 
+  /// Whether the queue was started and not cancelled since.
+  static bool get isRunning => _cipher != null;
+
   /// Whether [plain] is vault media not decrypted yet.
   static bool isPending(String plain) => _pending.containsKey(plain);
 

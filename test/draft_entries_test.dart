@@ -322,7 +322,6 @@ void main() {
       Get.reset();
       allJournalEntries.clear();
       journalEntriesList.clear();
-      privateEntriesList.clear();
       compiledJournalEntriesList.clear();
       await Hive.deleteFromDisk();
       await Hive.close();

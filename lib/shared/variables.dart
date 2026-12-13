@@ -18,21 +18,20 @@ late SharedPreferences sharedPreferences;
 // late Box<UserModel> userDataBox;
 
 ClientInformation? clientInformation;
-// * Every live entry, private ones included, newest first. Use it for
-// * lookups by id, export and the streak.
+// * Every live entry, newest first: entries waiting for the vault and
+// * sealed vault stubs too (or, while the vault is unlocked, the opened
+// * vault entries in place of their stubs). Use it for lookups by id and
+// * the streak; check `hiddenByVault` before showing anything from it.
 final RxList<JournalModel> allJournalEntries = <JournalModel>[].obs;
 
-// * Live entries that aren't private (privacyLevel == 0), newest first.
-// * Home, Media, Calendar and search read this, so private entries stay
-// * out of them.
+// * Live entries nothing hides (`!hiddenByVault`), no clips, newest first:
+// * opened vault entries are in it only while the vault is unlocked.
+// * Home, Media, Calendar and search read this.
 final RxList<JournalModel> journalEntriesList = <JournalModel>[].obs;
-
-// * Live private entries (privacyLevel > 0), newest first.
-final RxList<JournalModel> privateEntriesList = <JournalModel>[].obs;
 
 /// Live One second a day clips, newest first. They are in
 /// [allJournalEntries] (streaks, backup, `findEntry`) but never in
-/// [journalEntriesList] or [privateEntriesList].
+/// [journalEntriesList].
 final RxList<JournalModel> clipEntriesList = <JournalModel>[].obs;
 
 // * Bumped whenever the entry lists are rebuilt or a draft changes. Watch

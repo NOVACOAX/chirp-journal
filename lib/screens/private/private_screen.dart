@@ -126,7 +126,7 @@ class _PrivateScreenState extends State<PrivateScreen>
 
   Widget _list(ThemeData theme) {
     return Obx(() {
-      final entries = privateEntriesList.toList();
+      final entries = allJournalEntries.where((e) => e.hiddenByVault).toList();
       return ListView(
         children: [
           Padding(

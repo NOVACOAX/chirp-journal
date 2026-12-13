@@ -124,17 +124,18 @@ void main() {
       Get.reset();
       allJournalEntries.clear();
       journalEntriesList.clear();
-      privateEntriesList.clear();
       compiledJournalEntriesList.clear();
       await Hive.deleteFromDisk();
       await Hive.close();
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
 
-    test('splits live entries into all, visible and private', () {
+    test('splits live entries into all and visible; waiting ones hidden', () {
       expect(allJournalEntries.map((e) => e.id), ['p', 'b', 'a']);
       expect(journalEntriesList.map((e) => e.id), ['b', 'a']);
-      expect(privateEntriesList.map((e) => e.id), ['p']);
+      expect(allJournalEntries.where((e) => e.hiddenByVault).map((e) => e.id), [
+        'p',
+      ]);
     });
 
     test('findEntry finds private entries but not tombstones', () {
@@ -170,7 +171,9 @@ void main() {
 
       expect(journalBox.get('p')!.json, '[{"insert":"edited\\n"}]');
       expect(journalEntriesList.map((e) => e.id), ['b', 'a']);
-      expect(privateEntriesList.map((e) => e.id), ['p']);
+      expect(allJournalEntries.where((e) => e.hiddenByVault).map((e) => e.id), [
+        'p',
+      ]);
       expect(findEntry('p')!.json, '[{"insert":"edited\\n"}]');
     });
 
@@ -180,7 +183,10 @@ void main() {
 
       expect(allJournalEntries.map((e) => e.id), ['q', 'p', 'b', 'a']);
       expect(journalEntriesList.map((e) => e.id), ['b', 'a']);
-      expect(privateEntriesList.map((e) => e.id), ['q', 'p']);
+      expect(allJournalEntries.where((e) => e.hiddenByVault).map((e) => e.id), [
+        'q',
+        'p',
+      ]);
     });
   });
 }

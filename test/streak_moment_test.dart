@@ -217,7 +217,6 @@ void main() {
     NewEntries.clearAll();
     allJournalEntries.clear();
     journalEntriesList.clear();
-    privateEntriesList.clear();
     compiledJournalEntriesList.clear();
     selectedEntryId.value = '';
     await Hive.close();

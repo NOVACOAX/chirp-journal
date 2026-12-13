@@ -21,6 +21,7 @@ import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/services/sync/sync_service.dart';
+import 'package:chirp_journal/services/vault/vault_entries.dart';
 import 'package:chirp_journal/services/vault/vault_media.dart';
 import 'package:chirp_journal/shared/theme_settings.dart';
 import 'package:chirp_journal/shared/variables.dart';
@@ -229,35 +230,48 @@ class JournalEntriesController extends GetxController {
   }
 
   /// Rebuilds the entry lists from the box, newest first: every live entry
-  /// in [allJournalEntries], then split into [journalEntriesList] (not
-  /// private), [privateEntriesList] and [clipEntriesList].
+  /// in [allJournalEntries] (a vault stub replaced by its opened entry
+  /// while the vault is unlocked), then split into [journalEntriesList]
+  /// (nothing hidden by the vault, no clips) and [clipEntriesList].
   void updateJournalEntriesList() {
     if (kDebugMode) {
       print('Called updateJournalEntriesList !!!');
     }
     // * Tombstones stay in the box but never reach the UI, search or export.
-    final List<JournalModel> entries = liveEntries(journalBox.values);
+    final live = liveEntries(journalBox.values);
+    // * Stubs that arrived (or changed) by sync while the vault is open.
+    final toOpen = VaultEntries.reconcile(live);
+    if (toOpen.isNotEmpty) {
+      VaultEntries.openAll(toOpen).then((_) {
+        if (!isClosed) updateJournalEntriesList();
+      });
+    }
+    final List<JournalModel> entries = [
+      for (final entry in live)
+        if (entry.isVaultStub && VaultEntries.contains(entry.id!))
+          VaultEntries.get(entry.id!)!
+        else
+          entry,
+    ];
     entries.sort(compareEntriesNewestFirst);
     allJournalEntries.value = entries;
     journalEntriesList.value = [
       for (final entry in entries)
-        if (!entry.isPrivate && !entry.isClip) entry,
-    ];
-    privateEntriesList.value = [
-      for (final entry in entries)
-        if (entry.isPrivate && !entry.isClip) entry,
+        if (!entry.hiddenByVault && !entry.isClip) entry,
     ];
     clipEntriesList.value = [
       for (final entry in entries)
         if (entry.isClip) entry,
     ];
     entryRevision.value++;
-    // * Built from journalEntriesList, so private labels and places stay
-    // * out of the drawer.
+    // * Built from journalEntriesList, so labels and places of hidden
+    // * entries stay out of the drawer.
     compiledJournalEntriesList.value = AppFunctions().compileJournalEntries();
     // * Covers new photos, zip imports and Drive restores: anything that
     // * lands in the box gets its thumbnail made off the scroll path.
-    AppFunctions().warmThumbnails(entries);
+    // * Not for vault entries: their thumbnails are made only when shown,
+    // * and deleted on lock.
+    AppFunctions().warmThumbnails(entries.where((e) => e.privacyLevel == 0));
     _scheduleSearchIndexRebuild();
     NotificationService.instance.scheduleReschedule();
     HomeWidgetSync.refresh();
@@ -306,6 +320,16 @@ class JournalEntriesController extends GetxController {
       return;
     }
 
+    // * An opened vault entry: its plain and encrypted media go, and the
+    // * stub becomes a tombstone.
+    if (VaultEntries.contains(id)) {
+      await VaultEntries.delete(id);
+      _sync?.scheduleSoon();
+      updateJournalEntriesList();
+      AppFunctions().getConsecutiveDaysWithEntries(allJournalEntries);
+      return;
+    }
+
     // * Retrieve the entry to get the media lists
     final entry = journalBox.get(id);
     if (entry == null || entry.isDeleted) return;
@@ -349,8 +373,8 @@ class JournalEntriesController extends GetxController {
       if (root == null || root.isEmpty || !journalBox.isOpen) return;
       final inUse = await mediaInUseOnPhone(
         File(journalBox.path!).parent,
-        // Task 5: add the opened vault entries.
-        extra: DraftEntries.all,
+        // * Opened vault entries list the plain copies decrypted for them.
+        extra: [...DraftEntries.all, ...VaultEntries.all],
       );
       final deleted = await deleteUnusedMediaFiles(
         mediaRoot: Directory('$root/media'),
@@ -413,6 +437,18 @@ class JournalEntriesController extends GetxController {
         DraftEntries.update(entries);
         return;
       }
+      // * An opened vault entry is re-sealed into its stub.
+      if (entries.id != null && VaultEntries.contains(entries.id!)) {
+        await VaultEntries.save(entries);
+        _sync?.scheduleSoon();
+        return;
+      }
+      // * A vault entry saved after the vault locked (its text was sealed
+      // * at lock): never write it in the clear.
+      if (entries.inVault && entries.sealed == null) {
+        debugPrint('Dropped a save of a vault entry while locked');
+        return;
+      }
       entries.updatedAt = DateTime.now();
       await journalBox.put(entries.id, entries);
     } else if (entries is List<JournalModel>) {
@@ -424,6 +460,10 @@ class JournalEntriesController extends GetxController {
         for (var entry in entries)
           if (entry.id != null) entry.id!: entry,
       };
+      // * Vault entries in the clear come back waiting for the vault.
+      for (final entry in entriesMap.values) {
+        if (entry.inVault && entry.sealed == null) entry.privacyLevel = 1;
+      }
       await journalBox.putAll(entriesMap);
       bulkWrite = true;
     } else {
@@ -475,6 +515,28 @@ class JournalEntriesController extends GetxController {
         }
       }
       DraftEntries.update(draft);
+      return;
+    }
+
+    final opened = VaultEntries.get(entryId);
+    if (opened != null) {
+      for (final media in mediaList) {
+        for (final MapEntry(key: type, value: fileName) in media.entries) {
+          final kind = Filetype.values.byName(type.name);
+          final file = vaultMediaFile(kind, fileName);
+          if (file != null) await deleteMediaAndDerived(file, kind);
+          switch (type) {
+            case MediaType.image:
+              opened.images = [...?opened.images]..remove(fileName);
+            case MediaType.video:
+              opened.videos = [...?opened.videos]..remove(fileName);
+            case MediaType.audio:
+              opened.audio = [...?opened.audio]..remove(fileName);
+          }
+        }
+      }
+      await VaultEntries.save(opened);
+      _sync?.scheduleSoon();
       return;
     }
 

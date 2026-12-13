@@ -77,7 +77,6 @@ class JournalHarness {
     NewEntries.clearAll();
     allJournalEntries.clear();
     journalEntriesList.clear();
-    privateEntriesList.clear();
     compiledJournalEntriesList.clear();
     await journalBox.close();
     await appDataBox.close();

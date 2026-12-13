@@ -118,7 +118,6 @@ void main() {
     await LetGoLog.instance.close();
     allJournalEntries.clear();
     journalEntriesList.clear();
-    privateEntriesList.clear();
     compiledJournalEntriesList.clear();
     selectedEntryId.value = '';
     await journalBox.close();
@@ -300,7 +299,10 @@ void main() {
       expect(kept.json, contains('Still cross about it'));
       expect(DraftEntries.isDraft(kept.id!), isFalse);
       expect(journalEntriesList.map((e) => e.id), isNot(contains(kept.id)));
-      expect(privateEntriesList.map((e) => e.id), contains(kept.id));
+      expect(
+        allJournalEntries.where((e) => e.hiddenByVault).map((e) => e.id),
+        contains(kept.id),
+      );
       expect(LetGoLog.instance.times, isEmpty);
       expect(find.byType(RantPage), findsNothing);
       await drainTimers(tester);

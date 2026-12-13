@@ -40,10 +40,6 @@ class _FakeEntries extends JournalEntriesController {
       for (final e in allJournalEntries)
         if (!e.isPrivate) e,
     ];
-    privateEntriesList.value = [
-      for (final e in allJournalEntries)
-        if (e.isPrivate) e,
-    ];
   }
 }
 
@@ -89,13 +85,13 @@ void main() {
     entries =
         Get.put<JournalEntriesController>(_FakeEntries(), permanent: true)
             as _FakeEntries;
+    // * Newest first, as the controller keeps it.
     allJournalEntries.assignAll([
+      _entry('p2', 'Newer secret', DateTime(2026, 12, 8, 9), privacy: 1),
       _entry('a', 'Open one', DateTime(2026, 12, 7, 9)),
       _entry('p1', 'Older secret', DateTime(2026, 12, 6, 9), privacy: 1),
-      _entry('p2', 'Newer secret', DateTime(2026, 12, 8, 9), privacy: 1),
     ]);
-    journalEntriesList.value = [allJournalEntries[0]];
-    privateEntriesList.value = [allJournalEntries[2], allJournalEntries[1]];
+    journalEntriesList.value = [allJournalEntries[1]];
     selectedEntryId.value = '';
     appData.value = AppData();
   });
@@ -105,7 +101,6 @@ void main() {
     NewEntries.clearAll();
     journalEntriesList.clear();
     allJournalEntries.clear();
-    privateEntriesList.clear();
     selectedEntryId.value = '';
   });
 
@@ -339,7 +334,7 @@ void main() {
     });
 
     testWidgets('shows an empty note when nothing is private', (tester) async {
-      privateEntriesList.clear();
+      allJournalEntries.removeWhere((e) => e.hiddenByVault);
       await show(tester, () async => PrivateAuthResult.ok);
       expect(find.text('No private entries yet.'), findsOneWidget);
     });
@@ -386,7 +381,10 @@ void main() {
       expect(entries.savedEntries.last.id, 'a');
       expect(entries.savedEntries.last.privacyLevel, 1);
       expect(journalEntriesList, isEmpty);
-      expect(privateEntriesList.map((e) => e.id), contains('a'));
+      expect(
+        allJournalEntries.where((e) => e.hiddenByVault).map((e) => e.id),
+        contains('a'),
+      );
     });
 
     testWidgets('makes a private entry not private again', (tester) async {
@@ -394,7 +392,10 @@ void main() {
       await choose(tester, 'Make not private');
       expect(entries.savedEntries.last.privacyLevel, 0);
       expect(journalEntriesList.map((e) => e.id), contains('p1'));
-      expect(privateEntriesList.map((e) => e.id), isNot(contains('p1')));
+      expect(
+        allJournalEntries.where((e) => e.hiddenByVault).map((e) => e.id),
+        isNot(contains('p1')),
+      );
     });
 
     testWidgets('private pinned entries count toward the pin limit', (
