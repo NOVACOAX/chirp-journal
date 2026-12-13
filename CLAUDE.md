@@ -57,7 +57,7 @@ Keep the version in the release commit only, not mixed into feature commits.
 - **SharedPreferences** — lightweight flags (e.g. `appSecurity` biometric lock).
 - **GetStorage** — used for theme/misc settings.
 - **Cloud Firestore** — user profiles (`users/{uid}`) and feedback. Journal entries are NOT stored in Firestore.
-- **Sync** — `lib/services/sync/`. `SyncEngine` merges the journal with any `SyncBackend` (last writer wins by `updatedAt`, tombstones, media by MD5). Backends: Google Drive `appDataFolder` (`drive_sync_backend.dart`, unencrypted) and the self-hosted server (`server_sync_backend.dart`, end-to-end encrypted by `journal_crypto.dart`; server lives in the sibling `chirp-journal-server` repo). Either or both can be on. The Drive folder belongs to the Google account, so `owner.json` in it names the Chirp account that may sync with it (`DriveSyncBackend.claim`), and signing out of Chirp signs out of Google. `SyncService` triggers runs and holds status; bookkeeping is in the Hive box `sync_state_<uid>`, the server session in `flutter_secure_storage`. Anything that changes an entry outside `JournalEntriesController` must bump `updatedAt` or sync won't send it. The let-go log (`lib/services/let_go_log.dart`) syncs as one extra record, `stats-letgo`, merged as a set union of times; older app versions skip it. Earned badges sync the same way as `stats-badges` (a union keeping the earliest time of each id). One second a day clips are ordinary entries with `kind: 'clip'` and their video in `videos`, so they sync like any entry; they're kept out of `journalEntriesList` in their own `clipEntriesList`.
+- **Sync** — `lib/services/sync/`. `SyncEngine` merges the journal with any `SyncBackend` (last writer wins by `updatedAt`, tombstones, media by MD5). Backends: Google Drive `appDataFolder` (`drive_sync_backend.dart`, unencrypted) and the self-hosted server (`server_sync_backend.dart`, end-to-end encrypted by `journal_crypto.dart`; server lives in the sibling `chirp-journal-server` repo). Either or both can be on. The Drive folder belongs to the Google account, so `owner.json` in it names the Chirp account that may sync with it (`DriveSyncBackend.claim`), and signing out of Chirp signs out of Google. `SyncService` triggers runs and holds status; bookkeeping is in the Hive box `sync_state_<uid>`, the server session in `flutter_secure_storage`. Anything that changes an entry outside `JournalEntriesController` must bump `updatedAt` or sync won't send it. The let-go log (`lib/services/let_go_log.dart`) syncs as one extra record, `stats-letgo`, merged as a set union of times; older app versions skip it. Earned badges sync the same way as `stats-badges` (a union keeping the earliest time of each id). One second a day clips are ordinary entries with `kind: 'clip'` and their video in `videos`, so they sync like any entry; they're kept out of `journalEntriesList` in their own `clipEntriesList`. Vault entries sync as sealed stubs (`privacyLevel = 2`, the entry in `sealed`) that merge without the vault key, and the vault's wrapped keys sync as one `vault-key` record; waiting entries (`privacyLevel = 1`) never sync.
 
 **Firebase region**: Cloud Functions are configured for `europe-west1` (`lib/services/auth.dart`).
 
@@ -83,8 +83,8 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/widgets/mood/` | Mood UI: `MoodFace` (Nib on a tinted chip), `MoodPicker` (faces + feeling chips), `showMoodSheet`, the new-entry prompt (`maybeAskForMood`, `shouldAskForMood`) and the two-pane `MoodInlineCard` |
 | `lib/services/new_entries.dart` | `NewEntries`: in-memory ids of entries made this session, so leaving one asks for a mood once; cleared when the editor closes |
 | `lib/services/backgrounds.dart` | `moodScene(entry, settingOn:)`: which mood background an entry gets, or none (`backgroundId == 'none'` switches it off) |
-| `lib/services/draft_entries.dart` | `DraftEntries`: a rant lives here in memory until the writer picks Keep it, Keep it private or Let it go. Tracks media added during the rant so Let it go can delete it. `JournalEntriesController.saveEntriesToLocalStorage` sends draft ids here, never to Hive. |
-| `lib/services/entry_lookup.dart` | `findEntry(id)`: finds an entry by id, drafts first, then every live entry including private ones. Use it instead of searching `journalEntriesList`. |
+| `lib/services/draft_entries.dart` | `DraftEntries`: a rant lives here in memory until the writer picks Keep it, Keep it in the vault or Let it go. Tracks media added during the rant so Let it go can delete it. `JournalEntriesController.saveEntriesToLocalStorage` sends draft ids here, never to Hive. |
+| `lib/services/entry_lookup.dart` | `findEntry(id)`: finds an entry by id, drafts first, then opened vault entries, then every saved entry including waiting ones and stubs. Use it instead of searching `journalEntriesList`. |
 | `lib/services/media_cleanup.dart` | Deletes media files no journal on the phone lists (every account's box, open drafts). Runs when the journal opens (files over a day old) and after an import. |
 | `lib/services/streaks.dart` | `computeStreak(written, now)` and `StreakState`: pure-Dart streak rule (written days, freezes, repair, longest streak) worked out from the entries each time. No streak state is synced. |
 | `lib/services/badges.dart` | `BadgeKind`/`BadgeTier`, thresholds, `badgeCounts`, `badgeId`, and `mergeEarned`. Pure Dart. |
@@ -94,11 +94,13 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/screens/streaks/` | `StreaksScreen` (`/streaks`): streak, freezes, month calendar, badge grid; and the full-screen moment page with Nib. |
 | `lib/widgets/badges/` | `BadgeArt`: badge trinkets in Nib's nest drawn in code, with glint, twinkle and trinket motion. CC BY-NC-SA like Nib |
 | `lib/services/let_go_log.dart` | `LetGoLog`: the times rants were let go, nothing else. Hive box `letgo_<uid>`; feeds the "Let go N times" line on `/moods`. |
-| `lib/services/tea.dart` | Tea entries: Add update heading, people names, the Keep it / Keep it private sheet. |
-| `lib/services/private_auth.dart` | `authenticatePrivate()`: fingerprint or device PIN for the Private screen (never `exit`s). |
+| `lib/services/tea.dart` | Tea entries: Add update heading, people names, the Keep it / Keep it in the vault sheet. |
+| `lib/services/vault/` | The vault: `VaultService` (set up, unlock, lock, idle and background lock, PIN, recovery code, fingerprint, sealing waiting entries), `VaultEntries` (opened entries in memory while unlocked), `vault_stub.dart` (seal and open a stub), `vault_media.dart` (`.cjm` media, `DecryptedMedia`, `VaultMediaQueue`), `vault_crypto.dart`, `vault_key_record.dart`, `pin_throttle.dart`, `vault_biometric.dart` (`chirp/vault`: fingerprint key, blank recents picture) |
 | `lib/services/nib_rhymes.dart` | The rhymes Nib says after a let-go. CC BY-NC-SA. |
 | `lib/screens/rant/` | `RantPage` (`/rant`): the editor in draft mode, full screen over any layout. |
-| `lib/screens/private/` | `PrivateScreen` (`/private`): unlocks, then lists private entries. |
+| `lib/screens/vault/` | Vault setup and unlock screens, and `ensureVaultSetUp`, `ensureVaultUnlocked`, `askIncludeVault` |
+| `lib/widgets/vault/` | The vault button, PIN pad, recovery code view, lock icon and `VaultMediaGate` (waits for a vault file to be decrypted) |
+| `lib/screens/settings/vault_settings.dart` | Settings › Vault (`/vaultSettings`): Change PIN, Use fingerprint, Lock after, new recovery code |
 | `lib/widgets/rant/` | Let it go: crumple painter and animation (CC BY-NC-SA), and the Keep it / Let it go sheet. |
 | `lib/widgets/new_entry_sheet.dart` | The Entry / Rant / Tea sheet behind the + button, and `startEntry`. |
 | `lib/widgets/people_chips.dart` | People chips on tea and rant entries. |
@@ -132,13 +134,15 @@ MainWrapper
   └─ authenticated   → TopLevelWrapper (Home | Media | Calendar)
                           ├─ detail pane → Journal (entry editor)
                           ├─ + button → Entry | Rant (/rant, full screen) | Tea
-                          ├─ drawer → /private (PrivateScreen, after unlock)
+                          ├─ vault button → set up, unlock or lock the vault
                           ├─ drawer → /map (MapScreen)
                           ├─ drawer → /clips (ClipsScreen: One second a day, Make a movie)
                           ├─ drawer streak line → /streaks (StreaksScreen)
                           └─ drawer → /moods (MoodsScreen) or /prompts (PromptsScreen)
                                         └─ /journal (JournalPage, via openEntry) → Journal
 ```
+
+Hidden by the vault: `hiddenByVault`; opened vault entries are in `VaultEntries` and in the lists only while unlocked. Anything that shows entries reads `journalEntriesList` (or checks `hiddenByVault` on `allJournalEntries`), and an editor or viewer showing a vault entry registers a `VaultEditor` so locking closes it.
 
 `openEntry(id)` pushes `/journal` over any screen; if `id` is the wrapper's selected entry it clears the selection first, so the pane's editor saves and closes before the route's editor loads.
 

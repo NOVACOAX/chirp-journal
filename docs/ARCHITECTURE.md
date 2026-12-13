@@ -70,6 +70,42 @@ There are two backends, and either or both can be on:
 `SyncService` decides when to sync (after changes, when the app opens, every
 15 minutes while it's open) and keeps the status the Sync settings show.
 
+Besides entries, a few records hold one thing each: the let-go times
+(`stats-letgo`), earned badges (`stats-badges`) and the vault's keys
+(`vault-key`). Older app versions skip them.
+
+### The vault in sync
+
+The vault (`lib/services/vault/`) keeps chosen entries encrypted with a
+**vault key** that only exists in memory while the vault is unlocked.
+
+- **Stubs**: a vault entry syncs as a stub, an ordinary record with
+  `privacyLevel = 2` and the whole entry AES-256-GCM sealed in `sealed`
+  (bound to the entry id). Only its id, dates, tea update days and the names
+  of its encrypted media (`.cjm` files) are readable. The engine merges stubs
+  by `updatedAt` like any record, without the vault key, so sync runs while
+  the vault is locked. On the server, stubs are pushed `locked: true` and
+  sealed with the journal key on top.
+- **Waiting entries** (`privacyLevel = 1`, waiting to be sealed at the next
+  unlock) are never pushed, so nothing plain from the vault reaches Drive or
+  the server.
+- **The `vault-key` record** holds the vault key wrapped by the PIN
+  (PBKDF2-SHA256, its salt and iteration count stored with it) and by the
+  recovery code (HKDF). It is pushed before any stub, locked on the server,
+  and also kept on the phone (Hive box `vault_<uid>`) so the vault works with
+  sync off. Its merge keeps the earliest `createdAt` (two phones that made a
+  vault offline end up with the same one), then the latest `updatedAt` (a
+  PIN or recovery code change). The fingerprint copy never syncs; it lives in
+  the phone's keystore.
+- **No plain copies on Drive**: when an entry moves into the vault, its Drive
+  file is created again rather than updated, so Drive's revision history
+  doesn't keep the plain text; the `vault-key` file is replaced the same way.
+  The plain media files go in the regular media clean-up, which deletes
+  backend media no entry lists any more, after a grace period.
+- **Older versions**: an incoming level-2 record with no `sealed` (an older
+  app version that edited an empty stub) never replaces a stub. Tombstones
+  are exempt, so deleting a vault entry still spreads.
+
 ## Encryption (server sync)
 
 `journal_crypto.dart` does all of it on the phone:
@@ -98,6 +134,7 @@ with the Dart side in `lib/services/` and the native side in
 | `chirp/video` (+ `chirp/video/progress`) | `video_native.dart` | Trims One second a day clips, reads a clip's size, length and loudness, and joins clips into the movie. Media3 Transformer on Android, AVFoundation on iOS. |
 | `chirp/dictation` (+ `chirp/dictation/events`) | `dictation.dart` | Speech to text with the on-device recognizer only. No cloud fallback. |
 | `chirp/share` (Android) | `share_intake.dart` | Hands text and files shared from other apps to Dart. `ShareReceiverActivity` copies the files first, then brings up `MainActivity`. |
+| `chirp/vault` | `vault/vault_biometric.dart` | The vault's fingerprint copy: a keystore key that needs a strong biometric for every use and is destroyed when a fingerprint or face is added. Also blanks the app's recents picture while the vault is unlocked. |
 
 The Android home-screen widget (`CaptureWidgetProvider.kt`) uses the
 `home_widget` package; `home_widget_sync.dart` tells it whether today has a

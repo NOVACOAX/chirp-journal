@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Secure storage (its values and the key that
+     seals them) depends on Keystore keys, which never restore, and holds
+     the vault's wrong-PIN count and the list of decrypted media, so it
+     stays out of backups, as does the vault's fingerprint copy. Everything
+     else backs up as before; vault entries are sealed. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+    <exclude domain="sharedpref" path="chirp_vault.xml" />
+</full-backup-content>

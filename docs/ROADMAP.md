@@ -1,6 +1,6 @@
 # Chirp Journal roadmap
 
-Last updated: 2026-12-08
+Last updated: 2026-12-13
 
 This is the list of what still needs to be built, in order. Each phase builds on
 the one before it, so finish a phase before starting the next unless a task says
@@ -12,7 +12,7 @@ it can run in parallel.
 - [Phase 2: sync, self-hosted server, open source (done)](#phase-2-sync-self-hosted-server-open-source-done)
 - [Phase 3: moods, look and feel, habits](#phase-3-moods-look-and-feel-habits)
 - [Phase 4: capture anywhere](#phase-4-capture-anywhere)
-- [Phase 5: the vault](#phase-5-the-vault)
+- [Phase 5: the vault (done)](#phase-5-the-vault-done)
 - [Phase 6: local AI and Nib](#phase-6-local-ai-and-nib)
 - [Open questions](#open-questions)
 
@@ -29,7 +29,7 @@ it can run in parallel.
 | Licensing | Choose licenses that fit each part (see Phase 2). |
 | Repository | When Phase 1 is finished, create a new GitHub repo and rename the old one (`MAgPIE-The-Brand/chirp-Journal`). |
 | Local AI | Model download no larger than **1.2 GB**. Turned off on devices that can't run it. The self-hosted server can act as the fallback. The user can switch AI off entirely. |
-| Vault | Two levels. Level 1 hides nothing. Level 2 hides and encrypts the entries the user picks, and even the server API needs a special scope to read them. Unlock with biometrics, PIN or TOTP. Once unlocked, hidden entries show up in the list, search and AI. |
+| Vault | Built in Phase 5 (decided 2026-12-13): the vault hides and encrypts the entries the user picks, against people who pick up the phone, even ones who know its PIN or have a fingerprint on it. Unlock with the writer's own vault PIN, an optional fingerprint, or the recovery code; no TOTP. Once unlocked, vault entries show up in the lists and search (and AI in Phase 6) with a lock icon. |
 | Illustrations | Original background illustrations, designed for this app. |
 | Rant mode | Done in Phase 3.4: rant and tea entry kinds, let it go, private entries. |
 | People personas | Always ask the user before creating a persona for someone mentioned in an entry. |
@@ -322,7 +322,7 @@ Still to do:
 - Done: a linked server that signed the phone out after the Chirp password
   changed is re-keyed with the auth key the phone kept (on Chirp sign-in,
   and from "Sign in again").
-- Vault entries need their own API-key scope (Phase 5).
+- Done in Phase 5: vault entries reach the server only as locked stubs sealed with the vault key, so even a `records:read-locked` API key can't read them.
 - Optional AI fallback model (Phase 6).
 
 ### 2.4 Open source
@@ -349,7 +349,7 @@ Spec: `docs/superpowers/specs/2026-12-08-moods-design.md`. The score and feeling
 - **Home and lists**: Home cards with no photo are filled with the mood colour. List rows show a mark before the time: Nib's face on a tinted chip for a scored entry, or a small dot in the feeling's colour when the entry only has feelings. Colour fills are a soft 30% tint, not the full colour (decided 2026-12-08: "it shouldn't be shouting"). Full colour stays on small marks: the feelings-only dot, the trend line, the feeling bars.
 - **Analytics** (`/moods`, drawer item "Moods", `lib/screens/moods/`): Month or Year range with back and forward arrows, a mood calendar, a trend line chart, feeling bars, and "Brighter days" and "Harder days" lists for labels and places. In the Year view, tapping a month switches to that month. Uses `fl_chart` (new dependency).
 - **Standalone editor route**: `/journal`, opened with `openEntry(id)` in `lib/screens/journal/journal_page.dart`. It shows an entry on top of any screen, so back returns to the same place. Analytics uses it. The map (3.6) and the PDF preview can reuse it.
-- Only entries with `privacyLevel == 0` are counted until the vault (Phase 5) exists.
+- Vault entries are counted only while the vault is unlocked (Phase 5).
 - Next: try it on a phone, then fix what turns up.
 
 ### 3.2 Mood backgrounds (done, tested on the Pixel_8 emulator, not yet on a phone)
@@ -387,7 +387,7 @@ Spec: `docs/superpowers/specs/2026-12-09-rant-and-tea-design.md`. Drafts are in 
 - **Let-go log**: only the times. It syncs as one record (`stats-letgo`, merged as a union, locked on the server) and shows as "Let go N times" on the Moods screen for the month or year shown, when N is more than 0. Older app versions skip the record.
 - **Tea**: an entry kind written in the normal editor. It starts private; closing a new one asks Keep it or Keep it private. "Add update" in the top bar adds a dated heading.
 - **People**: tea and rant entries hold any number of names (chips with "Add", suggesting names used before). The app never asks who it is about.
-- **Private**: any entry can be made private from the editor menu. Private entries are hidden from Home, Media, Calendar, search, On This Day, prompts, notifications and the mood charts. The drawer item "Private" unlocks with fingerprint or device PIN and lists them. This hides, it does not encrypt; the vault (Phase 5) takes over. Settings, Appearance has "Always keep rants private" and "Always keep tea private".
+- **Private**: any entry can be made private from the editor menu. Private entries are hidden from Home, Media, Calendar, search, On This Day, prompts, notifications and the mood charts. The drawer item "Private" unlocks with fingerprint or device PIN and lists them. This hid, it did not encrypt. Replaced by the vault in Phase 5: "Make private" became "Move to vault", the Private screen is gone, and the settings became "Always put rants in the vault" and "Always put tea in the vault".
 - **Marks and search**: Home rows and cards show a flame for a rant and a cup for tea, after the mood mark. Search has Rant, Tea and People filters (People matches an entry with any chosen name).
 - **Data**: `kind` (HiveField 21, `'rant'` or `'tea'`, null for a normal entry) and `people` (HiveField 22) on the entry; `alwaysPrivateRants` and `alwaysPrivateTea` (HiveFields 24 and 25) in `AppData`. They sync, import and export with the entry.
 - Older app versions on another phone don't hide private entries and drop `kind` and `people` when they edit an entry. Accepted: updating your own phones closes the gap.
@@ -453,15 +453,31 @@ Spec: `docs/superpowers/specs/2026-12-12-capture-anywhere-design.md` (one second
 
 ---
 
-## Phase 5: the vault
+## Phase 5: the vault (done)
 
-- Level 1: no hiding (current behaviour).
-- Level 2: the user picks entries to hide. They are encrypted on the device with a vault key, and their media is encrypted too.
-- Unlock with biometrics, PIN or TOTP. Lock again after a timeout or when the app goes to the background.
-- After unlocking, hidden entries appear in the list, search and AI. Before unlocking, they don't exist anywhere in the UI, notifications or widgets.
-- Decided 2026-12-08: once unlocked (after MFA), hidden entries also appear on Home, Media, Calendar and the mood analytics, each with a small lock icon. A button at the top of the main screen locks or unlocks the vault.
-- Sync stays end-to-end encrypted, and the server API needs the special vault scope to read hidden entries.
-- PIN or TOTP recovery that doesn't let anyone bypass the vault. Explain clearly to the user that a lost vault key means lost entries.
+Tested on the Pixel_8 emulator, not yet on a phone. Spec: `docs/superpowers/specs/2026-12-13-vault-design.md`. Plan: `docs/superpowers/plans/2026-12-13-vault.md`. The code is in `lib/services/vault/`, `lib/screens/vault/` and `lib/widgets/vault/`, plus the native channel `chirp/vault` (`VaultChannel.kt`, `VaultChannel.swift`) for the fingerprint key and the recents picture.
+
+- **Who it guards against** (decided 2026-12-13): people who pick up the phone, including ones who know the phone's PIN or have a fingerprint on it, like a partner.
+- **Unlocking**: the writer's own vault PIN (6 or more digits, typed on the app's own keypad), an optional fingerprint, or the recovery code. No TOTP. Fingerprint is off by default, warns that anyone whose fingerprint or face is on the phone can open the vault, never falls back to the phone's PIN, and turns itself off when a fingerprint or face is added. After 5 wrong PINs in a row the app waits 30 seconds, doubling with each further wrong PIN up to 1 hour; the wait survives restarts. Nothing is ever wiped.
+- **Keys**: one random vault key per account, kept wrapped three ways: by the PIN (PBKDF2-SHA256, 600,000 iterations, about 2 s in a debug build on the emulator), by the recovery code (24 characters in six groups, shown once at setup with no copy button) and, per phone, by a hardware key that needs a strong biometric. The PIN and recovery copies sync as the `vault-key` record. The vault key is only ever in memory, and only while unlocked.
+- **Putting entries in**: "Move to vault" in the editor menu, "Keep it in the vault" for rants and tea, and "Always put rants in the vault" and "Always put tea in the vault" in Settings, Appearance. Moving in never asks for the PIN; the first time, it sets up the vault. "Take out of vault" (unlocked only) puts an entry back. Entries made private before Phase 5 went into the vault at setup.
+- **On the phone**: a vault entry is a stub (`privacyLevel = 2`): the whole entry sealed with AES-256-GCM in `sealed`, with only its id, dates, tea update days and encrypted media names readable. Its photos, videos and voice notes become `.cjm` files. `privacyLevel = 1` means waiting to go in: hidden, never synced, sealed at the next unlock. Plain files are deleted only after the encrypted copy is written and opens.
+- **Locked**: vault entries don't exist anywhere in the app: Home, Pinned, Media, Calendar, the map, search, Moods, On This Day, notifications, prompts, the widget and exports. The streak still counts their days, without showing anything else.
+- **Unlocked**: vault entries show on Home, Pinned, Media, Calendar, the map, search and Moods with a small lock icon. Search gets a Vault filter. PDF and ZIP export ask each time whether to include them, warning that anyone who opens the file can read them. On This Day, notifications, prompts and the widget never use them. Photos and voice notes are decrypted in the background; a video when it is opened.
+- **Locking**: the vault button at the top of the main screen; leaving the app (not for the pickers, camera, share sheets and permission dialogs the app opens itself); 5 minutes without a touch (Settings, Vault: 1, 5 or 15 minutes); sign-out. Locking saves and closes any editor, media viewer or PDF preview showing a vault entry, deletes the decrypted media and clears decoded photos from memory. While unlocked, the app's picture in the recents screen is blank.
+- **Settings, Vault**: Change PIN, Use fingerprint, Lock after, Make a new recovery code, and "What the vault protects". "Forgot PIN?" on the unlock screen sets a new PIN from the recovery code.
+- **Sync**: stubs sync like any entry and merge without the vault key, so sync runs while locked and nothing plain reaches Drive or the server. Drive record files of vault entries are re-created instead of updated, so Drive's history keeps no plain copy. If two phones make a vault offline, the earlier one wins everywhere and the other phone moves its entries over. An older app version can't overwrite a stub with an empty copy.
+- **Android backup**: Auto Backup leaves out the secure-storage files (wrong-PIN count, the list of decrypted media) and the fingerprint copy (`res/xml/backup_rules.xml`, `res/xml/data_extraction_rules.xml`).
+- **Removed**: the Private drawer item and screen (`/private`) and `private_auth.dart`.
+- **Known limits** (accepted, and said in Settings, Vault):
+  - Someone technical who gets the `vault-key` record (from the writer's Google account, the Chirp password, or an API key with `records:read-locked`) can try every PIN on a computer, where the waits don't apply. A longer PIN makes that much harder.
+  - Changing the PIN or the recovery code re-wraps the same key and re-encrypts nothing, so an old copy of the record (a phone that hasn't synced, a backup) still opens with the old one.
+  - The dates, last-changed times and tea update days of vault entries can be read from the phone's raw storage and from Drive.
+  - The wrong-PIN wait follows the phone's clock, so someone who can change the clock can shorten it.
+  - App versions released before Phase 5 show vault entries as empty private entries and can't open them. Update every phone; the release is a major version.
+- **Tested on the Pixel_8 emulator** (Android 16, 2026-12-13): setup and the recovery code; a rant with a photo and an entry with a video in the vault, hidden on Home, Media, Calendar, the map, search and Moods while locked and back with lock icons after unlocking; the vault photo and video open and play; locking by the button, the Home key and 1 minute idle; the photo picker and cropper don't lock; wrong-PIN waits of 30 s then 60 s, kept across a restart; recovery code to a new PIN; fingerprint on, unlocking with it, and switched off by enrolling a second finger; a blank recents picture; no plain copy of a vault entry or its media left in the app's storage after locking; server sync with vault entries.
+- Not yet tested: a second phone getting the vault through Google Drive (sees nothing until the PIN, then the entries), a real phone, and iOS beyond building.
+- Next: try it on a phone, including a second phone syncing the vault, then fix what turns up.
 
 ---
 
