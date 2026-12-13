@@ -7,6 +7,7 @@ import 'package:chirp_journal/services/media_cleanup.dart';
 import 'package:chirp_journal/services/sync/journal_crypto.dart';
 import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/services/vault/pin_throttle.dart';
+import 'package:chirp_journal/services/vault/vault_biometric.dart';
 import 'package:chirp_journal/services/vault/vault_crypto.dart' as vc;
 import 'package:chirp_journal/services/vault/vault_entries.dart';
 import 'package:chirp_journal/services/vault/vault_key_record.dart';
@@ -17,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 enum VaultState { none, locked, unlocked }
 
@@ -41,7 +43,13 @@ class VaultEditor {
 /// memory, and only while unlocked. Nothing here asks the phone for its
 /// PIN or a biometric.
 class VaultService with WidgetsBindingObserver {
-  VaultService();
+  VaultService() {
+    // * Hide the app's recents picture whenever the vault is open.
+    ever<VaultState>(
+      state,
+      (s) => VaultBiometric.setSecure(s == VaultState.unlocked),
+    );
+  }
 
   static VaultService _instance = VaultService();
   static VaultService get instance => _instance;
@@ -120,6 +128,7 @@ class VaultService with WidgetsBindingObserver {
     _record = VaultKeyRecord.fromJson(box.get(_recordKey));
     state.value = _record == null ? VaultState.none : VaultState.locked;
     await _readThrottle();
+    await _readFingerprint();
     if (!_observing) {
       _observing = true;
       WidgetsBinding.instance.addObserver(this);
@@ -129,6 +138,9 @@ class VaultService with WidgetsBindingObserver {
   /// Sign-out or another account: locks, then forgets the account.
   Future<void> close() async {
     await lock();
+    // * Sign-out: this phone's fingerprint copy of the key goes too.
+    final uid = _uid;
+    if (uid != null) await _dropFingerprint(uid);
     final box = _box;
     _box = null;
     _uid = null;
@@ -194,6 +206,80 @@ class VaultService with WidgetsBindingObserver {
     await _resetThrottle();
     await _openWith(key);
     return UnlockResult.ok;
+  }
+
+  // ----------------------------------------------------------- fingerprint
+
+  /// Whether this phone opens the vault with a fingerprint or face.
+  final RxBool fingerprintOn = false.obs;
+
+  String _bioKey(String uid) => 'vault_bio_on_$uid';
+
+  Future<void> _readFingerprint() async {
+    final uid = _uid;
+    if (uid == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final vaultId = prefs.getString(_bioKey(uid));
+    if (vaultId == null) {
+      fingerprintOn.value = false;
+    } else if (vaultId != _record?.vaultId) {
+      // * A copy of a key that is no longer this account's vault.
+      await _dropFingerprint(uid);
+    } else {
+      fingerprintOn.value = await VaultBiometric.available();
+    }
+  }
+
+  /// Turns on fingerprint unlock after checking [pin] (with the same waits
+  /// as unlock). False when [pin] is wrong or the prompt was cancelled.
+  Future<bool> enableFingerprint(String pin) async {
+    final record = _record, uid = _uid;
+    if (record == null || uid == null) return false;
+    final key = await _checkPin(record, pin);
+    if (key == null) return false;
+    if (!await VaultBiometric.enable(uid, key)) return false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_bioKey(uid), record.vaultId);
+    fingerprintOn.value = true;
+    return true;
+  }
+
+  Future<void> disableFingerprint() async {
+    final uid = _uid;
+    if (uid != null) await _dropFingerprint(uid);
+  }
+
+  Future<void> _dropFingerprint(String uid) async {
+    fingerprintOn.value = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_bioKey(uid));
+    await VaultBiometric.disable(uid);
+  }
+
+  /// Opens with the fingerprint copy of the key. A destroyed copy (a new
+  /// fingerprint was added) turns the switch off; the PIN still works.
+  Future<UnlockResult> unlockWithFingerprint() async {
+    final record = _record, uid = _uid;
+    if (record == null || uid == null || !fingerprintOn.value) {
+      return UnlockResult.wrong;
+    }
+    if (state.value == VaultState.unlocked) return UnlockResult.ok;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString(_bioKey(uid)) != record.vaultId) {
+      await _dropFingerprint(uid);
+      return UnlockResult.wrong;
+    }
+    try {
+      final key = await VaultBiometric.unlock(uid);
+      if (key == null || state.value == VaultState.unlocked) {
+        return key == null ? UnlockResult.wrong : UnlockResult.ok;
+      }
+      await _openWith(key);
+      return UnlockResult.ok;
+    } on VaultBiometricInvalidated {
+      await _dropFingerprint(uid);
+      return UnlockResult.wrong;
+    }
   }
 
   /// Opens with the recovery [code] and sets [newPin].
@@ -468,6 +554,9 @@ class VaultService with WidgetsBindingObserver {
     final retired = [...?(_box?.get(_retiredKey) as List?), local.toJson()];
     await _box?.put(_retiredKey, retired);
     await lock();
+    // * The fingerprint copy holds the retired key.
+    final uid = _uid;
+    if (uid != null) await _dropFingerprint(uid);
     await _saveRecord(incoming);
     state.value = VaultState.locked;
   }
