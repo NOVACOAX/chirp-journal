@@ -217,11 +217,7 @@ class NotificationService with WidgetsBindingObserver {
       final lean = moodLean(journalEntriesList, now);
       final plan = planNotifications(
         prefs: current,
-        entryTimes: [
-          for (final entry in journalEntriesList)
-            if (entry.timestamp != null && entry.privacyLevel == 0)
-              entry.timestamp!,
-        ],
+        entryTimes: notifiableEntryTimes(journalEntriesList),
         now: now,
         // * Worked out again so a state from before midnight isn't used.
         streak: (StreakService.instance..recompute()).state.value,

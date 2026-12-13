@@ -10,7 +10,8 @@ const darkStyle = 'https://tiles.openfreemap.org/styles/dark';
 /// The font the styles ship glyphs for, used for stack counts.
 const mapFont = 'Noto Sans Bold';
 
-/// Entries that get a pin: kept, not private, with a real place.
+/// Entries that get a pin: kept, with a real place, and nothing the vault
+/// hides (opened vault entries pin while the vault is open).
 List<JournalModel> mappableEntries(Iterable<JournalModel> all) => [
   for (final e in all)
     if (_mappable(e)) e,
@@ -19,7 +20,7 @@ List<JournalModel> mappableEntries(Iterable<JournalModel> all) => [
 bool _mappable(JournalModel e) {
   final id = e.id, lat = e.latitude, lon = e.longitude;
   if (id == null || lat == null || lon == null) return false;
-  if (e.isDeleted || e.isPrivate || e.isClip || DraftEntries.isDraft(id)) {
+  if (e.isDeleted || e.hiddenByVault || e.isClip || DraftEntries.isDraft(id)) {
     return false;
   }
   if (lat == 0 && lon == 0) return false;

@@ -71,15 +71,17 @@ void main() {
     expect(b.address, 'Typed');
   });
 
-  test('includes private entries, skips drafts and deleted entries', () async {
+  test('skips waiting, draft and deleted entries', () async {
     await h.save(e('p', images: ['kew.jpg'])..privacyLevel = 1);
+    await h.save(e('ok', images: ['kew.jpg']));
     DraftEntries.start(e('d', images: ['kew.jpg']));
     // * Its own photo: deleting an entry deletes its media.
     h.photo('kew-x.jpg', jpegWithGps(51.4787, -0.2956));
     await h.save(e('x', images: ['kew-x.jpg']));
     await JournalEntriesController.instance.deleteEntry(id: 'x');
     await run();
-    expect(journalBox.get('p')!.latitude, isNotNull);
+    expect(journalBox.get('ok')!.latitude, isNotNull);
+    expect(journalBox.get('p')!.latitude, isNull);
     expect(DraftEntries.get('d')!.latitude, isNull);
     expect(journalBox.get('x')?.latitude, isNull);
   });

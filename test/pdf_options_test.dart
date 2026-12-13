@@ -26,7 +26,7 @@ void main() {
     expect(o.place, isFalse);
     expect(o.people, isFalse);
     expect(o.labels, isFalse);
-    expect(o.includePrivate, isFalse);
+    expect(o.includeVault, isFalse);
   });
 
   test('export defaults turn everything on except private', () {
@@ -38,7 +38,7 @@ void main() {
       o.people,
       o.labels,
     ], everyElement(isTrue));
-    expect(o.includePrivate, isFalse);
+    expect(o.includeVault, isFalse);
   });
 
   test('fromJson fills missing keys from the job defaults', () {
@@ -55,15 +55,15 @@ void main() {
     await savePdfOptions(PdfJob.share, share);
     expect((await loadPdfOptions(PdfJob.share)).place, isTrue);
     expect((await loadPdfOptions(PdfJob.export)).labels, isTrue);
-    expect((await loadPdfOptions(PdfJob.export)).includePrivate, isFalse);
+    expect((await loadPdfOptions(PdfJob.export)).includeVault, isFalse);
   });
 
   test('"Include private entries" is never remembered', () async {
     // Ticked once for a personal copy, it must not carry into the next
     // export, which may be for a friend.
-    final export = PdfOptions.defaults(PdfJob.export)..includePrivate = true;
+    final export = PdfOptions.defaults(PdfJob.export)..includeVault = true;
     await savePdfOptions(PdfJob.export, export);
-    expect((await loadPdfOptions(PdfJob.export)).includePrivate, isFalse);
+    expect((await loadPdfOptions(PdfJob.export)).includeVault, isFalse);
   });
 
   test(
@@ -79,21 +79,24 @@ void main() {
         all,
         from: DateTime(2026, 2, 1),
         to: DateTime(2026, 2, 28),
-        includePrivate: false,
+        includeVault: false,
       );
       expect(picked.map((e) => e.id), ['feb-start', 'feb-end']);
     },
   );
 
   test(
-    'selectEntriesForExport drops deleted entries and drafts always, private unless asked',
+    'selectEntriesForExport drops deleted entries, drafts, stubs and waiting '
+    'entries always, opened vault entries unless asked',
     () {
       final day = DateTime(2026, 2, 10);
       final draft = _e('draft', day);
       DraftEntries.start(draft);
       final all = [
         _e('live', day),
-        _e('private', day, privacy: 1),
+        _e('waiting', day, privacy: 1),
+        _e('opened', day, privacy: 2),
+        _e('stub', day, privacy: 2)..sealed = 'v1:abc',
         _e('gone', day)..markDeleted(day),
         draft,
       ];
@@ -101,10 +104,10 @@ void main() {
         all,
         from: day,
         to: day,
-        includePrivate: p,
+        includeVault: p,
       ).map((e) => e.id).toList();
       expect(ids(false), ['live']);
-      expect(ids(true), unorderedEquals(['live', 'private']));
+      expect(ids(true), unorderedEquals(['live', 'opened']));
     },
   );
 
@@ -144,7 +147,7 @@ void main() {
       ],
       from: DateTime(2026, 4, 1),
       to: DateTime(2026, 4, 9),
-      includePrivate: true,
+      includeVault: true,
     );
     expect(picked.map((e) => e.id), ['e']);
   });

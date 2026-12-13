@@ -6,6 +6,13 @@ import 'package:chirp_journal/services/moods.dart';
 /// deleted entries and entries without a timestamp. Days are local dates.
 
 /// The average score for a run of days, or for one week or day in a trend.
+/// Entries mood analytics may show: not deleted and nothing the vault
+/// hides (opened vault entries count while the vault is open).
+List<JournalModel> moodAnalyticsEntries(Iterable<JournalModel> entries) => [
+  for (final e in entries)
+    if (!e.hiddenByVault && !e.isDeleted) e,
+];
+
 class MoodPoint {
   const MoodPoint({
     required this.start,

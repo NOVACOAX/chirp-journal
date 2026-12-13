@@ -98,11 +98,14 @@ void main() {
       expect(c.values.every((v) => v == 0), isTrue);
     });
 
-    test('entries count live ones, private included', () {
+    test('entries count what is visible: opened vault entries, never '
+        'waiting or sealed ones', () {
       final c = badgeCounts([
         entry(d(1)),
         entry(d(2), privacy: 1),
         entry(d(3), deleted: true),
+        entry(d(4), privacy: 2),
+        entry(d(5), privacy: 2)..sealed = 'v1:abc',
       ], streak());
       expect(c[BadgeKind.entries], 2);
     });

@@ -21,6 +21,7 @@ class SearchSource {
     this.feelings = const [],
     this.kind,
     this.people = const [],
+    this.inVault = false,
   });
 
   factory SearchSource.fromEntry(JournalModel entry) => SearchSource(
@@ -38,6 +39,7 @@ class SearchSource {
     feelings: List<String>.of(entry.feelings),
     kind: entry.kind,
     people: List<String>.of(entry.people),
+    inVault: entry.inVault,
   );
 
   final String id;
@@ -62,6 +64,9 @@ class SearchSource {
 
   /// Names in a tea or rant entry.
   final List<String> people;
+
+  /// An opened vault entry (only in the index while the vault is open).
+  final bool inVault;
 }
 
 /// One entry in the search index, with lower-cased copies for matching.
@@ -139,6 +144,7 @@ class SearchFilters {
     this.feelings = const {},
     this.kinds = const {},
     this.people = const {},
+    this.vaultOnly = false,
   });
 
   /// First day included.
@@ -164,6 +170,9 @@ class SearchFilters {
   /// Names to keep: an entry needs at least one. Empty means any.
   final Set<String> people;
 
+  /// Only vault entries (the Vault filter, shown while the vault is open).
+  final bool vaultOnly;
+
   bool get isEmpty =>
       from == null &&
       to == null &&
@@ -175,7 +184,8 @@ class SearchFilters {
       moods.isEmpty &&
       feelings.isEmpty &&
       kinds.isEmpty &&
-      people.isEmpty;
+      people.isEmpty &&
+      !vaultOnly;
 
   SearchFilters copyWith({
     DateTime? Function()? from,
@@ -189,6 +199,7 @@ class SearchFilters {
     Set<String>? feelings,
     Set<String>? kinds,
     Set<String>? people,
+    bool? vaultOnly,
   }) => SearchFilters(
     from: from != null ? from() : this.from,
     to: to != null ? to() : this.to,
@@ -201,6 +212,7 @@ class SearchFilters {
     feelings: feelings ?? this.feelings,
     kinds: kinds ?? this.kinds,
     people: people ?? this.people,
+    vaultOnly: vaultOnly ?? this.vaultOnly,
   );
 
   bool matches(SearchSource entry) {
@@ -209,6 +221,7 @@ class SearchFilters {
     if (hasAudio && !entry.hasAudio) return false;
     if (favorite && !entry.favorite) return false;
     if (pinned && !entry.pinned) return false;
+    if (vaultOnly && !entry.inVault) return false;
     if (moods.isNotEmpty && !moods.contains(entry.mood)) return false;
     if (feelings.isNotEmpty && !entry.feelings.any(feelings.contains)) {
       return false;

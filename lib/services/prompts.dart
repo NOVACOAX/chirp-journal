@@ -85,8 +85,9 @@ int promptDayNumber(DateTime day) => DateTime.utc(
 ).difference(DateTime.utc(2020)).inDays;
 
 /// Today's prompt for [day]: from [lean]'s topics, skipping prompts used
-/// by any entry in the 90 days before it. The same inputs always give the
-/// same prompt, on every device.
+/// by any entry outside the vault in the 90 days before it, so the prompt
+/// never changes on unlock. The same inputs always give the same prompt,
+/// on every device.
 Prompt promptForDay(
   DateTime day, {
   required MoodLean lean,
@@ -97,6 +98,7 @@ Prompt promptForDay(
   final used = <String>{
     for (final e in entries)
       if (e.promptId != null &&
+          e.privacyLevel == 0 &&
           e.timestamp != null &&
           !e.timestamp!.isBefore(from) &&
           e.timestamp!.isBefore(start))

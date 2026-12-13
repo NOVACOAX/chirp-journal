@@ -85,7 +85,7 @@ class _PdfOptionsSheetState extends State<PdfOptionsSheet> {
       allJournalEntries,
       from: r.from,
       to: r.to,
-      includePrivate: o.includePrivate,
+      includeVault: o.includeVault,
     );
   }
 
@@ -188,8 +188,8 @@ class _PdfOptionsSheetState extends State<PdfOptionsSheet> {
           if (_export)
             check(
               'Include private entries',
-              o.includePrivate,
-              (v) => o.includePrivate = v,
+              o.includeVault,
+              (v) => o.includeVault = v,
             ),
           const SizedBox(height: 12),
           Align(

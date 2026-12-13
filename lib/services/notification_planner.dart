@@ -2,9 +2,17 @@
 /// tested without the plugin; `notifications.dart` does the scheduling.
 library;
 
+import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/home_rows.dart';
 import 'package:chirp_journal/services/prompt_library.dart';
 import 'package:chirp_journal/services/streaks.dart';
+
+/// When the entries notifications may mention were written: never vault or
+/// waiting entries, locked or not.
+List<DateTime> notifiableEntryTimes(Iterable<JournalModel> entries) => [
+  for (final entry in entries)
+    if (entry.timestamp != null && entry.privacyLevel == 0) entry.timestamp!,
+];
 
 /// The user's notification settings.
 class NotificationPrefs {

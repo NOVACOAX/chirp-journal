@@ -89,14 +89,22 @@ void main() {
     },
   );
 
-  testWidgets('export count follows Include private entries', (tester) async {
+  testWidgets('export count follows the vault tick box', (tester) async {
     List<JournalModel>? sent;
     allJournalEntries.addAll([
       JournalModel(id: 'a', json: '[]', timestamp: DateTime(2026, 12, 2)),
+      // * An opened vault entry.
       JournalModel(
         id: 'p',
         json: '[]',
         timestamp: DateTime(2026, 12, 3),
+        privacyLevel: 2,
+      ),
+      // * Waiting for the vault: never exported.
+      JournalModel(
+        id: 'w',
+        json: '[]',
+        timestamp: DateTime(2026, 12, 4),
         privacyLevel: 1,
       ),
     ]);

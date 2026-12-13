@@ -182,6 +182,8 @@ class Places {
       if (id == null || e.isDeleted || e.isClip || DraftEntries.isDraft(id)) {
         continue;
       }
+      // * Not vault or waiting entries: their photos aren't plain on disk.
+      if (e.privacyLevel != 0) continue;
       if (!hasPlace(e)) {
         if (e.images?.isNotEmpty ?? false) needPlace.add(id);
       } else if (lookups && (e.address?.trim().isEmpty ?? true)) {

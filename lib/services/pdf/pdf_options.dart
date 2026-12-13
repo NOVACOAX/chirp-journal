@@ -17,7 +17,7 @@ class PdfOptions {
     required this.place,
     required this.people,
     required this.labels,
-    required this.includePrivate,
+    required this.includeVault,
   });
 
   factory PdfOptions.defaults(PdfJob job) {
@@ -28,7 +28,7 @@ class PdfOptions {
       place: export,
       people: export,
       labels: export,
-      includePrivate: false,
+      includeVault: false,
     );
   }
 
@@ -42,8 +42,8 @@ class PdfOptions {
       place: read('place', d.place),
       people: read('people', d.people),
       labels: read('labels', d.labels),
-      // * Never remembered: private entries are opted into each time.
-      includePrivate: d.includePrivate,
+      // * Never remembered: vault entries are opted into each time.
+      includeVault: d.includeVault,
     );
   }
 
@@ -52,7 +52,7 @@ class PdfOptions {
   bool place;
   bool people;
   bool labels;
-  bool includePrivate;
+  bool includeVault;
 
   Map<String, bool> toJson() => {
     'photos': photos,
@@ -88,13 +88,14 @@ Future<void> savePdfOptions(PdfJob job, PdfOptions options) async {
 DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
 
 /// Kept entries written on the days [from] to [to] (both included, local
-/// time), oldest first. Drafts and deleted entries never go in; private
-/// ones only when [includePrivate] is set.
+/// time), oldest first. Drafts, deleted entries, vault stubs and entries
+/// waiting for the vault never go in; opened vault entries only when
+/// [includeVault] is set.
 List<JournalModel> selectEntriesForExport(
   Iterable<JournalModel> all, {
   required DateTime from,
   required DateTime to,
-  required bool includePrivate,
+  required bool includeVault,
 }) {
   final start = _day(from);
   final end = _day(to).add(const Duration(days: 1));
@@ -102,7 +103,8 @@ List<JournalModel> selectEntriesForExport(
     final t = e.timestamp;
     if (t == null || e.isDeleted || e.isClip) return false;
     if (e.id != null && DraftEntries.isDraft(e.id!)) return false;
-    if (e.isPrivate && !includePrivate) return false;
+    if (e.hiddenByVault) return false;
+    if (e.privacyLevel != 0 && !includeVault) return false;
     return !t.isBefore(start) && t.isBefore(end);
   }).toList()..sort((a, b) => a.timestamp!.compareTo(b.timestamp!));
   return picked;

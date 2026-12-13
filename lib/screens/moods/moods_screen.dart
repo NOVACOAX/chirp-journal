@@ -95,11 +95,8 @@ class _MoodsScreenState extends State<MoodsScreen> {
     );
   }
 
-  /// Entries analytics may show: not deleted and not in the vault.
-  List<JournalModel> _visibleEntries() => [
-    for (final e in journalEntriesList)
-      if (e.privacyLevel == 0 && !e.isDeleted) e,
-  ];
+  List<JournalModel> _visibleEntries() =>
+      moodAnalyticsEntries(journalEntriesList);
 
   Widget _rangeBar(BuildContext context) {
     final theme = Theme.of(context);

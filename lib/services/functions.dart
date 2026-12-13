@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:chirp_journal/services/vault/vault_media.dart';
 import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/image_sampling.dart';
@@ -2073,14 +2074,20 @@ class AppFunctions {
     }
   }
 
-  /// Exports the journal as a zip of JSON data and media files. PDF
-  /// exports live in `lib/services/pdf/`.
-  Future<void> exportJournal() async {
+  /// Exports the journal as a zip of JSON data and the media files its
+  /// entries list. Vault entries go in, decrypted, only with
+  /// [includeVault] (ticked each time). PDF exports live in
+  /// `lib/services/pdf/`.
+  Future<void> exportJournal({bool includeVault = false}) async {
     try {
       File? createdFile;
       File? jsonFile;
+      final exported = entriesForZipExport(
+        allJournalEntries,
+        includeVault: includeVault,
+      );
       // * Convert the journal entries to a list of maps
-      List<Map<String, dynamic>> journalEntries = allJournalEntries
+      List<Map<String, dynamic>> journalEntries = exported
           .map((journalEntry) => journalEntry.toJson())
           .toList();
 
@@ -2119,18 +2126,16 @@ class AppFunctions {
         mediaDirectory = Directory(appData.value.directory!);
       }
       if (mediaDirectory != null) {
-        mediaDirectory = Directory('${mediaDirectory.path}/media');
-        if (await mediaDirectory.exists()) {
-          // * Add files one by one so cached calendar thumbnails
-          // * (`*_150_resized.png`) stay out of the export.
-          final String mediaParent = mediaDirectory.parent.path;
-          await for (final entity in mediaDirectory.list(recursive: true)) {
-            if (entity is! File || isDerivedThumbnail(entity.path)) continue;
-            final String zipName = entity.path
-                .substring(mediaParent.length + 1)
-                .replaceAll(Platform.pathSeparator, '/');
-            await encoder.addFile(entity, zipName);
-          }
+        // * Only what the exported entries list: no other account's media,
+        // * no encrypted vault files, no cached thumbnails.
+        for (final media in mediaForZipExport(
+          exported,
+          '${mediaDirectory.path}/media',
+        )) {
+          // * A vault photo may still be decrypting.
+          await VaultMediaQueue.ready(media.name);
+          if (!await media.file.exists()) continue;
+          await encoder.addFile(media.file, media.zipName);
         }
       }
 
@@ -2874,3 +2879,38 @@ class AppFunctions {
     return 'application/octet-stream';
   }
 }
+
+/// The entries a ZIP export holds: those outside the vault, and opened
+/// vault entries (decrypted) when [includeVault]. Never a stub or an entry
+/// waiting for the vault.
+List<JournalModel> entriesForZipExport(
+  Iterable<JournalModel> all, {
+  required bool includeVault,
+}) => [
+  for (final e in all)
+    if (!e.isDeleted &&
+        (e.privacyLevel == 0 ||
+            (includeVault && e.inVault && !e.hiddenByVault)))
+      e,
+];
+
+/// The media files [entries] list, under [mediaRoot] (the `media` folder),
+/// with their path in the ZIP. Never an encrypted vault file.
+List<({String name, String zipName, File file})> mediaForZipExport(
+  Iterable<JournalModel> entries,
+  String mediaRoot,
+) => [
+  for (final e in entries)
+    for (final (folder, names) in [
+      ('images', e.images),
+      ('videos', e.videos),
+      ('audio', e.audio),
+    ])
+      for (final name in names ?? const <String>[])
+        if (!name.endsWith('.cjm'))
+          (
+            name: name,
+            zipName: 'media/$folder/$name',
+            file: File('$mediaRoot/$folder/$name'),
+          ),
+];

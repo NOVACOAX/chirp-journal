@@ -48,7 +48,8 @@ Map<BadgeKind, int> badgeCounts(
   final moodDays = <DateTime>{};
   for (final entry in entries) {
     // * A clip counts for day-based badges only, through the streak.
-    if (entry.isDeleted || entry.isClip) continue;
+    // * Nothing the vault hides counts, so a count never gives it away.
+    if (entry.isDeleted || entry.isClip || entry.hiddenByVault) continue;
     live++;
     photos += entry.images?.length ?? 0;
     if (entry.promptId != null) prompts++;
