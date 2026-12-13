@@ -3,6 +3,7 @@ import 'package:chirp_journal/services/mood_stats.dart';
 import 'package:chirp_journal/services/moods.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/widgets/mood/mood_face.dart';
+import 'package:chirp_journal/widgets/vault/vault_close_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -84,38 +85,41 @@ class MoodCalendar extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Text(
-                DateFormat('EEEE d MMMM').format(day),
-                style: Theme.of(sheet).textTheme.titleMedium,
-              ),
-            ),
-            for (final e in sorted)
-              ListTile(
-                leading: moodScore(e.mood) == null
-                    ? const SizedBox(width: 32)
-                    : MoodFace(score: e.mood!, size: 32),
-                title: Text(
-                  _firstLine(e),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+      builder: (sheet) => VaultCloseGuard(
+        entries: sorted,
+        child: SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text(
+                  DateFormat('EEEE d MMMM').format(day),
+                  style: Theme.of(sheet).textTheme.titleMedium,
                 ),
-                subtitle: Text(
-                  DateFormat(
-                    'EEE d MMM',
-                  ).add_jm().format(e.timestamp!.toLocal()),
-                ),
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  onOpenEntry(e.id!);
-                },
               ),
-          ],
+              for (final e in sorted)
+                ListTile(
+                  leading: moodScore(e.mood) == null
+                      ? const SizedBox(width: 32)
+                      : MoodFace(score: e.mood!, size: 32),
+                  title: Text(
+                    _firstLine(e),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    DateFormat(
+                      'EEE d MMM',
+                    ).add_jm().format(e.timestamp!.toLocal()),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    onOpenEntry(e.id!);
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );

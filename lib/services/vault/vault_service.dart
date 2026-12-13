@@ -398,11 +398,15 @@ class VaultService with WidgetsBindingObserver {
     _idle = null;
     _sealSoon?.cancel();
     for (final editor in _editors.toList()) {
-      if (!VaultEntries.contains(editor.id)) continue;
-      try {
-        editor.flush();
-      } catch (e) {
-        debugPrint('Could not save a vault editor: $e');
+      // * One whose entry sync dropped while open still shows vault text:
+      // * it closes, with nothing left to save into.
+      if (!VaultEntries.wasShown(editor.id)) continue;
+      if (VaultEntries.contains(editor.id)) {
+        try {
+          editor.flush();
+        } catch (e) {
+          debugPrint('Could not save a vault editor: $e');
+        }
       }
       editor.close();
     }

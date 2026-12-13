@@ -48,7 +48,10 @@ class _PeopleChipsState extends State<PeopleChips> {
   }
 
   void _open() {
-    _known = knownPeople(allJournalEntries).toList();
+    // * Names from hidden vault entries would give them away.
+    _known = knownPeople(
+      allJournalEntries.where((e) => !e.hiddenByVault),
+    ).toList();
     setState(() => _adding = true);
   }
 

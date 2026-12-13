@@ -410,6 +410,21 @@ void main() {
       await tester.pump();
       expect(entry.people, ['Sam', 'Ana']);
     });
+
+    testWidgets('never suggests names from entries hidden by the vault', (
+      tester,
+    ) async {
+      allJournalEntries.addAll([
+        JournalModel(id: 'w', people: ['Kit'], privacyLevel: 1),
+        JournalModel(id: 's', people: ['Lu'], privacyLevel: 2, sealed: 'v1:x'),
+      ]);
+      await show(tester);
+      await tester.tap(find.text('Add'));
+      await tester.pump();
+      expect(find.text('Ana'), findsOneWidget);
+      expect(find.text('Kit'), findsNothing);
+      expect(find.text('Lu'), findsNothing);
+    });
   });
 
   group('editor', () {

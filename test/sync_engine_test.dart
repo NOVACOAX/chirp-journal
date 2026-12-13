@@ -1080,6 +1080,111 @@ void main() {
       expect(b.entries.get('s')!.isVaultStub, isTrue);
     });
 
+    test("an older version's \"Make not private\" on a stub does not "
+        'replace it, and the stub is pushed again', () async {
+      await a.addMedia('v_abc.cjm', 'sealed bytes');
+      await a.write(stub('s', DateTime(2026, 5, 1), images: ['v_abc.cjm']));
+      await a.sync(drive);
+      // * An older version showed the stub as an empty private entry and
+      // * made it not private: level 0, no text, the .cjm name, later time.
+      final old = JournalModel(
+        id: 's',
+        timestamp: DateTime(2026, 1, 1),
+        updatedAt: DateTime(2026, 5, 2),
+        images: ['v_abc.cjm'],
+      );
+      drive.putRecord(SyncRecord(old));
+
+      await a.sync(drive);
+
+      final kept = a.entries.get('s')!;
+      expect(kept.isVaultStub, isTrue);
+      expect(kept.sealed, 'v1:c2VhbGVk');
+      expect(a.media.file('v_abc.cjm', SyncMediaKind.image).existsSync(), true);
+      expect(drive.record('s')!.entry.sealed, 'v1:c2VhbGVk');
+    });
+
+    test("an older version's empty level-0 copy of a stub with no media does "
+        'not replace it', () async {
+      await a.write(stub('s', DateTime(2026, 5, 1)));
+      await a.sync(drive);
+      drive.putRecord(
+        SyncRecord(
+          JournalModel(
+            id: 's',
+            timestamp: DateTime(2026, 1, 1),
+            updatedAt: DateTime(2026, 5, 2),
+          ),
+        ),
+      );
+
+      await a.sync(drive);
+
+      expect(a.entries.get('s')!.isVaultStub, isTrue);
+      expect(drive.record('s')!.entry.sealed, 'v1:c2VhbGVk');
+    });
+
+    test(
+      'a phone without the stub skips a level-0 copy listing .cjm files',
+      () async {
+        drive.putRecord(
+          SyncRecord(
+            JournalModel(
+              id: 's',
+              timestamp: DateTime(2026, 1, 1),
+              updatedAt: DateTime(2026, 5, 2),
+              images: ['v_abc.cjm'],
+            ),
+          ),
+        );
+
+        await b.sync(drive);
+
+        expect(b.entries.get('s'), isNull);
+      },
+    );
+
+    test(
+      'taking an entry out of the vault on another phone still arrives',
+      () async {
+        await a.write(stub('s', DateTime(2026, 5, 1)));
+        await a.sync(drive);
+        drive.putRecord(
+          SyncRecord(entry('s', DateTime(2026, 5, 2), images: ['photo.jpg'])),
+        );
+
+        await a.sync(drive);
+
+        final got = a.entries.get('s')!;
+        expect(got.privacyLevel, 0);
+        expect(got.json, 'hello');
+      },
+    );
+
+    test(
+      'a plain edit from another phone does not undo a move to the vault',
+      () async {
+        await a.write(entry('w', DateTime(2026, 5, 1), text: 'old text'));
+        await a.sync(drive);
+        // * Moved to the vault while locked: waiting, not pushed.
+        final moved = a.entries.get('w')!
+          ..privacyLevel = 1
+          ..updatedAt = DateTime(2026, 5, 2);
+        await a.write(moved);
+        // * Another phone fixed a typo later, in plain.
+        drive.putRecord(
+          SyncRecord(entry('w', DateTime(2026, 5, 3), text: 'new text')),
+        );
+
+        await a.sync(drive);
+
+        final got = a.entries.get('w')!;
+        expect(got.waitingForVault, isTrue);
+        expect(got.json, 'new text');
+        expect(drive.record('w')!.entry.json, 'new text');
+      },
+    );
+
     test('a tombstone for a vault entry replaces the stub and drops its .cjm '
         'files', () async {
       await a.addMedia('v_abc.cjm', 'sealed bytes');

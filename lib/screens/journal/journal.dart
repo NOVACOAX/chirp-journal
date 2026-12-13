@@ -387,10 +387,26 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
     final current = entry.value;
     if (current == null) return;
     if (current.isPrivate) {
+      final before = current.privacyLevel;
       current.privacyLevel = 0;
-      await JournalEntriesController.instance.saveEntriesToLocalStorage(
-        current,
-      );
+      try {
+        await JournalEntriesController.instance.saveEntriesToLocalStorage(
+          current,
+        );
+      } catch (e) {
+        // * A vault file not here yet: left in the vault, so later saves
+        // * still seal it instead of failing as a take-out.
+        debugPrint('Could not take an entry out of the vault: $e');
+        current.privacyLevel = before;
+        if (mounted) setState(() {});
+        DialogHelper.errorSnackBar(
+          title: "Couldn't take it out of the vault",
+          body:
+              'Some of its photos or videos aren\'t on this phone yet. '
+              'Try again after it syncs.',
+        );
+        return;
+      }
       if (!mounted) return;
       setState(() {});
       DialogHelper.successSnackBar(body: 'Back in your journal');
@@ -569,8 +585,13 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
     _hasText = _controller.document.toPlainText().trim().isNotEmpty;
     _maybeOpenMoodCard();
     _controller.addListener(_onTextChanged);
-    // * Text changes only, not cursor moves.
-    _docChanges = _controller.document.changes.listen((_) => _scheduleSave());
+    // * Text changes only, not cursor moves. Typing and dictation count as
+    // * touches for the vault's idle lock: keys on the phone's keyboard
+    // * never reach the app as taps.
+    _docChanges = _controller.document.changes.listen((_) {
+      VaultService.instance.touch();
+      _scheduleSave();
+    });
     WidgetsBinding.instance.addObserver(this);
     if (_draft) {
       _draftChanges = _controller.document.changes.listen(

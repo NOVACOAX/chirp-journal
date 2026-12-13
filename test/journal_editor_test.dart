@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/journal/journal.dart';
@@ -22,6 +24,18 @@ import 'package:get/get.dart';
 
 const _text = '[{"insert":"Went for a walk.\\n"}]';
 
+/// A timer that never fires.
+class _NoTimer implements Timer {
+  @override
+  void cancel() {}
+
+  @override
+  bool get isActive => true;
+
+  @override
+  int get tick => 0;
+}
+
 /// Records saves instead of writing to Hive.
 class _FakeEntries extends JournalEntriesController {
   final saved = <String?>[];
@@ -41,8 +55,15 @@ class _FakeEntries extends JournalEntriesController {
   /// Ids passed to [deleteEntry].
   final deleted = <String>[];
 
+  /// Thrown by the next save, as a take-out with a vault file missing.
+  Object? failNext;
+
   @override
   Future<void> saveEntriesToLocalStorage(dynamic entries) async {
+    if (failNext case final error?) {
+      failNext = null;
+      throw error;
+    }
     saved.add((entries as JournalModel).json);
     savedEntries.add(entries);
   }
@@ -369,6 +390,25 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1));
     }
 
+    testWidgets('typing in the editor counts as a touch for the idle lock', (
+      tester,
+    ) async {
+      final vault = vaultIn(VaultState.unlocked);
+      final started = <Duration>[];
+      vault.startTimer = (d, f) {
+        started.add(d);
+        return _NoTimer();
+      };
+      await show(tester, open: true);
+      tester
+          .widget<QuillEditor>(find.byType(QuillEditor))
+          .controller
+          .replaceText(0, 0, 'Sun', null);
+      await tester.pump();
+      expect(started, isNotEmpty);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
     testWidgets(
       'Move to vault hides the entry and closes the two-pane editor without '
       'asking for a PIN',
@@ -414,6 +454,24 @@ void main() {
       expect(entries.savedEntries.last.privacyLevel, 0);
       expect(selectedEntryId.value, 'e1');
       expect(find.text('Back in your journal'), findsOneWidget);
+      await snackbarGone(tester);
+    });
+
+    testWidgets('a take-out that fails leaves the entry in the vault and says '
+        'so', (tester) async {
+      vaultIn(VaultState.unlocked);
+      journalEntriesList.first.privacyLevel = 2;
+      await showTwoPane(tester);
+      await openMenu(tester);
+      entries.failNext = StateError('Vault copy of p.jpg is missing');
+      await tester.tap(find.text('Take out of vault'));
+      await settle(tester);
+      expect(journalEntriesList.first.privacyLevel, 2);
+      expect(find.text('Back in your journal'), findsNothing);
+      expect(
+        find.textContaining("Couldn't take it out of the vault"),
+        findsOneWidget,
+      );
       await snackbarGone(tester);
     });
 

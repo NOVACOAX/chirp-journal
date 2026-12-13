@@ -362,14 +362,13 @@ class SyncEngine {
       // * This phone's version is newer: it stays unsynced and is pushed.
       if (localMs != null && localMs > remoteMs) continue;
 
-      // * A vault entry without `sealed`: an older app version wrote over
-      // * a stub it can't read. It never replaces the stub, which goes
-      // * back out later than it; a phone without the stub skips it and
-      // * waits for the stub's phone to send it again.
+      // * An older app version wrote over a stub it can't read: a vault
+      // * entry without `sealed`, or a "not private" copy still listing the
+      // * stub's .cjm files or as empty as the stub. It never replaces the
+      // * stub, which goes back out later than it; a phone without the stub
+      // * skips it and waits for the stub's phone to send it again.
       final incoming = record.entry;
-      if (incoming.privacyLevel >= 2 &&
-          incoming.sealed == null &&
-          !incoming.isDeleted) {
+      if (_olderVersionOverStub(incoming, local)) {
         if (local != null && local.isVaultStub) {
           local.updatedAt = DateTime.fromMillisecondsSinceEpoch(remoteMs + 1);
           await entries.putAll([local]);
@@ -381,6 +380,14 @@ class SyncEngine {
         await _rememberRemoteHash(item.key, item.value);
       }
       if (localMs == null || remoteMs > localMs) {
+        // * Moved to the vault here: a plain edit from a phone that hasn't
+        // * heard yet keeps its text but stays waiting for the vault.
+        if (local != null &&
+            local.waitingForVault &&
+            !incoming.isDeleted &&
+            incoming.privacyLevel == 0) {
+          incoming.privacyLevel = 1;
+        }
         final keep = {for (final m in entryMedia(record.entry)) m.name};
         if (local != null) {
           dropped.addAll(
@@ -418,6 +425,27 @@ class SyncEngine {
       await hashes.write(_hashKey(m.name), null);
       await state.write(_pendingKey(m.name), null);
     }
+  }
+
+  /// Whether [incoming] is an older app version's write over a vault stub.
+  /// Those versions drop `sealed` and show a stub as an empty private
+  /// entry, so their copy is a vault entry with no `sealed`, or one made
+  /// not private that still lists `.cjm` files or is as empty as the stub
+  /// [local]. Taking an entry out of the vault in this version writes the
+  /// plain names and content, so it is never caught.
+  static bool _olderVersionOverStub(
+    JournalModel incoming,
+    JournalModel? local,
+  ) {
+    if (incoming.isDeleted || incoming.sealed != null) return false;
+    if (incoming.privacyLevel >= 2) return true;
+    final media = entryMedia(incoming);
+    if (media.any((m) => m.name.endsWith('.cjm'))) return true;
+    final empty =
+        (incoming.json == null || incoming.json!.isEmpty) &&
+        incoming.mood == null &&
+        media.isEmpty;
+    return empty && local != null && local.isVaultStub;
   }
 
   Future<void> _downloadPending(SyncReport report) async {

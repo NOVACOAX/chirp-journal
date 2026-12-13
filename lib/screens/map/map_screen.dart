@@ -10,6 +10,7 @@ import 'package:chirp_journal/services/places.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/nib/nib_mascot.dart';
 import 'package:chirp_journal/widgets/places_backfill.dart';
+import 'package:chirp_journal/widgets/vault/vault_close_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -309,7 +310,10 @@ class _EntriesMapState extends State<EntriesMap> {
         context: context,
         showDragHandle: true,
         isScrollControlled: true,
-        builder: (_) => SafeArea(child: StackSheet(entries: members)),
+        builder: (_) => VaultCloseGuard(
+          entries: members,
+          child: SafeArea(child: StackSheet(entries: members)),
+        ),
       );
     }
   }

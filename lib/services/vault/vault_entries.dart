@@ -21,6 +21,10 @@ class VaultEntries {
   static int _generation = 0;
 
   static final Map<String, JournalModel> _open = {};
+
+  /// Every id opened since the vault last unlocked, including ones sync
+  /// has since dropped, so lock still closes what shows them.
+  static final Set<String> _shown = {};
   static final Map<String, VaultMediaMap> _media = {};
 
   /// The `sealed` value each opened entry was read from or last written
@@ -47,6 +51,7 @@ class VaultEntries {
     _cipher = null;
     _vaultId = null;
     _open.clear();
+    _shown.clear();
     _media.clear();
     _sealedOf.clear();
     _failed.clear();
@@ -58,6 +63,10 @@ class VaultEntries {
   static bool get isOpen => _cipher != null;
   static String? get vaultId => _vaultId;
   static bool contains(String id) => _open.containsKey(id);
+
+  /// Whether [id] was opened since the vault last unlocked, even if sync
+  /// has dropped it since.
+  static bool wasShown(String id) => _shown.contains(id);
   static JournalModel? get(String id) => _open[id];
   static Iterable<JournalModel> get all => _open.values;
 
@@ -115,6 +124,7 @@ class VaultEntries {
         final opened = await openPayload(cipher, stub);
         if (generation != _generation) return;
         _open[id] = opened.entry;
+        _shown.add(id);
         _media[id] = opened.media;
         _sealedOf[id] = sealed;
         _failed.remove(id);
@@ -201,6 +211,7 @@ class VaultEntries {
           _sealedOf[id] = sealed;
           _media[id] = media;
           _open[id] = opened;
+          _shown.add(id);
         }
         await journalBox.put(id, stub);
         opened.updatedAt = now;
@@ -258,6 +269,7 @@ class VaultEntries {
           _sealedOf[id] = sealed;
           _media[id] = media;
           _open[id] = opened;
+          _shown.add(id);
         }
         try {
           await journalBox.put(id, stub);
@@ -297,6 +309,7 @@ class VaultEntries {
         ..updateDays = []
         ..updatedAt = DateTime.now();
       _open.remove(id);
+      _shown.remove(id);
       _media.remove(id);
       _sealedOf.remove(id);
       await journalBox.put(id, opened);

@@ -35,6 +35,7 @@ import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/widgets/audio_recorder_widget.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:chirp_journal/services/export_files.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/database.dart';
@@ -2103,6 +2104,26 @@ class AppFunctions {
   /// `lib/services/pdf/`.
   Future<void> exportJournal({bool includeVault = false}) async {
     try {
+      // * The JSON and the zip are built in a cache folder that is deleted
+      // * afterwards: with vault entries ticked they hold them decrypted.
+      await removeOldExportFiles(await getApplicationDocumentsDirectory());
+      await withExportWorkDir(
+        await getTemporaryDirectory(),
+        (work) => _exportJournalIn(work, includeVault: includeVault),
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        print('Error exporting file: $e');
+      }
+      DialogHelper.hideLoading();
+    }
+  }
+
+  Future<void> _exportJournalIn(
+    Directory work, {
+    required bool includeVault,
+  }) async {
+    try {
       File? createdFile;
       File? jsonFile;
       final exported = entriesForZipExport(
@@ -2118,7 +2139,7 @@ class AppFunctions {
       String jsonString = jsonEncode(journalEntries);
 
       // * Create a JSON file
-      Directory directory = await getApplicationDocumentsDirectory();
+      Directory directory = work;
       String path = '${directory.path}/journal_entries.json';
 
       // * Write the JSON string to the file

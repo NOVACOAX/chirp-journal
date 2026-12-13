@@ -386,6 +386,27 @@ void main() {
     expect(findEntry('s')!.json, contains('typed just now'));
   });
 
+  test('lock closes an editor whose vault entry another phone deleted while '
+      'it was open', () async {
+    await journalBox.put('s', entry('s', privacy: 1, text: 'secret'));
+    await vault.setUp('482913');
+    await vault.lock();
+    await vault.unlockWithPin('482913');
+    expect(VaultEntries.contains('s'), isTrue);
+    var closed = false;
+    final editor = VaultEditor('s', flush: () {}, close: () => closed = true);
+    vault.addEditor(editor);
+
+    // * A tombstone from another phone: sync drops the opened entry.
+    final gone = journalBox.get('s')!..markDeleted(DateTime(2026, 12, 13));
+    VaultEntries.reconcile([gone]);
+    expect(VaultEntries.contains('s'), isFalse);
+
+    await vault.lock();
+    vault.removeEditor(editor);
+    expect(closed, isTrue);
+  });
+
   test('sign-out while unlocked locks and wipes; the other account keeps its '
       'stubs', () async {
     // Account 2's vault, made earlier, with a sealed entry and its photo.
