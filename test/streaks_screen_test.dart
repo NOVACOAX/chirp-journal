@@ -369,6 +369,57 @@ void main() {
     );
   });
 
+  testWidgets('opening the screen while the streak is shown elsewhere does '
+      'not rebuild during build', (tester) async {
+    final temp = Directory.systemTemp.createTempSync('streaks_screen_test');
+    await tester.runAsync(() async {
+      Hive.init(temp.path);
+      await Hive.openBox<dynamic>(
+        StreakService.boxName('user1'),
+        bytes: Uint8List(0),
+      );
+      await service.open('user1');
+    });
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        await service.close();
+        await Hive.close();
+      });
+      temp.deleteSync(recursive: true);
+    });
+    // * The stored state is stale, so opening the screen works out a new one.
+    service.state.value = _state();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (c) => Column(
+              children: [
+                // * Like the drawer's streak line, which stays built.
+                Obx(() => Text('line ${service.state.value.current}')),
+                TextButton(
+                  onPressed: () => Navigator.of(c).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const StreaksScreen(),
+                    ),
+                  ),
+                  child: const Text('open'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('line 23'), findsOneWidget);
+
+    await tester.tap(find.text('open'));
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(StreaksScreen), findsOneWidget);
+    expect(service.state.value.current, isNot(23));
+  });
+
   testWidgets('the drawer streak line shows the count and opens /streaks', (
     tester,
   ) async {

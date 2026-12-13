@@ -26,9 +26,13 @@ class _StreaksScreenState extends State<StreaksScreen> {
   @override
   void initState() {
     super.initState();
-    final service = StreakService.instance;
-    // * With no account open there is nothing to work out from.
-    if (service.uid != null) service.recompute();
+    // * After the first frame: the new state rebuilds every widget that shows
+    // * the streak (the drawer line too), which can't happen mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final service = StreakService.instance;
+      // * With no account open there is nothing to work out from.
+      if (mounted && service.uid != null) service.recompute();
+    });
   }
 
   @override
