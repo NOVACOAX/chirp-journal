@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:chirp_journal/services/vault/vault_key_record.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/services/account.dart';
@@ -361,6 +363,9 @@ class SyncService extends GetxService with WidgetsBindingObserver {
         // * Only this account's log: left out if it isn't open.
         letGo: LetGoLog.instance.uid == uid ? LetGoSyncStore(uid) : null,
         badges: StreakService.instance.uid == uid ? BadgeSyncStore(uid) : null,
+        vaultKey: VaultService.instance.uid == uid
+            ? VaultKeySyncStore(uid)
+            : null,
       );
       if (backend is ServerSyncBackend) await _claimSession(backend.client);
       final lockFlagsKey = '${SyncTarget.server.name}/lockFlagsSent';
@@ -617,6 +622,26 @@ class BadgeSyncStore implements SyncBadgeStore {
   Future<void> write(Map<String, int> earned) async {
     if (!_open) return;
     await StreakService.instance.mergeEarned(earned, scheduleSync: false);
+  }
+}
+
+/// Account [uid]'s vault-key record, kept by [VaultService] (Hive box
+/// `vault_<uid>`). Guarded like [LetGoSyncStore].
+@visibleForTesting
+class VaultKeySyncStore implements SyncVaultKeyStore {
+  VaultKeySyncStore(this.uid);
+
+  final String uid;
+
+  bool get _open => VaultService.instance.uid == uid;
+
+  @override
+  VaultKeyRecord? read() => _open ? VaultService.instance.record : null;
+
+  @override
+  Future<void> write(VaultKeyRecord record) async {
+    if (!_open) return;
+    await VaultService.instance.adoptRecord(record);
   }
 }
 

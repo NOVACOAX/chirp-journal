@@ -5,6 +5,7 @@ import 'package:chirp_journal/services/badges.dart' show mergeEarned;
 import 'package:chirp_journal/services/sync/journal_crypto.dart';
 import 'package:chirp_journal/services/sync/server_client.dart';
 import 'package:chirp_journal/services/sync/sync_backend.dart';
+import 'package:chirp_journal/services/vault/vault_key_record.dart';
 import 'package:cryptography/cryptography.dart';
 
 /// The server needs signing in again (the session ended or was revoked).
@@ -57,6 +58,9 @@ class ServerSyncBackend implements SyncBackend {
     final badgesId = cipher.recordId(badgesRecordId);
     Map<String, int>? badges;
     DateTime? badgesAt;
+    final vaultKeyId = cipher.recordId(vaultKeyRecordId);
+    VaultKeyRecord? vaultKey;
+    DateTime? vaultKeyAt;
     while (true) {
       final ({List<Map<String, dynamic>> records, String cursor, bool more})
       page;
@@ -72,6 +76,8 @@ class ServerSyncBackend implements SyncBackend {
         letGoAt = null;
         badges = null;
         badgesAt = null;
+        vaultKey = null;
+        vaultKeyAt = null;
         continue;
       }
       for (final raw in page.records) {
@@ -82,6 +88,13 @@ class ServerSyncBackend implements SyncBackend {
           if (read == null) continue;
           (letGo ??= {}).addAll(read.times);
           letGoAt = read.updatedAt ?? letGoAt;
+          continue;
+        }
+        if (raw['id'] == vaultKeyId) {
+          final read = vaultKeyFromPayload(payload);
+          if (read == null) continue;
+          vaultKey = pickVaultKey(vaultKey, read.record);
+          vaultKeyAt = read.pushedAt ?? vaultKeyAt;
           continue;
         }
         if (raw['id'] == badgesId) {
@@ -109,6 +122,8 @@ class ServerSyncBackend implements SyncBackend {
       letGoUpdatedAt: letGoAt,
       badges: badges,
       badgesUpdatedAt: badgesAt,
+      vaultKey: vaultKey,
+      vaultKeyUpdatedAt: vaultKeyAt,
     );
   });
 
@@ -138,7 +153,7 @@ class ServerSyncBackend implements SyncBackend {
       serverId,
       syncMillis(record.entry.updatedAt),
       data,
-      locked: record.entry.privacyLevel > 0,
+      locked: record.entry.privacyLevel > 0 || record.entry.sealed != null,
     );
   });
 
@@ -160,6 +175,24 @@ class ServerSyncBackend implements SyncBackend {
       });
 
   /// Sent locked, so API keys never see it.
+  /// Locked, like every vault record: API keys without
+  /// `records:read-locked` never see it.
+  @override
+  Future<void> pushVaultKey(Map<String, dynamic> payload, DateTime updatedAt) =>
+      _call(() async {
+        final serverId = cipher.recordId(vaultKeyRecordId);
+        final data = await cipher.sealRecord(
+          serverId,
+          utf8.encode(jsonEncode(payload)),
+        );
+        await client.putRecord(
+          serverId,
+          syncMillis(updatedAt),
+          data,
+          locked: true,
+        );
+      });
+
   @override
   Future<void> pushBadges(Map<String, int> earned, DateTime updatedAt) =>
       _call(() async {

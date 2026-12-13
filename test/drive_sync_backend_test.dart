@@ -6,6 +6,7 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/drive_client.dart';
 import 'package:chirp_journal/services/sync/drive_sync_backend.dart';
 import 'package:chirp_journal/services/sync/sync_backend.dart';
+import 'package:chirp_journal/services/vault/vault_key_record.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -377,6 +378,122 @@ void main() {
       expect(pull.badgesUpdatedAt, DateTime.utc(2026, 5, 2));
       expect(pull.records, isEmpty);
       expect(fake.names, hasLength(2));
+    });
+  });
+
+  group('vault', () {
+    VaultKeyRecord vaultRecord(String vaultId, DateTime createdAt) =>
+        VaultKeyRecord(
+          vaultId: vaultId,
+          createdAt: createdAt,
+          updatedAt: createdAt,
+          pinSalt: List.filled(16, 1),
+          pinIterations: 1000,
+          pinWrapped: 'w',
+          recoveryWrapped: 'r',
+        );
+
+    List<int> bytesOf(Map<String, dynamic> json) =>
+        utf8.encode(jsonEncode(json));
+
+    test('pushing a stub deletes the old file and creates a new one', () async {
+      await backend.push(SyncRecord(entry('e1', text: 'plain words')));
+      final plainId = fake.files.keys.single;
+
+      final stub = JournalModel(
+        id: 'e1',
+        timestamp: DateTime(2026, 1, 1),
+        updatedAt: DateTime(2026, 5, 2),
+        privacyLevel: 2,
+        sealed: 'v1:abc',
+      );
+      await fake.backend().push(SyncRecord(stub));
+
+      expect(fake.names, ['entry-e1.json']);
+      expect(fake.files.containsKey(plainId), isFalse);
+      expect(
+        fake.requests,
+        isNot(contains('POST /upload/drive/v3/files/$plainId')),
+      );
+      expect(
+        fake.requests,
+        isNot(contains('PATCH /upload/drive/v3/files/$plainId')),
+      );
+      final pull = await fake.backend().pull(null);
+      expect(pull.records.single.entry.sealed, 'v1:abc');
+      expect(
+        utf8.decode(fake.files.values.single.bytes),
+        isNot(contains('plain')),
+      );
+
+      // * Pushed again: still one file, replaced again.
+      final stubId = fake.files.keys.single;
+      await backend.push(SyncRecord(stub..updatedAt = DateTime(2026, 5, 3)));
+      expect(fake.names, ['entry-e1.json']);
+      expect(fake.files.containsKey(stubId), isFalse);
+    });
+
+    test(
+      'vault-key file is read into SyncPull.vaultKey and not as a record',
+      () async {
+        await backend.push(SyncRecord(entry('e1')));
+        final record = vaultRecord('v1', DateTime.utc(2026, 5, 1));
+        await backend.pushVaultKey(
+          vaultKeyPayload(record, DateTime.utc(2026, 5, 1, 9)),
+          DateTime.utc(2026, 5, 1, 9),
+        );
+
+        final pull = await fake.backend().pull(null);
+
+        expect(fake.names, ['entry-e1.json', 'entry-vault-key.json']);
+        expect([for (final r in pull.records) r.entry.id], ['e1']);
+        expect(pull.vaultKey!.vaultId, 'v1');
+        expect(pull.vaultKeyUpdatedAt, DateTime.utc(2026, 5, 1, 9));
+
+        // * A cursor pull has it only when it changed.
+        await fake.backend().push(SyncRecord(entry('e2')));
+        final later = await backend.pull(pull.cursor);
+        expect(later.vaultKey, isNull);
+      },
+    );
+
+    test('pushing the vault key replaces the file', () async {
+      final record = vaultRecord('v1', DateTime.utc(2026, 5, 1));
+      await backend.pushVaultKey(
+        vaultKeyPayload(record, DateTime.utc(2026, 5, 1)),
+        DateTime.utc(2026, 5, 1),
+      );
+      final first = fake.files.keys.single;
+      record
+        ..pinWrapped = 'new'
+        ..updatedAt = DateTime.utc(2026, 5, 2);
+      await fake.backend().pushVaultKey(
+        vaultKeyPayload(record, DateTime.utc(2026, 5, 2)),
+        DateTime.utc(2026, 5, 2),
+      );
+
+      expect(fake.names, ['entry-vault-key.json']);
+      expect(fake.files.containsKey(first), isFalse);
+      expect((await backend.pull(null)).vaultKey!.pinWrapped, 'new');
+    });
+
+    test('two vault-key files: the earlier vault wins', () async {
+      final later = vaultRecord('v-later', DateTime.utc(2026, 5, 1));
+      final earlier = vaultRecord('v-earlier', DateTime.utc(2026, 4, 1));
+      fake.add(
+        'entry-vault-key.json',
+        bytesOf(vaultKeyPayload(later, DateTime.utc(2026, 5, 3))),
+      );
+      fake.add(
+        'entry-vault-key.json',
+        bytesOf(vaultKeyPayload(earlier, DateTime.utc(2026, 5, 2))),
+      );
+
+      final pull = await backend.pull(null);
+
+      expect(pull.vaultKey!.vaultId, 'v-earlier');
+      expect(pull.vaultKeyUpdatedAt, DateTime.utc(2026, 5, 3));
+      expect(pull.records, isEmpty);
     });
   });
 

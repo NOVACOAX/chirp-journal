@@ -5,6 +5,7 @@ import 'package:chirp_journal/services/badges.dart' show mergeEarned;
 import 'package:chirp_journal/services/drive_client.dart';
 import 'package:chirp_journal/services/journal_import.dart';
 import 'package:chirp_journal/services/sync/sync_backend.dart';
+import 'package:chirp_journal/services/vault/vault_key_record.dart';
 
 /// Sync through the app's hidden Google Drive folder (`appDataFolder`):
 ///
@@ -13,6 +14,8 @@ import 'package:chirp_journal/services/sync/sync_backend.dart';
 ///   an entry so it travels the same way; older versions skip it
 /// - `entry-stats-badges.json`: the earned badges ([badgesRecordId]), kept
 ///   the same way
+/// - `entry-vault-key.json`: the vault key wrapped with the PIN and the
+///   recovery code ([vaultKeyRecordId]), skipped by older versions too
 /// - `media-<md5>`: one file per media content
 /// - `device-<id>.json`: one [SyncDevice] per phone
 /// - `owner.json`: the Chirp account the folder belongs to ([claim])
@@ -22,6 +25,10 @@ import 'package:chirp_journal/services/sync/sync_backend.dart';
 /// [readLegacy] reads that JSON and renames the media to `media-<md5>` on
 /// Drive, with no download or upload. A phone still on 2.2 can write the old
 /// backup again; it is then merged again.
+///
+/// Private and vault records, and the vault-key record, are deleted and
+/// created again rather than updated, so Drive's revision history never
+/// keeps an older copy (the plain text of an entry moved into the vault).
 ///
 /// The folder belongs to the Google account, not to the Chirp account, so
 /// [claim] must succeed before syncing: otherwise two Chirp accounts using
@@ -199,9 +206,17 @@ class DriveSyncBackend implements SyncBackend {
       for (final file in files)
         if (file.name == badgesName) file,
     ]);
+    final vaultKeyName = entryName(vaultKeyRecordId);
+    final vaultKey = await _readVaultKey([
+      for (final file in files)
+        if (file.name == vaultKeyName) file,
+    ]);
     final records = await _readEntries([
       for (final file in files)
-        if (file.name != letGoName && file.name != badgesName) file,
+        if (file.name != letGoName &&
+            file.name != badgesName &&
+            file.name != vaultKeyName)
+          file,
     ], removeDuplicates: fullScan);
     return SyncPull(
       records: records,
@@ -211,7 +226,40 @@ class DriveSyncBackend implements SyncBackend {
       letGoUpdatedAt: letGo?.updatedAt,
       badges: badges?.earned,
       badgesUpdatedAt: badges?.updatedAt,
+      vaultKey: vaultKey?.record,
+      vaultKeyUpdatedAt: vaultKey?.pushedAt,
     );
+  }
+
+  /// The vault-key record [pickVaultKey] keeps among every copy of its
+  /// file, or null when there is none. Two phones can write it at once;
+  /// the next push replaces every copy.
+  Future<({VaultKeyRecord record, DateTime? pushedAt})?> _readVaultKey(
+    List<DriveFile> files,
+  ) async {
+    VaultKeyRecord? kept;
+    DateTime? newest;
+    for (final file in files) {
+      final List<int> bytes;
+      try {
+        bytes = await drive.readBytes(file.id);
+      } on DriveHttpException catch (e) {
+        if (e.statusCode == 404) continue; // * Deleted since listing.
+        rethrow;
+      }
+      final ({VaultKeyRecord record, DateTime? pushedAt})? read;
+      try {
+        read = vaultKeyFromPayload(jsonDecode(utf8.decode(bytes)));
+      } on FormatException {
+        continue; // * Cut short: skip it.
+      }
+      if (read == null) continue;
+      kept = pickVaultKey(kept, read.record);
+      final at = read.pushedAt;
+      if (at != null && (newest == null || at.isAfter(newest))) newest = at;
+    }
+    if (kept == null) return null;
+    return (record: kept, pushedAt: newest);
   }
 
   /// The times in every copy of the let-go file, or null when there is
@@ -342,8 +390,38 @@ class DriveSyncBackend implements SyncBackend {
   }
 
   @override
-  Future<void> push(SyncRecord record) =>
-      _write(record.entry.id!, utf8.encode(jsonEncode(record.toJson())));
+  Future<void> push(SyncRecord record) {
+    final entry = record.entry;
+    final bytes = utf8.encode(jsonEncode(record.toJson()));
+    // * Private, waiting or in the vault: no revision may keep the plain
+    // * copy an earlier push left.
+    if (entry.privacyLevel > 0 || entry.sealed != null) {
+      return _replace(entry.id!, bytes);
+    }
+    return _write(entry.id!, bytes);
+  }
+
+  @override
+  Future<void> pushVaultKey(Map<String, dynamic> payload, DateTime updatedAt) =>
+      _replace(vaultKeyRecordId, utf8.encode(jsonEncode(payload)));
+
+  /// Creates a new file for record [id], then deletes every older one.
+  Future<void> _replace(String id, List<int> bytes) async {
+    final name = entryName(id);
+    final old = {
+      ...await drive.findAppDataFileIds(name),
+      ?_entryFileIds[id],
+    };
+    final created = await drive.writeBytes(
+      name: name,
+      bytes: bytes,
+      mimeType: 'application/json',
+    );
+    _entryFileIds[id] = created;
+    for (final fileId in old) {
+      if (fileId != created) await drive.deleteFile(fileId);
+    }
+  }
 
   @override
   Future<void> pushLetGo(List<int> times, DateTime updatedAt) => _write(

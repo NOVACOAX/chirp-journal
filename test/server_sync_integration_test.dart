@@ -17,10 +17,17 @@ import 'package:chirp_journal/services/sync/server_client.dart';
 import 'package:chirp_journal/services/sync/server_sync_backend.dart';
 import 'package:chirp_journal/services/sync/sync_backend.dart';
 import 'package:chirp_journal/services/sync/sync_engine.dart';
+import 'package:chirp_journal/services/vault/vault_key_record.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'sync_engine_test.dart'
-    show MemoryBadges, MemoryEntries, MemoryLetGo, MemoryState, DirMedia;
+    show
+        MemoryBadges,
+        MemoryEntries,
+        MemoryLetGo,
+        MemoryState,
+        MemoryVaultKey,
+        DirMedia;
 
 void main() {
   // * An environment variable on the Mac, a --dart-define on a phone.
@@ -216,6 +223,56 @@ void main() {
     expect(stored['id'], cipher.recordId(badgesRecordId));
     expect(stored['id'], isNot(badgesRecordId));
     expect(stored['data'], isNot(contains('badges')));
+  }, skip: skip);
+
+  test('vault key is pushed locked and read back; the earliest vault wins '
+      'even from a phone whose clock is behind', () async {
+    final url = parseServerUrl(server!);
+    final username = 'vk${DateTime.now().microsecondsSinceEpoch}';
+    final session = await ServerClient(
+      url,
+    ).register(username: username, password: 'pw pw pw pw', deviceName: 'A');
+    final cipher = await JournalCipher.fromJournalKey(session.journalKey);
+
+    VaultKeyRecord vault(String id, DateTime made) => VaultKeyRecord(
+      vaultId: id,
+      createdAt: made,
+      updatedAt: made,
+      pinSalt: List.filled(16, 1),
+      pinIterations: 1000,
+      pinWrapped: 'w-$id',
+      recoveryWrapped: 'r-$id',
+    );
+
+    SyncEngine phone(String name, MemoryVaultKey key, DateTime now) =>
+        SyncEngine(
+          backend: ServerSyncBackend(
+            ServerClient(url, token: session.token),
+            cipher,
+            tempDir: Directory('${root.path}/tmp'),
+          ),
+          entries: MemoryEntries(),
+          media: DirMedia(Directory('${root.path}/$name')),
+          state: MemoryState(),
+          hashes: MemoryState(),
+          deviceId: name,
+          deviceName: name,
+          vaultKey: key,
+          clock: () => now,
+        );
+
+    final aKey = MemoryVaultKey()..record = vault('v-a', DateTime(2026, 5, 1));
+    final bKey = MemoryVaultKey()..record = vault('v-b', DateTime(2026, 4, 1));
+    await phone('a', aKey, DateTime(2026, 6, 1, 12)).run();
+    await phone('b', bKey, DateTime(2026, 3, 1, 12)).run();
+    await phone('a', aKey, DateTime(2026, 6, 1, 13)).run();
+
+    expect(aKey.record!.vaultId, 'v-b');
+    expect(bKey.record!.vaultId, 'v-b');
+    final raw = await ServerClient(url, token: session.token).records(null);
+    final stored = raw.records.single;
+    expect(stored['id'], cipher.recordId(vaultKeyRecordId));
+    expect(stored['data'], isNot(contains('vault-key')));
   }, skip: skip);
 
   test('a signed-out session reports ServerSignedOut', () async {

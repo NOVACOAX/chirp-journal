@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/sync/sync_backend.dart';
 import 'package:chirp_journal/services/sync/sync_engine.dart';
+import 'package:chirp_journal/services/vault/vault_key_record.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -57,6 +58,28 @@ class FakeBackend implements SyncBackend {
     changedAt[record.entry.id!] = ++version;
   }
 
+  /// The vault-key record, kept like the let-go record: a write older than
+  /// the stored one is ignored.
+  String? vaultKey;
+  DateTime? vaultKeyAt;
+  int? vaultKeyChangedAt;
+  int vaultKeyPushes = 0;
+
+  /// Record ids in push order, the vault key as [vaultKeyRecordId].
+  final pushOrder = <String>[];
+
+  void putVaultKey(Map<String, dynamic> payload, DateTime updatedAt) {
+    if (vaultKeyAt != null && syncMillis(updatedAt) < syncMillis(vaultKeyAt!)) {
+      return;
+    }
+    vaultKey = jsonEncode(payload);
+    vaultKeyAt = updatedAt;
+    vaultKeyChangedAt = ++version;
+  }
+
+  VaultKeyRecord? get storedVaultKey =>
+      vaultKey == null ? null : VaultKeyRecord.fromJson(jsonDecode(vaultKey!));
+
   SyncRecord? record(String id) => records[id] == null
       ? null
       : SyncRecord.fromJson(jsonDecode(records[id]!));
@@ -85,7 +108,22 @@ class FakeBackend implements SyncBackend {
           ? {...badges!}
           : null,
       badgesUpdatedAt: badgesAt,
+      vaultKey:
+          vaultKey != null && (since == null || vaultKeyChangedAt! > since)
+          ? vaultKeyFromPayload(jsonDecode(vaultKey!))?.record
+          : null,
+      vaultKeyUpdatedAt: vaultKeyAt,
     );
+  }
+
+  @override
+  Future<void> pushVaultKey(
+    Map<String, dynamic> payload,
+    DateTime updatedAt,
+  ) async {
+    vaultKeyPushes++;
+    pushOrder.add(vaultKeyRecordId);
+    putVaultKey(payload, updatedAt);
   }
 
   @override
@@ -103,6 +141,7 @@ class FakeBackend implements SyncBackend {
   @override
   Future<void> push(SyncRecord record) async {
     pushCount++;
+    pushOrder.add(record.entry.id!);
     putRecord(record);
   }
 
@@ -206,6 +245,20 @@ class MemoryBadges implements SyncBadgeStore {
       this.earned = {...earned};
 }
 
+class MemoryVaultKey implements SyncVaultKeyStore {
+  VaultKeyRecord? record;
+  final written = <VaultKeyRecord>[];
+
+  @override
+  VaultKeyRecord? read() => record;
+
+  @override
+  Future<void> write(VaultKeyRecord record) async {
+    written.add(record);
+    this.record = record;
+  }
+}
+
 class DirMedia implements SyncMediaStore {
   DirMedia(this.root);
   final Directory root;
@@ -240,6 +293,7 @@ class Phone {
   final store = MemoryState();
   final letGo = MemoryLetGo();
   final badges = MemoryBadges();
+  final vaultKey = MemoryVaultKey();
   DateTime now = DateTime(2026, 6, 1, 12);
   List<String> retiredIds = const [];
 
@@ -255,6 +309,7 @@ class Phone {
         retiredDeviceIds: retiredIds,
         letGo: letGo,
         badges: badges,
+        vaultKey: vaultKey,
         clock: () => now,
       );
 
@@ -911,5 +966,201 @@ void main() {
     await a.sync(drive);
 
     expect(a.entries.get('e2')!.json, 'via b');
+  });
+
+  group('vault', () {
+    VaultKeyRecord vaultRecord(
+      String vaultId, {
+      required DateTime createdAt,
+      DateTime? updatedAt,
+      String pin = 'wrapped-pin',
+    }) => VaultKeyRecord(
+      vaultId: vaultId,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? createdAt,
+      pinSalt: List.filled(16, 1),
+      pinIterations: 1000,
+      pinWrapped: pin,
+      recoveryWrapped: 'wrapped-recovery',
+    );
+
+    JournalModel stub(
+      String id,
+      DateTime updatedAt, {
+      String sealed = 'v1:c2VhbGVk',
+      List<String> images = const [],
+    }) => JournalModel(
+      id: id,
+      timestamp: DateTime(2026, 1, 1),
+      updatedAt: updatedAt,
+      privacyLevel: 2,
+      sealed: sealed,
+      images: [...images],
+    );
+
+    test('a waiting entry is never pushed', () async {
+      await a.write(entry('w', DateTime(2026, 5, 1))..privacyLevel = 1);
+      await a.write(entry('p', DateTime(2026, 5, 1))..privacyLevel = 2);
+      await a.write(entry('e', DateTime(2026, 5, 1)));
+
+      await a.sync(drive);
+
+      expect(drive.records.keys, ['e']);
+    });
+
+    test('the tombstone of a waiting entry is pushed', () async {
+      // * An older version pushed it in plain before the vault existed.
+      drive.putRecord(
+        SyncRecord(entry('w', DateTime(2026, 4, 1))..privacyLevel = 1),
+      );
+      await a.sync(drive);
+      a.entries.get('w')!.markDeleted(DateTime(2026, 5, 1));
+
+      await a.sync(drive);
+
+      expect(drive.record('w')!.entry.isDeleted, isTrue);
+      expect(drive.record('w')!.entry.json, isNull);
+    });
+
+    test('a stub is pushed with its sealed field and enc media', () async {
+      await a.addMedia('v_abc.cjm', 'sealed bytes');
+      await a.write(stub('s', DateTime(2026, 5, 1), images: ['v_abc.cjm']));
+
+      await a.sync(drive);
+      await b.sync(drive);
+
+      final got = b.entries.get('s')!;
+      expect(got.isVaultStub, isTrue);
+      expect(got.sealed, 'v1:c2VhbGVk');
+      expect(got.images, ['v_abc.cjm']);
+      expect(
+        await b.media.file('v_abc.cjm', SyncMediaKind.image).readAsString(),
+        'sealed bytes',
+      );
+    });
+
+    test("an older version's empty level-2 record does not replace a stub, "
+        'and the stub is pushed again', () async {
+      await a.write(stub('s', DateTime(2026, 5, 1)));
+      await a.sync(drive);
+      // * An older version edited the stub: no `sealed`, later time.
+      final old = entry('s', DateTime(2026, 5, 2), text: 'typed on top')
+        ..privacyLevel = 2;
+      drive.putRecord(SyncRecord(old));
+
+      await a.sync(drive);
+
+      final kept = a.entries.get('s')!;
+      expect(kept.sealed, 'v1:c2VhbGVk');
+      expect(
+        kept.updatedAt,
+        DateTime.fromMillisecondsSinceEpoch(
+          syncMillis(DateTime(2026, 5, 2)) + 1,
+        ),
+      );
+      expect(drive.record('s')!.entry.sealed, 'v1:c2VhbGVk');
+      expect(drive.record('s')!.entry.json, isNull);
+    });
+
+    test("a phone without the stub skips an older version's empty level-2 "
+        'record', () async {
+      final old = entry('s', DateTime(2026, 5, 2), text: 'typed on top')
+        ..privacyLevel = 2;
+      drive.putRecord(SyncRecord(old));
+
+      await b.sync(drive);
+
+      expect(b.entries.get('s'), isNull);
+      expect(drive.record('s')!.entry.json, 'typed on top');
+
+      // * The phone with the stub sends it again; now it arrives.
+      await a.write(stub('s', DateTime(2026, 5, 1)));
+      await a.sync(drive);
+      await b.sync(drive);
+      expect(b.entries.get('s')!.isVaultStub, isTrue);
+    });
+
+    test('a tombstone for a vault entry replaces the stub and drops its .cjm '
+        'files', () async {
+      await a.addMedia('v_abc.cjm', 'sealed bytes');
+      await a.write(stub('s', DateTime(2026, 5, 1), images: ['v_abc.cjm']));
+      await a.sync(drive);
+      await b.sync(drive);
+      expect(b.media.file('v_abc.cjm', SyncMediaKind.image).existsSync(), true);
+
+      a.entries.get('s')!.markDeleted(DateTime(2026, 5, 3));
+      await a.sync(drive);
+      await b.sync(drive);
+
+      final gone = b.entries.get('s')!;
+      expect(gone.isDeleted, isTrue);
+      expect(gone.isVaultStub, isFalse);
+      expect(gone.sealed, isNull);
+      expect(drive.record('s')!.entry.isDeleted, isTrue);
+      // * The phone that deleted it drops the file itself (VaultEntries).
+      expect(
+        b.media.file('v_abc.cjm', SyncMediaKind.image).existsSync(),
+        isFalse,
+      );
+    });
+
+    test('the vault key is pushed before any stub', () async {
+      a.vaultKey.record = vaultRecord('v1', createdAt: DateTime(2026, 5, 1));
+      await a.write(stub('s', DateTime(2026, 5, 1)));
+
+      await a.sync(drive);
+
+      expect(drive.pushOrder, [vaultKeyRecordId, 's']);
+      expect(drive.storedVaultKey!.vaultId, 'v1');
+
+      // * Unchanged: not sent again.
+      await a.sync(drive);
+      expect(drive.vaultKeyPushes, 1);
+    });
+
+    test(
+      'merging vault keys keeps the earliest vault and calls the store',
+      () async {
+        final earlier = vaultRecord('v-b', createdAt: DateTime(2026, 4, 1));
+        final later = vaultRecord('v-a', createdAt: DateTime(2026, 5, 1));
+        a.vaultKey.record = later;
+        await a.sync(drive);
+        b.vaultKey.record = earlier;
+        // * b's clock is behind a's: its key must still land.
+        b.now = DateTime(2026, 3, 1);
+
+        await b.sync(drive);
+        expect(b.vaultKey.written, isEmpty);
+        expect(drive.storedVaultKey!.vaultId, 'v-b');
+
+        await a.sync(drive);
+        expect(a.vaultKey.written.single.vaultId, 'v-b');
+        expect(drive.storedVaultKey!.vaultId, 'v-b');
+
+        // * A phone with no vault takes it as it is.
+        final c = Phone('c', root);
+        await c.sync(drive);
+        expect(c.vaultKey.record!.vaultId, 'v-b');
+      },
+    );
+
+    test('the same vault with a newer PIN replaces the older copy', () async {
+      final made = DateTime(2026, 4, 1);
+      a.vaultKey.record = vaultRecord('v1', createdAt: made);
+      await a.sync(drive);
+      await b.sync(drive);
+      b.vaultKey.record = vaultRecord(
+        'v1',
+        createdAt: made,
+        updatedAt: DateTime(2026, 5, 1),
+        pin: 'new-pin',
+      );
+
+      await b.sync(drive);
+      await a.sync(drive);
+
+      expect(a.vaultKey.record!.pinWrapped, 'new-pin');
+      expect(drive.storedVaultKey!.pinWrapped, 'new-pin');
+    });
   });
 }

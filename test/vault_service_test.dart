@@ -537,4 +537,53 @@ void main() {
     expect(vault.record!.vaultId, mine.vaultId);
     expect(vault.hasRetired, isFalse);
   });
+
+  group('VaultKeySyncStore', () {
+    test('reads and adopts for its own account only', () async {
+      final mine = VaultKeySyncStore('uid-1');
+      final other = VaultKeySyncStore('uid-2');
+      expect(mine.read(), isNull);
+
+      await vault.setUp('482913');
+      expect(mine.read()!.vaultId, vault.record!.vaultId);
+      expect(other.read(), isNull);
+
+      final key = newVaultKey();
+      final pin = await wrapWithPin(key, '222222', iterations: 1000);
+      final earlier = VaultKeyRecord(
+        vaultId: 'aaa-earlier',
+        createdAt: vault.record!.createdAt.subtract(const Duration(days: 1)),
+        updatedAt: vault.record!.createdAt.subtract(const Duration(days: 1)),
+        pinSalt: pin.salt,
+        pinIterations: pin.iterations,
+        pinWrapped: pin.wrapped,
+        recoveryWrapped: 'r',
+      );
+      await other.write(earlier);
+      expect(vault.record!.vaultId, isNot('aaa-earlier'));
+
+      await mine.write(earlier);
+      expect(vault.record!.vaultId, 'aaa-earlier');
+      expect(vault.state.value, VaultState.locked);
+    });
+
+    test('a vault from another phone arrives on a phone with none', () async {
+      final key = newVaultKey();
+      final pin = await wrapWithPin(key, '222222', iterations: 1000);
+      await VaultKeySyncStore('uid-1').write(
+        VaultKeyRecord(
+          vaultId: 'from-elsewhere',
+          createdAt: DateTime.utc(2026, 5, 1),
+          updatedAt: DateTime.utc(2026, 5, 1),
+          pinSalt: pin.salt,
+          pinIterations: pin.iterations,
+          pinWrapped: pin.wrapped,
+          recoveryWrapped: 'r',
+        ),
+      );
+      expect(vault.state.value, VaultState.locked);
+      expect(await vault.unlockWithPin('222222'), UnlockResult.ok);
+      await expectLater(vault.setUp('111111'), throwsStateError);
+    });
+  });
 }

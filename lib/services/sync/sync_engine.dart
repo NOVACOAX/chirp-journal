@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -5,6 +6,7 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/badges.dart' show mergeEarned;
 import 'package:chirp_journal/services/journal_import.dart';
 import 'package:chirp_journal/services/sync/sync_backend.dart';
+import 'package:chirp_journal/services/vault/vault_key_record.dart';
 import 'package:crypto/crypto.dart';
 
 /// The journal on this phone, tombstones included.
@@ -38,6 +40,16 @@ abstract class SyncBadgeStore {
 
   /// Merges [earned] in: every badge kept, the earliest time for each.
   Future<void> write(Map<String, int> earned);
+}
+
+/// The vault-key record on this phone: the vault key wrapped with the PIN
+/// and the recovery code, never the key itself.
+abstract class SyncVaultKeyStore {
+  VaultKeyRecord? read();
+
+  /// Takes [record], which won the merge ([pickVaultKey]): a newer copy of
+  /// this vault, or an earlier vault that this phone's must join.
+  Future<void> write(VaultKeyRecord record);
 }
 
 /// Small persistent key-value store for sync bookkeeping on this phone.
@@ -101,6 +113,10 @@ String newDeviceId([Random? random]) {
 ///   ever lost.
 /// - The earned badges are one record, merged keeping every badge and the
 ///   earliest time for each.
+/// - The vault key is one record, merged by [pickVaultKey] and pushed
+///   before any entry, so a vault entry never arrives before its key.
+/// - Entries waiting for the vault never leave the phone, and an older app
+///   version's write of a vault entry (no `sealed`) never replaces it.
 ///
 /// Run one engine per backend, one after another. Each has its own [state];
 /// [hashes] (media file name to content hash) can be shared, since a file's
@@ -118,6 +134,7 @@ class SyncEngine {
     this.retiredDeviceIds = const [],
     this.letGo,
     this.badges,
+    this.vaultKey,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -138,6 +155,9 @@ class SyncEngine {
 
   /// The earned badges, or null to leave them out of this sync.
   final SyncBadgeStore? badges;
+
+  /// The vault-key record, or null to leave it out of this sync.
+  final SyncVaultKeyStore? vaultKey;
   final DateTime Function() _clock;
 
   static const purgeInterval = Duration(days: 1);
@@ -174,6 +194,11 @@ class SyncEngine {
   /// The newest badges record time seen or sent, as [_letGoAtKey].
   static const _badgesAtKey = 'badges/at';
 
+  /// [_vaultKeySignature] of the vault-key record the backend is known to
+  /// hold, and the newest time seen or sent, as for the badges.
+  static const _vaultKeyPushedKey = 'vaultkey/pushed';
+  static const _vaultKeyAtKey = 'vaultkey/at';
+
   /// Syncs once. Entries in [resend] are pushed even if unchanged.
   Future<SyncReport> run({Iterable<String> resend = const []}) async {
     final report = SyncReport();
@@ -187,6 +212,7 @@ class SyncEngine {
     await _apply(pull.records, report, markSynced: true);
     await _mergeLetGo(pull);
     await _mergeBadges(pull);
+    await _mergeVaultKey(pull);
     await state.write(_cursorKey, pull.cursor);
     // * After the pull, which marks entries matching the backend's copy as
     // * synced.
@@ -195,6 +221,8 @@ class SyncEngine {
     }
 
     await _downloadPending(report);
+    // * Before any entry: other phones need the key for the vault's stubs.
+    await _pushVaultKey();
     final pushedEverything = await _push(report);
     await _pushLetGo();
     await _pushBadges();
@@ -227,6 +255,7 @@ class SyncEngine {
     }
     await state.write(_letGoPushedKey, null);
     await state.write(_badgesPushedKey, null);
+    await state.write(_vaultKeyPushedKey, null);
   }
 
   /// Adds the backend's let-go times to this phone's. When the backend's
@@ -269,6 +298,35 @@ class SyncEngine {
     await state.write(_badgesAtKey, syncMillis(at));
   }
 
+  /// Takes the backend's vault-key record when [pickVaultKey] prefers it.
+  /// When the backend's copy differs from the one this phone keeps, it is
+  /// sent again.
+  Future<void> _mergeVaultKey(SyncPull pull) async {
+    final store = vaultKey, remote = pull.vaultKey;
+    if (store == null) return;
+    if (pull.vaultKeyUpdatedAt case final at?) await _seenVaultKeyAt(at);
+    if (remote == null) return;
+    final local = store.read();
+    if (local == null || identical(pickVaultKey(local, remote), remote)) {
+      await store.write(remote);
+    }
+    final kept = store.read();
+    final remoteSig = _vaultKeySignature(remote);
+    await state.write(
+      _vaultKeyPushedKey,
+      kept != null && _vaultKeySignature(kept) == remoteSig ? remoteSig : null,
+    );
+  }
+
+  Future<void> _seenVaultKeyAt(DateTime at) async {
+    final last = state.read(_vaultKeyAtKey);
+    if (last is int && last >= syncMillis(at)) return;
+    await state.write(_vaultKeyAtKey, syncMillis(at));
+  }
+
+  static String _vaultKeySignature(VaultKeyRecord record) =>
+      jsonEncode(record.toJson());
+
   /// Every badge and its time, in a fixed order, to tell copies apart.
   static String _badgesSignature(Map<String, int> earned) => ([
     for (final e in earned.entries) '${e.key}:${e.value}',
@@ -303,6 +361,21 @@ class SyncEngine {
       final localMs = local == null ? null : syncMillis(local.updatedAt);
       // * This phone's version is newer: it stays unsynced and is pushed.
       if (localMs != null && localMs > remoteMs) continue;
+
+      // * A vault entry without `sealed`: an older app version wrote over
+      // * a stub it can't read. It never replaces the stub, which goes
+      // * back out later than it; a phone without the stub skips it and
+      // * waits for the stub's phone to send it again.
+      final incoming = record.entry;
+      if (incoming.privacyLevel >= 2 &&
+          incoming.sealed == null &&
+          !incoming.isDeleted) {
+        if (local != null && local.isVaultStub) {
+          local.updatedAt = DateTime.fromMillisecondsSinceEpoch(remoteMs + 1);
+          await entries.putAll([local]);
+        }
+        continue;
+      }
 
       for (final item in record.media.entries) {
         await _rememberRemoteHash(item.key, item.value);
@@ -392,6 +465,13 @@ class SyncEngine {
       final id = entry.id;
       if (id == null) continue;
       if (state.read(_syncedKey(id)) == syncMillis(entry.updatedAt)) continue;
+      // * Nothing waiting for the vault leaves the phone, nor a vault entry
+      // * that isn't sealed. Tombstones carry no content and always go.
+      if (!entry.isDeleted &&
+          (entry.waitingForVault ||
+              (entry.privacyLevel >= 2 && entry.sealed == null))) {
+        continue;
+      }
 
       // * A copy, so an edit made while this runs is pushed next time
       // * instead of half now.
@@ -470,6 +550,24 @@ class SyncEngine {
     await backend.pushBadges(earned, at);
     await _seenBadgesAt(at);
     await state.write(_badgesPushedKey, signature);
+  }
+
+  /// Sends this phone's vault-key record when the backend's copy may
+  /// differ.
+  Future<void> _pushVaultKey() async {
+    final record = vaultKey?.read();
+    if (record == null) return;
+    final signature = _vaultKeySignature(record);
+    if (state.read(_vaultKeyPushedKey) == signature) return;
+    // * Later than any copy seen, even when this phone's clock is behind.
+    var at = _clock();
+    final last = state.read(_vaultKeyAtKey);
+    if (last is int && syncMillis(at) <= last) {
+      at = DateTime.fromMillisecondsSinceEpoch(last + 1);
+    }
+    await backend.pushVaultKey(vaultKeyPayload(record, at), at);
+    await _seenVaultKeyAt(at);
+    await state.write(_vaultKeyPushedKey, signature);
   }
 
   // ── Media hashes ─────────────────────────────────────────────────────────

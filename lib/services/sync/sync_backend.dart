@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/journal_import.dart';
+import 'package:chirp_journal/services/vault/vault_key_record.dart';
 
 /// The kind of a media file, which decides the folder it lives in.
 enum SyncMediaKind { image, video, audio }
@@ -118,6 +119,28 @@ Map<String, dynamic> badgesPayload(
   );
 }
 
+/// The vault-key record's payload ([vaultKeyRecordId]): the record, plus
+/// [pushedAt], the time the backend orders writes by. A server ignores a
+/// write older than the one it holds, so [pushedAt] is later than any copy
+/// seen, while the record's own `updatedAt` stays when the PIN changed.
+/// Older app versions skip it, since it has no `entry`.
+Map<String, dynamic> vaultKeyPayload(
+  VaultKeyRecord record,
+  DateTime pushedAt,
+) => {...record.toJson(), 'pushedAt': pushedAt.toUtc().toIso8601String()};
+
+/// The record in a vault-key payload, or null when [raw] is something else.
+({VaultKeyRecord record, DateTime? pushedAt})? vaultKeyFromPayload(
+  Object? raw,
+) {
+  final record = VaultKeyRecord.fromJson(raw);
+  if (record == null) return null;
+  return (
+    record: record,
+    pushedAt: DateTime.tryParse('${(raw as Map)['pushedAt']}'),
+  );
+}
+
 /// A media file held by a backend.
 class RemoteMedia {
   RemoteMedia(this.hash, this.createdAt);
@@ -163,6 +186,8 @@ class SyncPull {
     this.letGoUpdatedAt,
     this.badges,
     this.badgesUpdatedAt,
+    this.vaultKey,
+    this.vaultKeyUpdatedAt,
   });
 
   final List<SyncRecord> records;
@@ -186,6 +211,14 @@ class SyncPull {
 
   /// When the badges record was last written, if it is in this pull.
   final DateTime? badgesUpdatedAt;
+
+  /// The vault-key record the backend holds, or null when it isn't in this
+  /// pull (unchanged, or there is none). With several copies, the one
+  /// [pickVaultKey] keeps.
+  final VaultKeyRecord? vaultKey;
+
+  /// The latest `pushedAt` of the vault-key copies in this pull.
+  final DateTime? vaultKeyUpdatedAt;
 }
 
 /// A media file that can't be transferred right now (missing on the
@@ -219,6 +252,8 @@ abstract class SyncBackend {
   /// or no longer valid.
   Future<SyncPull> pull(String? cursor);
 
+  /// Stores [record]. A private or vault record replaces the old one
+  /// rather than updating it, where the backend keeps old revisions.
   Future<void> push(SyncRecord record);
 
   /// Stores the let-go log (record [letGoRecordId]), replacing the one
@@ -228,6 +263,11 @@ abstract class SyncBackend {
   /// Stores the earned badges (record [badgesRecordId]), replacing the ones
   /// there.
   Future<void> pushBadges(Map<String, int> earned, DateTime updatedAt);
+
+  /// Stores the vault-key record [payload] ([vaultKeyPayload]), replacing
+  /// the one there: on Drive the file is deleted and created again, so no
+  /// revision keeps the old copy. [updatedAt] orders writes.
+  Future<void> pushVaultKey(Map<String, dynamic> payload, DateTime updatedAt);
 
   /// Removes a record for good (expired tombstones only).
   Future<void> deleteRecord(String id);
