@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/streaks.dart';
+import 'package:chirp_journal/services/vault/vault_stub.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final now = DateTime(2026, 12, 20, 12);
@@ -144,6 +145,34 @@ void main() {
       final early = e(DateTime(2026, 12, 19, 9), kind: 'tea', json: json)
         ..updatedAt = DateTime(2026, 12, 20, 9);
       expect(days([early]), {d(19)});
+    });
+
+    test('a tea entry and its stub give the same written days', () {
+      final json = delta(['Gossip', 'Update · 18 Dec 2026']);
+      final tea = e(DateTime(2026, 12, 15, 9), kind: 'tea', json: json)
+        ..updatedAt = DateTime(2026, 12, 19, 10);
+      final stub = makeStub(tea, 'v:x', const {}, DateTime(2026, 12, 19, 10));
+      expect(days([stub]), days([tea]));
+      expect(days([stub]), {d(15), d(18)});
+    });
+
+    test('a stub follows the tea on-time rule for its update days', () {
+      final stub = JournalModel(
+        id: DateTime(2026, 12, 15, 9).microsecondsSinceEpoch.toString(),
+        timestamp: DateTime(2026, 12, 15, 9),
+        privacyLevel: 2,
+        sealed: 'v:x',
+        updatedAt: DateTime(2026, 12, 17, 10),
+        // Before it was made, on time, after its last change.
+        updateDays: [20261214, 20261216, 20261218],
+      );
+      expect(days([stub]), {d(15), d(16)});
+    });
+
+    test('a locked rant stub still counts its day', () {
+      final rant = e(DateTime(2026, 12, 15, 9), kind: 'rant', privacy: 2);
+      final stub = makeStub(rant, 'v:x', const {}, DateTime(2026, 12, 15, 10));
+      expect(days([stub]), {d(15)});
     });
 
     test('update headings outside tea entries do not count', () {

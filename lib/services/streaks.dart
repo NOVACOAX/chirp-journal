@@ -116,6 +116,12 @@ List<DateTime> teaUpdateDays(String? deltaJson) {
   ];
 }
 
+/// [day] as `yyyymmdd`, the way vault stubs keep tea update days.
+int dayNumber(DateTime day) => day.year * 10000 + day.month * 100 + day.day;
+
+/// The local day a [dayNumber] stands for.
+DateTime dayFromNumber(int n) => DateTime(n ~/ 10000, n ~/ 100 % 100, n % 100);
+
 /// Whether an entry dated [date] and made at [created] counts for its day:
 /// made no earlier than that day and no later than the end of the second
 /// day after it. Entries made before [streakRulesStart] always count.
@@ -128,7 +134,9 @@ bool _onTime(DateTime date, DateTime created) {
 /// Every day something was written: a live entry dated that day and made on
 /// time (see [streakRulesStart]), a rant let go that day ([letGoMillis],
 /// milliseconds since epoch), or an update heading in a tea entry written
-/// that day. Callers leave out drafts; private entries count.
+/// that day. Callers leave out drafts; vault entries count, and a vault
+/// stub's update days come from its `updateDays`, so the streak is the
+/// same locked and unlocked.
 Set<DateTime> writtenDays(
   Iterable<JournalModel> entries,
   Iterable<int> letGoMillis,
@@ -142,12 +150,17 @@ Set<DateTime> writtenDays(
     if (at != null && (created == null || _onTime(at, created))) {
       days.add(_day(at));
     }
-    if (entry.isTea) {
+    final updates = entry.isVaultStub
+        ? entry.updateDays.map(dayFromNumber)
+        : entry.isTea
+        ? teaUpdateDays(entry.json)
+        : const <DateTime>[];
+    if (updates.isNotEmpty) {
       // * A heading is stamped as it is added, so one dated between the
       // * day the entry was made and its last change is on time.
       final first = created == null ? null : _day(created);
       final last = _day(entry.updatedAt.toLocal());
-      for (final day in teaUpdateDays(entry.json)) {
+      for (final day in updates) {
         if (first != null && day.isBefore(first)) continue;
         if (day.isAfter(last)) continue;
         days.add(day);
