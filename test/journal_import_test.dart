@@ -140,6 +140,72 @@ void main() {
     });
   });
 
+  group('vault entries', () {
+    test('chirpEntryFromJson keeps sealed, updateDays and privacyLevel 2', () {
+      final stub = JournalModel(
+        id: 's1',
+        timestamp: DateTime(2026, 12, 1),
+        privacyLevel: 2,
+        sealed: 'vault-1:QUJD',
+        updateDays: [20261201, 20261205],
+        images: ['v_0123.cjm'],
+      );
+      final back = chirpEntryFromJson(stub.toJson())!;
+      expect(back.sealed, 'vault-1:QUJD');
+      expect(back.updateDays, [20261201, 20261205]);
+      expect(back.privacyLevel, 2);
+      expect(back.images, ['v_0123.cjm']);
+      expect(back.isVaultStub, isTrue);
+    });
+
+    test('chirpEntryFromJson skips updateDays items that are not ints', () {
+      final back = chirpEntryFromJson({
+        'id': 's1',
+        'updateDays': [20261201, 'x', 2.5, null],
+      })!;
+      expect(back.updateDays, [20261201]);
+    });
+
+    test('entryForZipImport drops stubs', () {
+      final stub = JournalModel(id: 's1', privacyLevel: 2, sealed: 'v:abc');
+      expect(entryForZipImport(stub), isNull);
+    });
+
+    test('entryForZipImport turns vault and private entries into waiting', () {
+      expect(
+        entryForZipImport(JournalModel(id: 'a', privacyLevel: 2))!.privacyLevel,
+        1,
+      );
+      expect(
+        entryForZipImport(JournalModel(id: 'b', privacyLevel: 1))!.privacyLevel,
+        1,
+      );
+      expect(entryForZipImport(JournalModel(id: 'c'))!.privacyLevel, 0);
+    });
+
+    test('processJournalZip leaves stubs out and imports vault entries as '
+        'waiting', () {
+      final zipPath = writeZip({
+        'journal_entries.json': utf8.encode(
+          jsonEncode([
+            {'id': 'stub', 'privacyLevel': 2, 'sealed': 'v:abc'},
+            {'id': 'opened', 'privacyLevel': 2, 'json': '[]'},
+            {'id': 'plain'},
+          ]),
+        ),
+      });
+      final result = processJournalZip(
+        zipPath: zipPath,
+        appDirectory: appDir.path,
+        format: JournalZipFormat.chirp,
+      );
+      expect(result.entries.map((e) => e.id), ['opened', 'plain']);
+      expect(result.entries.first.privacyLevel, 1);
+      expect(result.entries.last.privacyLevel, 0);
+      expect(result.skippedEntries, 1);
+    });
+  });
+
   group('processJournalZip (Chirp format)', () {
     test('imports entries and media, skips thumbnails and zip-slip paths', () {
       final zipPath = writeZip({

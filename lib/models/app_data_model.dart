@@ -102,4 +102,8 @@ class AppData extends HiveObject {
   /// Android that asks Google). Off keeps coordinates and typed names only.
   @HiveField(27, defaultValue: true)
   bool lookUpPlaceNames = true;
+
+  /// Lock the vault after this many minutes without a touch: 1, 5 or 15.
+  @HiveField(28, defaultValue: 5)
+  int vaultLockMinutes = 5;
 }

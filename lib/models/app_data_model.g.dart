@@ -46,13 +46,14 @@ class AppDataAdapter extends TypeAdapter<AppData> {
       ..alwaysPrivateRants = fields[24] == null ? false : fields[24] as bool
       ..alwaysPrivateTea = fields[25] == null ? false : fields[25] as bool
       ..saveLocation = fields[26] == null ? false : fields[26] as bool
-      ..lookUpPlaceNames = fields[27] == null ? true : fields[27] as bool;
+      ..lookUpPlaceNames = fields[27] == null ? true : fields[27] as bool
+      ..vaultLockMinutes = fields[28] == null ? 5 : fields[28] as int;
   }
 
   @override
   void write(BinaryWriter writer, AppData obj) {
     writer
-      ..writeByte(27)
+      ..writeByte(28)
       ..writeByte(0)
       ..write(obj.directory)
       ..writeByte(1)
@@ -106,7 +107,9 @@ class AppDataAdapter extends TypeAdapter<AppData> {
       ..writeByte(26)
       ..write(obj.saveLocation)
       ..writeByte(27)
-      ..write(obj.lookUpPlaceNames);
+      ..write(obj.lookUpPlaceNames)
+      ..writeByte(28)
+      ..write(obj.vaultLockMinutes);
   }
 
   @override

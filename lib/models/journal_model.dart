@@ -61,7 +61,9 @@ class JournalModel extends HiveObject {
   @HiveField(18)
   String? promptId;
 
-  /// 0 = visible (vault level 1). Higher levels are hidden by the vault.
+  /// 0 = visible. 1 = waiting to go into the vault (hidden, never synced).
+  /// 2 = in the vault: a stub while locked (see [sealed]), an opened entry
+  /// in `VaultEntries` while unlocked.
   @HiveField(19, defaultValue: 0)
   int privacyLevel = 0;
 
@@ -79,6 +81,17 @@ class JournalModel extends HiveObject {
   /// People named in a tea entry. Never null.
   @HiveField(22, defaultValue: <String>[])
   List<String> people = [];
+
+  /// On a vault stub: `"<vaultId>:<base64>"`, the whole entry sealed with
+  /// the vault key. Null on every other entry, opened vault entries too.
+  @HiveField(23)
+  String? sealed;
+
+  /// On a vault stub: the days its tea "Add update" headings were written,
+  /// as `yyyymmdd`, so the streak reads the same locked and unlocked.
+  /// Empty on every other entry. Never null.
+  @HiveField(24, defaultValue: <int>[])
+  List<int> updateDays = [];
 
   static final DateTime _epoch = DateTime.fromMillisecondsSinceEpoch(
     0,
@@ -98,8 +111,21 @@ class JournalModel extends HiveObject {
   /// is the day. Kept out of every journal view (see `clipEntriesList`).
   bool get isClip => kind == 'clip';
 
-  /// Private entries are kept out of Home, Media, Calendar and search.
+  /// Waiting for the vault or in it.
   bool get isPrivate => privacyLevel > 0;
+
+  /// A sealed placeholder for a vault entry: only its dates are readable.
+  bool get isVaultStub => privacyLevel >= 2 && sealed != null;
+
+  /// Hidden until the vault next unlocks and seals it. Never synced.
+  bool get waitingForVault => privacyLevel == 1;
+
+  /// In the vault, sealed or opened.
+  bool get inVault => privacyLevel >= 2;
+
+  /// Kept out of every view: waiting entries and sealed stubs. Opened
+  /// vault entries are not hidden.
+  bool get hiddenByVault => waitingForVault || isVaultStub;
 
   JournalModel({
     this.id,
@@ -125,10 +151,13 @@ class JournalModel extends HiveObject {
     List<String> feelings = const [],
     this.kind,
     List<String> people = const [],
+    this.sealed,
+    List<int> updateDays = const [],
   }) {
     this.updatedAt = updatedAt ?? timestamp ?? _epoch;
     this.feelings = List<String>.of(feelings);
     this.people = List<String>.of(people);
+    this.updateDays = List<int>.of(updateDays);
   }
 
   /// Turns this entry into a tombstone: keeps the id and dates, drops the
@@ -153,6 +182,8 @@ class JournalModel extends HiveObject {
     people = [];
     backgroundId = null;
     promptId = null;
+    sealed = null;
+    updateDays = [];
   }
 
   /// The `toMap` function in Dart returns a map containing various properties of an object.
@@ -186,6 +217,8 @@ class JournalModel extends HiveObject {
       'feelings': feelings,
       'kind': kind,
       'people': people,
+      'sealed': sealed,
+      'updateDays': updateDays,
     };
   }
 
@@ -222,6 +255,8 @@ class JournalModel extends HiveObject {
       'feelings': feelings,
       'kind': kind,
       'people': people,
+      'sealed': sealed,
+      'updateDays': updateDays,
     };
   }
 
@@ -270,6 +305,8 @@ class JournalModel extends HiveObject {
       feelings: List<String>.from(json['feelings'] ?? []),
       kind: json['kind'],
       people: List<String>.from(json['people'] ?? []),
+      sealed: json['sealed'],
+      updateDays: List<int>.from(json['updateDays'] ?? []),
     );
   }
 
@@ -299,6 +336,8 @@ class JournalModel extends HiveObject {
     feelings = List<String>.from(map['feelings'] ?? []);
     kind = map['kind'];
     people = List<String>.from(map['people'] ?? []);
+    sealed = map['sealed'];
+    updateDays = List<int>.from(map['updateDays'] ?? []);
   }
 
   /// The `JournalModel.fromDocumentSnapshot` method is a constructor in Dart that takes a Firestore

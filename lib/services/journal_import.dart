@@ -119,7 +119,21 @@ JournalModel? chirpEntryFromJson(Object? raw, {DateTime? fallbackTimestamp}) {
     feelings: _toStringList(json['feelings']),
     kind: json['kind'] is String ? json['kind'] as String : null,
     people: _toStringList(json['people']),
+    sealed: json['sealed'] is String ? json['sealed'] as String : null,
+    updateDays: json['updateDays'] is List
+        ? (json['updateDays'] as List).whereType<int>().toList()
+        : const <int>[],
   );
+}
+
+/// What a ZIP import keeps of [e]: nothing for a vault stub (a backup holds
+/// no vault key, and a stub from another phone's vault can't be opened);
+/// a vault or private entry comes back waiting for the vault, so it is
+/// hidden at once and sealed at the next unlock.
+JournalModel? entryForZipImport(JournalModel e) {
+  if (e.sealed != null) return null;
+  if (e.privacyLevel > 0) e.privacyLevel = 1;
+  return e;
 }
 
 /// Converts Day One rich text (or plain text) to the Quill delta JSON string
@@ -204,7 +218,8 @@ JournalZipImportResult processJournalZip({
           throw const FormatException('journal_entries.json is not a list');
         }
         for (final raw in decoded) {
-          final entry = chirpEntryFromJson(raw);
+          final parsed = chirpEntryFromJson(raw);
+          final entry = parsed == null ? null : entryForZipImport(parsed);
           entry == null ? skipped++ : entries.add(entry);
         }
         continue;

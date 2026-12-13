@@ -45,6 +45,17 @@ void main() {
     });
   });
 
+  test('markDeleted clears sealed and updateDays', () {
+    final entry = JournalModel(
+      id: 'e1',
+      privacyLevel: 2,
+      sealed: 'v:abc',
+      updateDays: [20261201],
+    )..markDeleted(DateTime(2026, 12, 13));
+    expect(entry.sealed, isNull);
+    expect(entry.updateDays, isEmpty);
+  });
+
   test('liveEntries leaves out tombstones', () {
     final entries = [
       JournalModel(id: 'live'),

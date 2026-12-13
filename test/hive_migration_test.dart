@@ -392,4 +392,71 @@ void main() {
     // A kind this build doesn't know is kept as it was.
     expect(reopened.get('e2')!.kind, 'diary');
   });
+
+  test('a record from before field 23 reads as no stub', () async {
+    Hive.init(tempDir.path);
+    Hive.registerAdapter(_Pre20JournalAdapter(), override: true);
+    final legacyBox = await Hive.openBox<JournalModel>('journal');
+    await legacyBox.put('e1', JournalModel(id: 'e1', privacyLevel: 2));
+    await legacyBox.close();
+
+    Hive.registerAdapter(JournalModelAdapter(), override: true);
+    final box = await Hive.openBox<JournalModel>('journal');
+    final entry = box.get('e1')!;
+    expect(entry.sealed, isNull);
+    expect(entry.updateDays, isEmpty);
+    expect(entry.isVaultStub, isFalse);
+    expect(entry.inVault, isTrue);
+
+    // The defaulted list must be growable so later code can add to it.
+    entry.updateDays.add(20261213);
+    expect(entry.updateDays, [20261213]);
+  });
+
+  test('sealed and updateDays survive a Hive round trip', () async {
+    Hive.init(tempDir.path);
+    Hive.registerAdapter(JournalModelAdapter(), override: true);
+    final box = await Hive.openBox<JournalModel>('journal');
+    await box.put(
+      'e1',
+      JournalModel(
+        id: 'e1',
+        privacyLevel: 2,
+        sealed: 'vault-1:abc',
+        updateDays: [20261201, 20261203],
+      ),
+    );
+    await box.close();
+
+    final reopened = await Hive.openBox<JournalModel>('journal');
+    final entry = reopened.get('e1')!;
+    expect(entry.sealed, 'vault-1:abc');
+    expect(entry.updateDays, [20261201, 20261203]);
+    expect(entry.isVaultStub, isTrue);
+    expect(entry.hiddenByVault, isTrue);
+  });
+
+  test('AppData without field 28 locks the vault after 5 minutes', () async {
+    Hive.init(tempDir.path);
+    Hive.registerAdapter(_LegacyAppDataAdapter(), override: true);
+    final legacyBox = await Hive.openBox<AppData>('AppData');
+    await legacyBox.put('user_data', AppData());
+    await legacyBox.close();
+
+    Hive.registerAdapter(AppDataAdapter(), override: true);
+    final box = await Hive.openBox<AppData>('AppData');
+    expect(box.get('user_data')!.vaultLockMinutes, 5);
+  });
+
+  test('vault getters follow the privacy level', () {
+    expect(JournalModel(id: 'a').hiddenByVault, isFalse);
+    expect(JournalModel(id: 'a', privacyLevel: 1).waitingForVault, isTrue);
+    expect(JournalModel(id: 'a', privacyLevel: 1).hiddenByVault, isTrue);
+    expect(JournalModel(id: 'a', privacyLevel: 1).inVault, isFalse);
+    // An opened vault entry (no sealed) is in the vault but not hidden.
+    final opened = JournalModel(id: 'a', privacyLevel: 2);
+    expect(opened.inVault, isTrue);
+    expect(opened.isVaultStub, isFalse);
+    expect(opened.hiddenByVault, isFalse);
+  });
 }
