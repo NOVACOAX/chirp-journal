@@ -588,7 +588,7 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
                     (searchType == null || entry['type'] == searchType),
               )
               .toList();
-          Analytics.logSearch(searchTerm: controller.text);
+          // * What the writer searches for stays on the phone: no analytics.
         }
 
         void openEntry(String id) {

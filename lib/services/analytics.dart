@@ -52,16 +52,6 @@ class Analytics {
     return _analytics.logLogin(loginMethod: loginMethod.name);
   }
 
-  /// The function `logSearch` logs a search term for analytics purposes.
-  ///
-  /// Args:
-  ///   searchTerm (String): The `searchTerm` parameter is a required `String` parameter that represents
-  /// the term being searched for in the logSearch function.
-  static void logSearch({required String searchTerm}) async {
-    if (_quiet) return;
-    return _analytics.logSearch(searchTerm: searchTerm);
-  }
-
   /// The `logFilter` function logs a filter search event with the specified filter term and result
   /// count.
   ///
