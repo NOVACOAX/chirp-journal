@@ -91,8 +91,14 @@ Chosen: **B** (my call; the user handed over the how).
   embed, free.
 - `libcactus.a` 4.0.0 (android-arm64, ios-arm64, ios-sim-arm64) committed under
   `native/cactus/` with its `LICENSE`, `cactus.h` and the manifest SHA-256s.
-  Before using it, check its symbols (`nm`/`strings`) for networking
-  (sockets, http, curl). If it has any, stop and tell the user.
+  **Cactus telemetry is opted out (user's decision, 2026-12-14):** the shim
+  sets `CACTUS_TELEMETRY=0` and `DO_NOT_TRACK=1` in the process environment
+  (`setenv`) before the first Cactus call, on both platforms. Before using
+  the library, also check its symbols (`nm`/`strings`) for networking
+  (sockets, http, curl), and watch the emulator's network traffic during
+  the smoke tests: no request may go anywhere but the model downloads. If
+  the library has networking code or sends anything, stop and tell the
+  user.
 - Android: `externalNativeBuild` in `android/app/build.gradle`, arm64-v8a
   only. iOS: a script builds an xcframework that the Runner links; arm64 and
   sim-arm64.
@@ -110,10 +116,12 @@ Chosen: **B** (my call; the user handed over the how).
 | Light | Whistle, Mirage, embedding model | ~150 MB | arm64, ≥ 4 GB RAM |
 | Nib | + chat model | ~1.0 GB more | ≥ 6 GB RAM |
 
-- Chat model candidates: **Qwen3-1.7B-Instruct** GGUF at a 4-bit quant
-  (Apache-2.0; reasoning off with `/no_think`) as first pick; a smaller
-  Apache/MIT fallback if it's too slow on the emulator. Final pick by the
-  builder after a quick side-by-side of tone and speed (see Builder notes).
+- Chat model: **Qwen3-1.7B, `Qwen3-1.7B-IQ4_XS.gguf` from
+  `unsloth/Qwen3-1.7B-GGUF` (1,010 MB, Apache-2.0)**, with thinking off
+  (`/no_think`). Q4_K_M (1,107 MB) would push the total over 1.2 GB. Fallback,
+  only if the spike shows 1.7B too slow or too heavy on the emulator:
+  Qwen3-0.6B (same family and licence, ~400 MB at 4-bit). The spike confirms
+  speed, peak RAM and tone before the rest is built (see Builder notes).
 - Embedding model: a small multilingual sentence-embedding GGUF under ~130 MB
   with a permissive licence (e.g. multilingual-e5-small). Builder picks and
   records it.
@@ -335,8 +343,8 @@ Fixed text, existing `NibMascot` animations, no model calls:
 
 ## Builder notes (left to the builder, my calls marked)
 
-- Final chat model and embedding model, by a quick spike on the Pixel_8
-  emulator: tokens per second, peak RAM, and how 10 fixed test messages read in
+- Confirm the chat model (Qwen3-1.7B IQ4_XS) and pick the embedding model,
+  by a quick spike on the Pixel_8 emulator: tokens per second, peak RAM, and how 10 fixed test messages read in
   Nib's voice. Record the pick and numbers in the plan. Keep ≤ 1.2 GB total.
 - Similarity thresholds and chunk sizes: tune on the emulator's test journal.
 - Exact layouts beyond the sketch, onboarding wording, empty-state wording,
