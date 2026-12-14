@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive # native/llama.cpp
 
       - name: Set up Java 21
         uses: actions/setup-java@v4

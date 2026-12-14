@@ -53,6 +53,15 @@ android {
         main.java.srcDirs += 'src/main/kotlin'
     }
 
+    // On-device AI (native/): llama.cpp and the Cactus engine. arm64 only;
+    // on other ABIs the library is missing and the AI tiers are refused.
+    externalNativeBuild {
+        cmake {
+            path "../../native/CMakeLists.txt"
+            version "3.22.1"
+        }
+    }
+
     defaultConfig {
         applicationId "com.magpiethebrand.journal"
         // You can update the following values to match your application needs.
@@ -64,6 +73,12 @@ android {
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
         multiDexEnabled true
+        externalNativeBuild {
+            cmake {
+                abiFilters 'arm64-v8a'
+                arguments '-DANDROID_STL=c++_static'
+            }
+        }
     }
 
     signingConfigs {

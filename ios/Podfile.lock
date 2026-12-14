@@ -1211,6 +1211,7 @@ PODS:
   - BoringSSL-GRPC/Implementation (0.0.37):
     - BoringSSL-GRPC/Interface (= 0.0.37)
   - BoringSSL-GRPC/Interface (0.0.37)
+  - ChirpAI (1.0.0)
   - client_information (1.0.0):
     - Flutter
     - SAMKeychain
@@ -1719,6 +1720,7 @@ PODS:
 DEPENDENCIES:
   - audio_waveforms (from `.symlinks/plugins/audio_waveforms/ios`)
   - audioplayers_darwin (from `.symlinks/plugins/audioplayers_darwin/darwin`)
+  - ChirpAI (from `.`)
   - client_information (from `.symlinks/plugins/client_information/ios`)
   - cloud_firestore (from `.symlinks/plugins/cloud_firestore/ios`)
   - cloud_functions (from `.symlinks/plugins/cloud_functions/ios`)
@@ -1822,6 +1824,8 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/audio_waveforms/ios"
   audioplayers_darwin:
     :path: ".symlinks/plugins/audioplayers_darwin/darwin"
+  ChirpAI:
+    :path: "."
   client_information:
     :path: ".symlinks/plugins/client_information/ios"
   cloud_firestore:
@@ -1918,6 +1922,7 @@ SPEC CHECKSUMS:
   audio_waveforms: a6dde7fe7c0ea05f06ffbdb0f7c1b2b2ba6cedcf
   audioplayers_darwin: 4f9ca89d92d3d21cec7ec580e78ca888e5fb68bd
   BoringSSL-GRPC: dded2a44897e45f28f08ae87a55ee4bcd19bc508
+  ChirpAI: cdc0f494be43a1f42bb9d82ec3a0883be2bf714c
   client_information: dc34b4d464e909eec01badb96a8b6b005e654cb5
   cloud_firestore: 8b8ad857da9a98527dab9c7ae520d0eba975bef9
   cloud_functions: 2deea2254d9a845af7e6bcfe37bd2cb9887600fe
@@ -2009,6 +2014,6 @@ SPEC CHECKSUMS:
   url_launcher_ios: 694010445543906933d732453a59da0a173ae33d
   video_player_avfoundation: 2cef49524dd1f16c5300b9cd6efd9611ce03639b
 
-PODFILE CHECKSUM: 209c81614340146df3b9a385120a45757dc7768c
+PODFILE CHECKSUM: 0447cf4313a253e98a38c6740bd9b4ca11f4869c
 
 COCOAPODS: 1.16.2

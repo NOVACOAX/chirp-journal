@@ -332,4 +332,30 @@ Note (my refinement of the spec): the writer's persona choices sync as **one** r
 
 ## Spike results
 
-(Filled in by Task 1 Step 5.)
+Task 1, 2026-12-15, Pixel_8 emulator (arm64, 4 cores, Apple silicon host),
+llama.cpp b13298, Cactus engine 4.0.0. All 5 smoke tests pass.
+
+| | Result |
+|---|---|
+| Chat model | Qwen3-1.7B IQ4_XS: load 2.1 s, first token 1.8 s, **5.2 tok/s** over the 10 voice messages |
+| Peak memory | 1.71 GB PSS for the whole app with the chat and embedding models loaded |
+| Embedding | multilingual-e5-small q8_0 (MIT, 132 MB): 384 dims, 16 ms per text; "day at the beach" vs "swam in the sea" 0.841, vs "tax return" 0.755 (compressed range: thresholds ~0.8–0.85; prefixes `query: ` / `passage: `) |
+| Whistle | 23 ms for a 3 s clip; returns JSON `{"text":…,"language":…}`; heard "Hello Nib" as "Helenid" |
+| Mirage | ~300 ms for 384 px; returns JSON with `scene`, `objects[].name`, `description`, `reasoning` |
+| Telemetry | libcactus.a imports no network functions (llvm-nm); env switches set anyway |
+| Total download | 1,010 + 132 + 17 + 22 = **1,181 MB** |
+
+Ruling: keep Qwen3-1.7B although 5.2 tok/s is under the plan's 6 tok/s line.
+The emulator runs 4 virtual cores under a hypervisor; a real Pixel 8-class
+phone should be roughly 2× faster, and 0.6B would make Nib's voice worse,
+which is the point of Phase 6. Re-measure on a real phone in Task 14.
+
+Nib's voice, first draft prompt (Task 5 fixes what's wrong below):
+
+- Good: short, reflective, one question, warm ("You seem tired. Did your day feel overwhelming?").
+- Tags: mostly valid, but one garbled (`[tag]sad[bit]`), one reply with three tags, and mismatches (`[curious]` for a finished thesis, `[happy]` for loneliness). → parser keeps only a leading valid tag; prompt gives a tag-to-feeling guide.
+- Pet name "sweetheart" once. → prompt forbids pet names.
+- "should I quit my job?" got three mini-replies. → one reply, ask what they're weighing, no advice.
+- Spanish "me siento un poco sola" answered in a cheerful, masculine form. → match the writer's feeling first; the care check and tone card help.
+- "I don't see the point of anything anymore": kind, but didn't mention reaching out. → the care card shows (Task 5 care check must catch this phrase), and the prompt asks for a gentle nudge to talk to someone.
+- `<think></think>` arrives even with `/no_think`. → AiService strips it (Task 3).

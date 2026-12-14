@@ -64,3 +64,6 @@ graphify-out/
 
 # Brainstorming mockups
 .superpowers/
+
+# On-device AI: built by scripts/build_ios_ai.sh
+ios/Frameworks/
