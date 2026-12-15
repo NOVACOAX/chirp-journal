@@ -61,6 +61,19 @@ distribute the combination, as long as those parts stay under CC BY-NC-SA
 commercially; to distribute one commercially, remove or replace them
 first. The rest of the program stays under the GPL.
 
+## On-device AI
+
+- **llama.cpp** (`native/llama.cpp`, a git submodule) is © the ggml
+  authors under the MIT License.
+- **Cactus** (`native/cactus/`, the prebuilt engine) is © Cactus Compute
+  under the Apache License 2.0; see `native/cactus/LICENSE`.
+- The models are not part of the app. They are downloaded from Hugging Face
+  only after the user opts in, and keep their own licenses:
+  Qwen3-1.7B (Apache 2.0, Qwen), multilingual-e5-small (MIT, intfloat),
+  Whistle and Mirage (Apache 2.0, Cactus Compute).
+- Nib's voice (the chat prompt, greetings, rhymes and onboarding cards) is
+  licensed like Nib, under CC BY-NC-SA 4.0.
+
 ## What the licenses do not cover
 
 These are not licensed under the GPL or CC BY-NC-SA, which give you no

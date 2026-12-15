@@ -483,6 +483,20 @@ Tested on the Pixel_8 emulator, not yet on a phone. Spec: `docs/superpowers/spec
 
 ## Phase 6: local AI and Nib
 
+Built on `feat/local-ai` (2026-12-14 to 2026-12-15), not merged yet. Design:
+`docs/superpowers/specs/2026-12-14-local-ai-and-nib-design.md`.
+
+- **Done:** opt-in download (Light 150 MB: Whistle, Mirage, embeddings;
+  Nib 1.2 GB adds Qwen3-1.7B), device checks, llama.cpp + Cactus through
+  one C shim, worker isolate. Talk to Nib by text or voice with reactions,
+  cited entries, a care card and a summary saved as an entry. Whistle
+  dictation. Smart search by meaning, photo and place (vault only while
+  unlocked). People pages, made only after asking, synced as
+  `stats-people`. Tone from the writer's style. Shiny-moment reminders.
+  Nib in empty states and onboarding.
+- **Not done:** the self-hosted server as an AI fallback; checks on a real
+  phone (speed was measured on the emulator only).
+
 
 - **Models to add (decided 2026-12-12)**: Cactus Compute's **Whistle** for speech-to-text (16.9 MB, Apache 2.0, replaces or backs up the platform recognizer behind Phase 4's `Dictation` interface), and Cactus Compute's **Mirage** to analyse the photos and videos added to entries (feeds 6.4 smart search).
 Everything here runs on the device when the phone can handle it, falls back to the user's own server if they have one, and can be switched off.
