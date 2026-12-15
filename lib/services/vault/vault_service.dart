@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:chirp_journal/services/ai/ai_index.dart';
+import 'package:chirp_journal/services/ai/ai_indexer.dart';
 import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/media_cleanup.dart';
@@ -380,6 +382,16 @@ class VaultService with WidgetsBindingObserver {
     _rebuild();
     touch();
     await sealWaitingNow();
+    unawaited(_openAiIndex(key));
+  }
+
+  Future<void> _openAiIndex(List<int> key) async {
+    try {
+      await AiIndex.instance.openVault(key);
+      AiIndexer.instance.schedule();
+    } catch (e) {
+      debugPrint('Could not open the vault AI index: $e');
+    }
   }
 
   // ------------------------------------------------------------------ lock
@@ -416,6 +428,7 @@ class VaultService with WidgetsBindingObserver {
     await VaultEntries.settle();
     VaultMediaQueue.cancel();
     VaultEntries.close();
+    AiIndex.instance.dropVault();
     _key = null;
     state.value = VaultState.locked;
     _rebuild();

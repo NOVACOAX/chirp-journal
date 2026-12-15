@@ -1,4 +1,5 @@
 import 'package:chirp_journal/services/ai/ai_downloads.dart';
+import 'package:chirp_journal/services/ai/ai_indexer.dart';
 import 'package:chirp_journal/services/ai/ai_service.dart';
 import 'package:chirp_journal/services/dictation.dart';
 import 'package:flutter/foundation.dart';
@@ -57,6 +58,7 @@ abstract final class AiSettings {
 Future<void> setAiEnabled(bool on) async {
   AiSettings.enabled = on;
   if (on) return;
+  AiIndexer.instance.cancel();
   await AiDownloads.instance.cancelAll(deletePartial: true);
   await AiService.instance.shutDown();
 }

@@ -49,8 +49,14 @@ class FakeAiBackend implements AiBackend {
   @override
   Future<void> loadEmbed(String path) async => loaded.add('embed');
 
+  /// Texts embedded, in order.
+  final embedded = <String>[];
+
   @override
-  Future<Float32List> embed(String text) async => Float32List.fromList([1, 0]);
+  Future<Float32List> embed(String text) async {
+    embedded.add(text);
+    return Float32List.fromList([1, 0]);
+  }
 
   @override
   Future<void> unloadEmbed() async => loaded.remove('embed');

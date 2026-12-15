@@ -177,6 +177,9 @@ class AiService extends GetxService with WidgetsBindingObserver {
 
   bool get chatting => _chatting;
 
+  /// Chatting or listening: background work (the AI index) waits.
+  bool get busy => _chatting || _listening != null;
+
   Future<void> stopChat() async => _backend.stopChat();
 
   Future<void> unloadChat() async {

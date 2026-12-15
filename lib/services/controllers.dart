@@ -7,6 +7,8 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
+import 'package:chirp_journal/services/ai/ai_index.dart';
+import 'package:chirp_journal/services/ai/ai_indexer.dart';
 import 'package:chirp_journal/services/ai/ai_service.dart';
 import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/analytics.dart';
@@ -89,6 +91,11 @@ class UserController extends GetxController {
       await VaultService.instance.open(user.uid);
       await AppFunctions().initializeJournalBox(user.uid);
       await LetGoLog.instance.open(user.uid);
+      try {
+        await AiIndex.instance.open(user.uid);
+      } catch (e) {
+        debugPrint('Could not open the AI index: $e');
+      }
       await StreakService.instance.open(user.uid);
       if (!Get.isRegistered<JournalEntriesController>()) {
         Get.put<JournalEntriesController>(
@@ -178,7 +185,11 @@ class UserController extends GetxController {
     await DraftEntries.discardAll();
     await AppFunctions().closeJournalBox();
     await LetGoLog.instance.close();
+    AiIndexer.instance.cancel();
+    await AiIndexer.instance.pause();
     await AiService.instance.shutDown();
+    await AiIndex.instance.close();
+    AiIndexer.instance.resume();
   }
 }
 
@@ -304,6 +315,7 @@ class JournalEntriesController extends GetxController {
       // * Drop the result if a newer rebuild started or we signed out.
       if (generation == _searchIndexGeneration && !isClosed) {
         searchIndex.value = documents;
+        AiIndexer.instance.schedule();
       }
     } catch (e) {
       if (kDebugMode) {
