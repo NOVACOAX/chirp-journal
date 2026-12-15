@@ -41,7 +41,7 @@ class AiIndexer {
     DescribeMedia? describeMedia,
     Future<void> Function()? afterPass,
   }) : _aiOverride = ai,
-       _afterPass = afterPass ?? _findNames,
+       _afterPass = afterPass,
        _indexOverride = index,
        _entries = entries ?? (() => journalEntriesList),
        _modelId = modelId ?? (() => aiModel('embed').sha256.substring(0, 12)),
@@ -60,7 +60,7 @@ class AiIndexer {
   final String Function() _modelId;
   final Future<bool> Function() _ready;
   final DescribeMedia _describe;
-  final Future<void> Function() _afterPass;
+  final Future<void> Function()? _afterPass;
 
   AiService get _ai => _aiOverride ?? AiService.instance;
   AiIndex get _index => _indexOverride ?? AiIndex.instance;
@@ -69,12 +69,15 @@ class AiIndexer {
   Future<void>? _running;
   bool _again = false;
   bool _paused = false;
+
+  /// Bumped by [stop]: a run started before it ends at its next step.
+  int _gen = 0;
   Completer<void>? _resumed;
   Completer<void>? _pauseAck;
 
   /// Names for people pages: with people pages on, the chat model here
   /// and the battery not low.
-  static Future<void> _findNames() async {
+  static Future<void> _findNames(bool Function() keepGoing) async {
     try {
       final store = PersonaStore.instance;
       if (!AiSettings.enabled || !AiSettings.personas || !store.isOpen) return;
@@ -82,7 +85,11 @@ class AiIndexer {
         return;
       }
       if (await batteryLow()) return;
-      await findNames(entries: journalEntriesList, store: store);
+      await findNames(
+        entries: journalEntriesList,
+        store: store,
+        keepGoing: keepGoing,
+      );
     } catch (e) {
       debugPrint('Finding names failed: $e');
     }
@@ -129,7 +136,25 @@ class AiIndexer {
   /// Cancels a waiting run (sign-out, AI off).
   void cancel() => _debounce?.cancel();
 
-  Future<void> _gate() async {
+  /// Ends the run in progress at its next step (sign-out) and completes
+  /// once it has ended. A later [runNow] starts afresh.
+  Future<void> stop() async {
+    _debounce?.cancel();
+    _gen++;
+    _again = false;
+    final running = _running;
+    final wasPaused = _paused;
+    if (wasPaused) resume();
+    if (running != null) await running;
+    _paused = wasPaused;
+  }
+
+  void _checkGen(int gen) {
+    if (gen != _gen) throw _Stopped();
+  }
+
+  Future<void> _gate(int gen) async {
+    _checkGen(gen);
     while (_paused || _ai.busy) {
       final ack = _pauseAck;
       if (ack != null && !ack.isCompleted) ack.complete();
@@ -138,16 +163,20 @@ class AiIndexer {
       } else {
         await Future<void>.delayed(const Duration(seconds: 1));
       }
+      _checkGen(gen);
     }
+    _checkGen(gen);
   }
 
   Future<void> _run() async {
     do {
       _again = false;
+      final gen = _gen;
       try {
-        await _pass();
-        await _gate();
-        await _afterPass();
+        await _pass(gen);
+        await _gate(gen);
+        _checkGen(gen);
+        await (_afterPass ?? () => _findNames(() => gen == _gen))();
       } on _Stopped {
         return;
       } catch (e) {
@@ -164,7 +193,7 @@ class AiIndexer {
       !e.waitingForVault &&
       e.sealed == null;
 
-  Future<void> _pass() async {
+  Future<void> _pass(int gen) async {
     if (!_index.isOpen || !await _ready()) return;
     final model = _modelId();
     final seen = {false: <String>{}, true: <String>{}};
@@ -201,9 +230,10 @@ class AiIndexer {
       }
     }
     for (var i = 0; i < todo.length; i += batch) {
-      await _gate();
+      await _gate(gen);
       final end = i + batch < todo.length ? i + batch : todo.length;
       for (final e in todo.sublist(i, end)) {
+        _checkGen(gen);
         await _indexOne(e, model);
       }
       await Future<void>.delayed(Duration.zero);

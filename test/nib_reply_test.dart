@@ -87,14 +87,40 @@ void main() {
       expect(used, lessThanOrEqualTo(300));
     });
 
-    test('always keeps the last turn', () {
+    test('always keeps the last turn, cut to fit', () {
       final ctx = buildContext(
         system: 'S',
         excerpts: const [],
         turns: [ChatMessage('user', 'y' * 5000)],
-        budgetTokens: 10,
+        budgetTokens: 100,
       );
-      expect(ctx.last.content, 'y' * 5000);
+      expect(ctx.last.role, 'user');
+      expect(ctx.last.content, startsWith('yyyy'));
+      final used = ctx.fold<int>(0, (a, m) => a + roughTokens(m.content));
+      expect(used, lessThanOrEqualTo(100));
+    });
+
+    test('Chinese, Japanese and Korean count about a token a character', () {
+      expect(roughTokens('今天我很累'), greaterThanOrEqualTo(5));
+      expect(roughTokens('hello there'), lessThan(6));
+    });
+
+    test('leaves room for the reply in the 4096-token context', () {
+      final turns = [
+        for (var i = 0; i < 40; i++)
+          ChatMessage(i.isEven ? 'user' : 'assistant', '今天' * 150),
+      ];
+      final ctx = buildContext(
+        system: 'SYSTEM',
+        excerpts: excerpts,
+        turns: turns,
+        maxTokens: 320,
+      );
+      final used = ctx.fold<int>(
+        0,
+        (a, m) => a + roughTokens(m.content) + messageOverheadTokens,
+      );
+      expect(used + 320, lessThanOrEqualTo(contextTokens));
     });
   });
 

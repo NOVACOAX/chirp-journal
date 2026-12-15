@@ -1,8 +1,11 @@
 import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/services/ai/ai_service.dart';
+import 'package:chirp_journal/services/ai/ai_settings.dart';
 import 'package:chirp_journal/services/ai/personas.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fake_ai_backend.dart';
 import 'support/journal_harness.dart';
 
 JournalModel _e(
@@ -98,5 +101,44 @@ void main() {
       _e('n', 'nobody'),
     ]);
     expect(picked.map((e) => e.id), ['a', 't']);
+  });
+
+  test(
+    "findNames leaves entries alone while they're still being written",
+    () async {
+      AiSettings.useMemoryStore();
+      AiSettings.enabled = true;
+      final backend = FakeAiBackend()..tokens = ['["Sam"]'];
+      final ai = AiService(
+        backend: backend,
+        modelPath: (id) async => '/m/$id',
+        chatIdle: Duration.zero,
+        smallIdle: Duration.zero,
+      );
+      final now = DateTime(2026, 6, 1, 12);
+      final fresh = _e('fresh', 'Saw Sam')
+        ..updatedAt = now.subtract(const Duration(minutes: 1));
+      final settled = _e('settled', 'Saw Sam')
+        ..updatedAt = now.subtract(const Duration(hours: 1));
+      await findNames(
+        entries: [fresh, settled],
+        store: store,
+        ai: ai,
+        now: () => now,
+      );
+      expect(store.namesIn('fresh'), isNull);
+      expect(store.namesIn('settled')?.names, ['Sam']);
+      await ai.shutDown();
+    },
+  );
+
+  test('notes saved after a delete stay deleted', () async {
+    final p = await store.accept('Sam');
+    await store.editNotes(p.id, 'private thoughts');
+    await store.delete(p.id);
+    // * The page saves its notes as it closes, after the delete.
+    await store.editNotes(p.id, 'private thoughts');
+    expect(store.records[p.id]?['notes'], '');
+    expect(store.records[p.id]?['deleted'], isTrue);
   });
 }

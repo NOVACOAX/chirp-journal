@@ -17,12 +17,17 @@ import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:get/get.dart';
 
+/// What a reply made with a vault entry shows once the vault locks.
+const String vaultHiddenText = 'Hidden while the vault is locked.';
+
 /// One message in the chat with Nib.
 class NibTurn {
   const NibTurn({
     required this.fromNib,
     required this.text,
     this.citedEntryIds = const [],
+    this.usedVault = false,
+    this.hidden = false,
   });
 
   final bool fromNib;
@@ -30,6 +35,13 @@ class NibTurn {
 
   /// Past entries Nib brought up, shown as chips under the bubble.
   final List<String> citedEntryIds;
+
+  /// Nib had a vault entry in mind for this reply.
+  final bool usedVault;
+
+  /// Hidden since the vault locked: shows [vaultHiddenText] and is left out
+  /// of what Nib reads next.
+  final bool hidden;
 }
 
 /// Past entries that may help Nib reply to [message] (Nib memory).
@@ -72,17 +84,17 @@ class NibChatController extends GetxController {
   final _vaultIds = <String>{};
 
   void _dropVault() {
-    if (_vaultIds.isEmpty) return;
     for (var i = 0; i < turns.length; i++) {
       final t = turns[i];
-      if (!t.citedEntryIds.any(_vaultIds.contains)) continue;
+      if (!t.usedVault && !t.citedEntryIds.any(_vaultIds.contains)) continue;
       turns[i] = NibTurn(
         fromNib: t.fromNib,
-        text: t.text,
+        text: t.usedVault ? vaultHiddenText : t.text,
         citedEntryIds: [
           for (final id in t.citedEntryIds)
             if (!_vaultIds.contains(id)) id,
         ],
+        hidden: t.usedVault,
       );
     }
     _vaultIds.clear();
@@ -111,7 +123,7 @@ class NibChatController extends GetxController {
 
   List<ChatMessage> _history() => [
     for (final t in turns)
-      ChatMessage(t.fromNib ? 'assistant' : 'user', t.text),
+      if (!t.hidden) ChatMessage(t.fromNib ? 'assistant' : 'user', t.text),
   ];
 
   /// Sends [text] and streams Nib's reply into a new last turn.
@@ -127,7 +139,7 @@ class NibChatController extends GetxController {
     final messages = buildContext(
       system: nibSystemPrompt(style: _style(), latestMood: _latestMood()),
       excerpts: excerpts,
-      turns: _history().sublist(0, turns.length - 1),
+      turns: _history()..removeLast(),
     );
     final raw = StringBuffer();
     try {
@@ -156,6 +168,7 @@ class NibChatController extends GetxController {
     turns[turns.length - 1] = NibTurn(
       fromNib: true,
       text: reply.text,
+      usedVault: excerpts.any((e) => e.inVault),
       citedEntryIds: [
         for (final n in reply.citations)
           if (excerpts[n - 1].entryId.isNotEmpty) excerpts[n - 1].entryId,
@@ -172,6 +185,7 @@ class NibChatController extends GetxController {
       system: nibSystemPrompt(style: _style()),
       excerpts: const [],
       turns: [..._history(), ChatMessage('user', summaryRequest())],
+      maxTokens: 320,
     );
     final raw = StringBuffer();
     try {

@@ -272,9 +272,15 @@ List<PlannedNotification> planNotifications({
   return plan;
 }
 
-/// Shiny moments at the daily reminder time: at most 2 in each 7 days of
-/// the window, 3+ days apart, never on a day with an On This Day, clip or
-/// streak notification. One takes the place of that day's daily reminder.
+/// Whether shiny moments may come on [day]: two days a week, the same
+/// ones every week (Tuesdays and Saturdays).
+bool isShinyDay(DateTime day) =>
+    day.weekday == DateTime.tuesday || day.weekday == DateTime.saturday;
+
+/// Shiny moments at the daily reminder time on two fixed days of each
+/// week (3 and 4 days apart), so re-planning on any day gives the same
+/// days. A day with an On This Day, clip or streak notification is
+/// skipped. A shiny moment takes the place of that day's daily reminder.
 void _planShiny(
   List<PlannedNotification> plan,
   NotificationPrefs prefs,
@@ -286,12 +292,9 @@ void _planShiny(
     for (final p in plan)
       if (p.kind != NotificationKind.daily) _day(p.at),
   };
-  final perWeek = <int, int>{};
-  int? last;
   for (var i = 0; i < notificationWindowDays; i++) {
     final day = DateTime(today.year, today.month, today.day + i);
-    if (busy.contains(day) || (perWeek[i ~/ 7] ?? 0) >= 2) continue;
-    if (last != null && i - last < 3) continue;
+    if (!isShinyDay(day) || busy.contains(day)) continue;
     final at = DateTime(
       day.year,
       day.month,
@@ -317,8 +320,6 @@ void _planShiny(
         payload: shinyPayload(moment.entryId),
       ),
     );
-    perWeek[i ~/ 7] = (perWeek[i ~/ 7] ?? 0) + 1;
-    last = i;
   }
 }
 

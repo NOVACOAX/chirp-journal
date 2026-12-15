@@ -58,7 +58,8 @@ abstract final class AiSettings {
 Future<void> setAiEnabled(bool on) async {
   AiSettings.enabled = on;
   if (on) return;
-  AiIndexer.instance.cancel();
+  final stopping = AiIndexer.instance.stop();
   await AiDownloads.instance.cancelAll(deletePartial: true);
   await AiService.instance.shutDown();
+  await stopping;
 }

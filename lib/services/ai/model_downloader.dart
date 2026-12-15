@@ -86,7 +86,19 @@ class ModelDownloader {
     }
 
     final cancel = _cancels[m.id] = CancelToken();
-    IOSink? sink;
+    // * Awaited writes, so a full disk shows up at the chunk that hit it
+    // * (an IOSink only reports it at close, after the whole download).
+    RandomAccessFile? out;
+    Future<void> closeQuietly() async {
+      final f = out;
+      out = null;
+      try {
+        await f?.close();
+      } on FileSystemException {
+        // Already failing; the error below says why.
+      }
+    }
+
     try {
       final response = await _dio.get<ResponseBody>(
         m.url,
@@ -98,21 +110,23 @@ class ModelDownloader {
       );
       // A 200 to a Range request means the server sent the whole file.
       if (have > 0 && response.statusCode != 206) have = 0;
-      sink = part.openWrite(mode: have > 0 ? FileMode.append : FileMode.write);
+      final file = out = await part.open(
+        mode: have > 0 ? FileMode.append : FileMode.write,
+      );
       var received = have;
       var lastReport = 0;
       await for (final chunk in response.data!.stream) {
-        sink.add(chunk);
+        await file.writeFrom(chunk);
         received += chunk.length;
         if (received - lastReport >= 1 << 20) {
           lastReport = received;
           yield DownloadProgress(received, m.bytes);
         }
       }
-      await sink.close();
-      sink = null;
+      out = null;
+      await file.close();
     } on DioException catch (e) {
-      await sink?.close();
+      await closeQuietly();
       if (CancelToken.isCancel(e)) return;
       yield DownloadProgress(
         await bytesOnPhone(m),
@@ -121,7 +135,8 @@ class ModelDownloader {
       );
       return;
     } on FileSystemException {
-      await sink?.close();
+      cancel.cancel();
+      await closeQuietly();
       yield DownloadProgress(have, m.bytes, error: DownloadError.noSpace);
       return;
     } finally {

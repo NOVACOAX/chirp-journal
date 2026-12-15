@@ -135,4 +135,37 @@ void main() {
     expect(p.body, isNot(contains('Secret')));
     expect(shinyEntryIdFromPayload(p.payload), 'good');
   });
+
+  test('re-planning every day keeps shiny moments to 2 a week', () {
+    final shinyDays = <DateTime>{};
+    for (var d = 0; d < 28; d++) {
+      final now = DateTime(2026, 6, 1 + d, 8);
+      final plan = planNotifications(
+        prefs: const NotificationPrefs(
+          gratitudeEnabled: true,
+          dailyEnabled: true,
+        ),
+        entryTimes: const [],
+        now: now,
+        shinyMoment: (day) => (entryId: 'good', date: DateTime(2026, 3, 14)),
+      );
+      // * What fires today is what today's plan has for today.
+      for (final p in plan) {
+        if (p.kind == NotificationKind.gratitude &&
+            p.at.day == now.day &&
+            p.at.month == now.month) {
+          shinyDays.add(DateTime(p.at.year, p.at.month, p.at.day));
+        }
+      }
+    }
+    for (var start = 0; start + 7 <= 28; start++) {
+      final from = DateTime(2026, 6, 1 + start);
+      final to = from.add(const Duration(days: 7));
+      final inWeek = shinyDays
+          .where((d) => !d.isBefore(from) && d.isBefore(to))
+          .length;
+      expect(inWeek, lessThanOrEqualTo(2), reason: 'week from $from');
+    }
+    expect(shinyDays.length, greaterThanOrEqualTo(7));
+  });
 }

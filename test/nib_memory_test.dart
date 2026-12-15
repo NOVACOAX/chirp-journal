@@ -117,7 +117,17 @@ void main() {
     locked.add(null);
     await Future<void>.delayed(Duration.zero);
     expect(c.turns.last.citedEntryIds, isEmpty);
+    // * The reply came from a vault entry: hidden, and left out of what
+    // * Nib reads next.
+    expect(c.turns.last.text, vaultHiddenText);
+    expect(c.turns.last.hidden, isTrue);
     expect(await remember('beach'), isEmpty);
+    backend.tokens = ['OK.'];
+    await c.send('and now?');
+    expect(
+      backend.lastMessages!.map((m) => m.content).join(),
+      isNot(contains('Like that day')),
+    );
     c.onClose();
   });
 }

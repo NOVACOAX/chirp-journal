@@ -9,6 +9,7 @@ import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/services/ai/ai_index.dart';
 import 'package:chirp_journal/services/ai/ai_indexer.dart';
+import 'package:chirp_journal/services/ai/ai_downloads.dart';
 import 'package:chirp_journal/services/ai/ai_service.dart';
 import 'package:chirp_journal/services/ai/ai_settings.dart';
 import 'package:chirp_journal/services/ai/nib_memory.dart';
@@ -197,12 +198,15 @@ class UserController extends GetxController {
     await DraftEntries.discardAll();
     await AppFunctions().closeJournalBox();
     await LetGoLog.instance.close();
-    AiIndexer.instance.cancel();
-    await AiIndexer.instance.pause();
+    // * End the AI run for this account before its stores close; the
+    // * shutdown ends a native call in progress. Downloads keep their
+    // * partial files for the next sign-in.
+    final stopping = AiIndexer.instance.stop();
     await AiService.instance.shutDown();
+    await stopping;
+    await AiDownloads.instance.cancelAll();
     await AiIndex.instance.close();
     await PersonaStore.instance.close();
-    AiIndexer.instance.resume();
   }
 }
 

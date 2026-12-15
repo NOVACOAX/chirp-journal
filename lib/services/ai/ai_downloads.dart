@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:chirp_journal/services/ai/ai_models.dart';
 import 'package:chirp_journal/services/ai/ai_settings.dart';
 import 'package:chirp_journal/services/ai/device_check.dart';
@@ -27,7 +28,16 @@ class AiDownloads {
   AiDownloads({
     ModelDownloader? downloader,
     Future<DeviceInfo> Function()? device,
-  }) : downloader = downloader ?? ModelDownloader(onWifi: onUnmeteredNetwork),
+  }) : downloader =
+           downloader ??
+           ModelDownloader(
+             onWifi: onUnmeteredNetwork,
+             // * 0 means the phone didn't say: don't block on it.
+             freeBytes: () async {
+               final free = (await readDeviceInfo()).freeBytes;
+               return free > 0 ? free : 1 << 62;
+             },
+           ),
        _device = device ?? readDeviceInfo;
 
   static AiDownloads? _instance;
@@ -100,18 +110,22 @@ class AiDownloads {
       final s = status[m.id]!;
       if (s.value.ready) continue;
       DownloadProgress? last;
-      await for (final p in downloader.download(
-        m,
-        allowMobile: AiSettings.mobileData,
-      )) {
-        last = p;
-        s.value = ModelStatus(
-          received: p.received,
-          total: p.total,
-          downloading: !p.done && p.error == null,
-          ready: p.done,
-          error: p.error,
-        );
+      try {
+        await for (final p in downloader.download(
+          m,
+          allowMobile: AiSettings.mobileData,
+        )) {
+          last = p;
+          s.value = ModelStatus(
+            received: p.received,
+            total: p.total,
+            downloading: !p.done && p.error == null,
+            ready: p.done,
+            error: p.error,
+          );
+        }
+      } catch (e) {
+        debugPrint('Model download failed: $e');
       }
       if (last == null || !last.done) {
         s.value = ModelStatus(

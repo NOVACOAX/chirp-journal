@@ -228,7 +228,7 @@ class PersonaStore {
 
   Future<void> editNotes(String id, String notes) async {
     final r = records[id];
-    if (r == null || r['notes'] == notes) return;
+    if (r == null || r['deleted'] == true || r['notes'] == notes) return;
     await _put(id, {...r, 'notes': notes, 'u': _now});
   }
 
@@ -278,7 +278,7 @@ class PersonaStore {
     final notes = recent
         .map((e) {
           final words = plainTextFromDelta(e.json).trim().split(RegExp(r'\s+'));
-          return '- ${words.take(80).join(' ')}';
+          return '- ${fitTokens(words.take(80).join(' '), 150)}';
         })
         .join('\n');
     final raw = StringBuffer();
@@ -336,7 +336,7 @@ Future<List<String>> extractNames(String text, {AiService? ai}) async {
             'writer knows, not the writer, not famous people. Reply with a '
             'JSON list of names only, like ["Sam", "Alex"], or []. /no_think',
       ),
-      ChatMessage('user', text),
+      ChatMessage('user', fitTokens(text, 3000)),
     ], maxTokens: 64)) {
       raw.write(piece);
     }
@@ -370,11 +370,20 @@ Future<void> findNames({
   required PersonaStore store,
   AiService? ai,
   int max = 5,
+  bool Function()? keepGoing,
+  DateTime Function()? now,
 }) async {
+  // * An entry saved in the last 10 minutes is probably still being
+  // * written: leave it for later rather than run the chat model mid-typing.
+  final settledBefore = (now ?? DateTime.now)().subtract(
+    const Duration(minutes: 10),
+  );
   var done = 0;
   for (final e in entries) {
     if (done >= max || !store.isOpen) return;
+    if (keepGoing != null && !keepGoing()) return;
     if (e.id == null || e.isPrivate || e.isDeleted || e.isClip) continue;
+    if (e.updatedAt.isAfter(settledBefore)) continue;
     final at = e.updatedAt.millisecondsSinceEpoch;
     if (store.namesIn(e.id!)?.updatedAt == at) continue;
     final text = plainTextFromDelta(e.json).trim();

@@ -3,6 +3,7 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:chirp_journal/services/ai/utf8_pieces.dart';
 import 'package:ffi/ffi.dart';
 
 typedef _TokenCbC = Void Function(Pointer<Utf8> piece, Pointer<Void> user);
@@ -146,11 +147,15 @@ class AiNative {
     int maxTokens,
     void Function(String piece) onToken,
   ) {
+    // * A piece can end mid-character: decode the bytes as one stream.
+    final pieces = Utf8Pieces(onToken);
     final callback = NativeCallable<_TokenCbC>.isolateLocal((
       Pointer<Utf8> piece,
       Pointer<Void> _,
     ) {
-      onToken(piece.toDartString());
+      pieces.add(
+        Uint8List.fromList(piece.cast<Uint8>().asTypedList(piece.length)),
+      );
     });
     try {
       return using(
@@ -167,6 +172,7 @@ class AiNative {
       );
     } finally {
       callback.close();
+      pieces.close();
     }
   }
 

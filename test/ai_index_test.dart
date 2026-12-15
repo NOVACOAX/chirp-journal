@@ -154,4 +154,31 @@ void main() {
     expect(backend.embedded.length, 2000);
     expect(index.entries.length, 2000);
   });
+
+  test('stop ends a run at once and nothing more is written', () async {
+    entries = [for (var n = 0; n < 500; n++) _entry('e$n', text: 'entry $n')];
+    var after = 0;
+    final i = AiIndexer(
+      ai: ai,
+      index: index,
+      entries: () => entries,
+      modelId: () => model,
+      ready: () async => true,
+      describeMedia: (entry, name, {required video}) async => null,
+      afterPass: () async => after++,
+    );
+    final run = i.runNow();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await i.stop();
+    final stoppedAt = backend.embedded.length;
+    expect(stoppedAt, lessThan(500));
+    await run;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(backend.embedded.length, stoppedAt);
+    expect(after, 0);
+    // * A later run (the next sign-in) works again.
+    entries = [_entry('x')];
+    await i.runNow();
+    expect(index.entries.map((v) => v.entryId), contains('x'));
+  });
 }

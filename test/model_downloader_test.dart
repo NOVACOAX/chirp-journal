@@ -128,6 +128,14 @@ void main() {
     expect(last.error, DownloadError.noSpace);
   });
 
+  test('a failed write reports noSpace and ends the download', () async {
+    // * A directory where the .part file should be: every write fails.
+    await Directory('${dir.path}/test.bin.part').create();
+    final d = downloader(_FakeAdapter(body));
+    final last = await d.download(_model(body), allowMobile: true).last;
+    expect(last.error, DownloadError.noSpace);
+  });
+
   test('delete removes the model', () async {
     final d = downloader(_FakeAdapter(body));
     await d.download(_model(body), allowMobile: true).last;
