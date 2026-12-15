@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/screens/nib/nib_chat_page.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/draft_entries.dart';
@@ -12,7 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 /// The kinds of writing the ✏️ button and the app shortcuts can start.
-enum NewEntryKind { entry, rant, tea }
+enum NewEntryKind { entry, rant, tea, nib }
 
 /// The ✏️ button's sheet: Entry, Rant or Tea. Null when dismissed.
 Future<NewEntryKind?> showNewEntrySheet(BuildContext context) {
@@ -36,6 +37,7 @@ Future<NewEntryKind?> showNewEntrySheet(BuildContext context) {
               NewEntryKind.rant,
             ),
             row(Icons.emoji_food_beverage_outlined, 'Tea', NewEntryKind.tea),
+            row(Icons.chat_bubble_outline, 'Talk to Nib', NewEntryKind.nib),
             const SizedBox(height: 8),
           ],
         ),
@@ -50,6 +52,8 @@ Future<NewEntryKind?> showNewEntrySheet(BuildContext context) {
 /// - Rant: an in-memory draft, opened full-screen at `/rant`. Nothing is
 ///   stored, synced or logged to analytics unless the writer keeps it.
 /// - Tea: a new private tea entry ([createTeaEntry]).
+/// - Nib: the chat with Nib ([openNibChat]); nothing is made unless the
+///   writer saves the summary.
 Future<void> startEntry(
   NewEntryKind kind, {
   NewEntryPageType? page,
@@ -65,6 +69,9 @@ Future<void> startEntry(
       await Get.toNamed(RouteClass.rant, arguments: rant.id);
     case NewEntryKind.tea:
       await createTeaEntry(page: page, button: button);
+    case NewEntryKind.nib:
+      final context = Get.context;
+      if (context != null) await openNibChat(context);
   }
 }
 

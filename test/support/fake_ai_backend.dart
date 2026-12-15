@@ -11,6 +11,7 @@ class FakeAiBackend implements AiBackend {
   List<String> tokens = ['<think>\n\n</think>\n\n', 'Hi', ' there', '.'];
   Completer<void>? transcribeGate;
   final calls = <String>[];
+  List<ChatMessage>? lastMessages;
   StreamController<String>? _chat;
 
   @override
@@ -22,6 +23,8 @@ class FakeAiBackend implements AiBackend {
 
   @override
   Stream<String> chat(List<ChatMessage> messages, int maxTokens) {
+    calls.add('chat');
+    lastMessages = messages;
     _chat = StreamController<String>();
     () async {
       for (final t in tokens) {

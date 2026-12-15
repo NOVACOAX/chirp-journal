@@ -107,6 +107,9 @@ class JournalModel extends HiveObject {
 
   bool get isTea => kind == 'tea';
 
+  /// The summary of a talk with Nib.
+  bool get isNib => kind == 'nib';
+
   /// One day's clip for One second a day: `videos` holds the clip, `date`
   /// is the day. Kept out of every journal view (see `clipEntriesList`).
   bool get isClip => kind == 'clip';

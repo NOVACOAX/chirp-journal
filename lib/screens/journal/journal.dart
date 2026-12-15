@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:get/get.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
+import 'package:chirp_journal/widgets/nib/nib_entry_header.dart';
 import 'package:chirp_journal/screens/vault/vault_flows.dart';
 import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/widgets/vault/vault_lock_icon.dart';
@@ -218,7 +219,12 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
     );
   }
 
-  List<Widget> _promptArea() {
+  List<Widget> _promptArea() => [
+    if (entry.value?.isNib ?? false) const NibEntryHeader(),
+    ..._promptOnly(),
+  ];
+
+  List<Widget> _promptOnly() {
     if (_draft) return const [];
     final prompt = promptById(entry.value?.promptId);
     if (prompt != null) {

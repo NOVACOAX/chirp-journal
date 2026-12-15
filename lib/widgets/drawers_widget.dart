@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/screens/nib/nib_chat_page.dart';
 import 'package:chirp_journal/screens/other/feedback.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/services/streak_service.dart';
@@ -38,6 +39,15 @@ class AppDrawers {
               },
             );
           }),
+          ListTile(
+            leading: const Icon(Icons.chat_bubble_outline),
+            title: Text('Talk to Nib', style: Get.theme.textTheme.titleMedium),
+            onTap: () {
+              final context = Get.overlayContext!;
+              Navigator.of(context).pop();
+              openNibChat(Get.context!);
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.insights),
             title: Text('Moods', style: Get.theme.textTheme.titleMedium),
