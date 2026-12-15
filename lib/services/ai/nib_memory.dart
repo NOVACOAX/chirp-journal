@@ -30,7 +30,8 @@ double _dot(Float32List a, Float32List b) {
 /// Up to [max] past entries that may help Nib answer [message], each as
 /// the part (≤ 120 words) that matched best. Only entries in [visibleIds]
 /// (the journal as shown, so vault entries only while unlocked). Nothing
-/// when "Nib can read my journal" is off.
+/// when "Nib can read my journal" is off. Without [includeVault] vault
+/// entries stay out even while the vault is open.
 Future<List<Excerpt>> recall(
   String message, {
   int max = 3,
@@ -39,6 +40,7 @@ Future<List<Excerpt>> recall(
   AiIndex? index,
   JournalModel? Function(String id)? lookup,
   Set<String>? visibleIds,
+  bool includeVault = true,
 }) async {
   if (!AiSettings.nibReadsJournal) return const [];
   ai ??= AiService.instance;
@@ -68,6 +70,7 @@ Future<List<Excerpt>> recall(
     final entry = find(s.id);
     final date = entry?.timestamp;
     if (entry == null || date == null) continue;
+    if (entry.isPrivate && !includeVault) continue;
     final chunks = chunkText(indexTextOf(entry, index));
     if (chunks.isEmpty) continue;
     final words = chunks[s.chunk.clamp(0, chunks.length - 1)].split(' ');

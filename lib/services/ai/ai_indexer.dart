@@ -9,6 +9,7 @@ import 'package:chirp_journal/services/ai/ai_service.dart';
 import 'package:chirp_journal/services/ai/ai_settings.dart';
 import 'package:chirp_journal/services/ai/device_check.dart';
 import 'package:chirp_journal/services/ai/personas.dart';
+import 'package:chirp_journal/services/ai/smart_search.dart';
 import 'package:chirp_journal/services/ai/text_chunks.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/services/vault/vault_media.dart';
@@ -45,7 +46,7 @@ class AiIndexer {
        _indexOverride = index,
        _entries = entries ?? (() => journalEntriesList),
        _modelId = modelId ?? (() => aiModel('embed').sha256.substring(0, 12)),
-       _ready = ready ?? _embedReady,
+       _ready = ready ?? smartSearchReady,
        _describe = describeMedia ?? describeMediaFile;
 
   static AiIndexer? _instance;
@@ -94,10 +95,6 @@ class AiIndexer {
       debugPrint('Finding names failed: $e');
     }
   }
-
-  static Future<bool> _embedReady() async =>
-      AiSettings.enabled &&
-      await AiDownloads.instance.downloader.isReady(aiModel('embed'));
 
   /// Runs in 2 s, restarting the wait on each call (the editor saves often).
   void schedule() {
@@ -196,12 +193,15 @@ class AiIndexer {
   Future<void> _pass(int gen) async {
     if (!_index.isOpen || !await _ready()) return;
     final model = _modelId();
+    // * Vault entries never go to the writer's server: leave them, and what
+    // * this phone worked out about them before, alone.
+    final vaultOpen = _index.vaultOpen && !await _ai.embedsOnServer();
     final seen = {false: <String>{}, true: <String>{}};
     final files = {false: <String>{}, true: <String>{}};
     final todo = <JournalModel>[];
     for (final e in _entries().where(_eligible)) {
       final vault = e.inVault;
-      if (vault && !_index.vaultOpen) continue;
+      if (vault && !vaultOpen) continue;
       seen[vault]!.add(e.id!);
       files[vault]!.addAll([...?e.images, ...?e.videos]);
       final had = _index.vectorsFor(e.id!, vault: vault);
@@ -211,7 +211,7 @@ class AiIndexer {
       todo.add(e);
     }
     for (final vault in [false, true]) {
-      if (vault && !_index.vaultOpen) continue;
+      if (vault && !vaultOpen) continue;
       final gone = _index
           .entryIds(vault: vault)
           .where((id) => !seen[vault]!.contains(id))
@@ -242,8 +242,8 @@ class AiIndexer {
 
   static DateTime _stamp(JournalModel e) => e.updatedAt;
 
-  Future<Float32List> _embed(String text) async {
-    final v = await _ai.embed('passage: $text');
+  Future<Float32List> _embed(String text, {required bool vault}) async {
+    final v = await _ai.embed('passage: $text', private: vault);
     if (v == null) throw _Stopped();
     return v;
   }
@@ -258,7 +258,8 @@ class AiIndexer {
       await _caption(e, name, video: true, vault: vault);
     }
     final chunks = [
-      for (final c in chunkText(indexTextOf(e, _index))) await _embed(c),
+      for (final c in chunkText(indexTextOf(e, _index)))
+        await _embed(c, vault: vault),
     ];
     await _index.putEntry(
       EntryVectors(
@@ -292,7 +293,7 @@ class AiIndexer {
         fileName: name,
         caption: seen.caption,
         objects: seen.objects,
-        vector: await _embed(text),
+        vector: await _embed(text, vault: vault),
       ),
       vault: vault,
     );

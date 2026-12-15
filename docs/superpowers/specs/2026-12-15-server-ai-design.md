@@ -48,13 +48,14 @@ words going to an AI company: their own Chirp server runs the models.
   set, `/v1/info` lists the feature `ai`.
 - `POST /v1/ai/chat` `{messages: [{role, content}], maxTokens}` answers
   `text/event-stream`: `{"text": "…"}` events, then `{"done": true}`, or
-  `{"error": "ai_failed"}`. Same sampling as the phone (temperature 0.7,
+  `{"error": "ai_failed"}`, with a comment line every second so a phone that
+  hung up is noticed. Same sampling as the phone (temperature 0.7,
   top-p 0.8, min-p 0.05, repeat penalty 1.1, thinking off). `maxTokens` 0
   only reads the prompt (Nib getting ready).
 - `POST /v1/ai/embed` `{texts: […]}` answers `{vectors: [[…]]}`, normalized,
-  each text cut to 512 tokens like on the phone.
-- Sessions only; API keys get 403. Limits: 64 messages and 32,000 characters
-  a chat, `maxTokens` 0–512, 16 texts of 8,000 characters, 2 AI requests at
+  each text cut to 511 tokens (the phone reads 512).
+- Sessions only; API keys get 403. Limits: 500 messages and 32,000 characters
+  a chat, `maxTokens` 0–512, 16 texts of 8,000 characters, 3 AI requests at
   a time for each account (429 `busy`).
 - The app hanging up stops the model.
 - Nothing about a request is logged except method, path, status and time, as

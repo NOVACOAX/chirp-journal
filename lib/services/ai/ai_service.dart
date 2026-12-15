@@ -5,6 +5,7 @@ import 'package:chirp_journal/services/ai/ai_backend.dart';
 import 'package:chirp_journal/services/ai/ai_models.dart';
 import 'package:chirp_journal/services/ai/ai_settings.dart';
 import 'package:chirp_journal/services/ai/model_downloader.dart';
+import 'package:chirp_journal/services/ai/server_ai.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
@@ -92,7 +93,8 @@ class ThinkFilter {
 /// Words from live speech: see [AiService.streamTranscribe].
 typedef HeardWords = ({String settled, String pending});
 
-/// The app's door to the on-device models. Loads them when first needed,
+/// The app's door to AI: the models on this phone or, when the phone can't
+/// run them and the writer agreed, the ones on their server. Loads them when first needed,
 /// unloads the chat model 2 minutes after its last use (and when the app
 /// goes to the background) and the embedding model after 1 minute.
 class AiService extends GetxService with WidgetsBindingObserver {
@@ -100,11 +102,13 @@ class AiService extends GetxService with WidgetsBindingObserver {
     AiBackend? backend,
     bool Function()? enabled,
     Future<String?> Function(String modelId)? modelPath,
+    ServerAi? server,
     this.chatIdle = const Duration(minutes: 2),
     this.smallIdle = const Duration(minutes: 1),
   }) : _backend = backend ?? IsolateAiBackend(),
        _enabled = enabled ?? (() => AiSettings.enabled),
-       _modelPath = modelPath ?? _downloadedPath;
+       _modelPath = modelPath ?? _downloadedPath,
+       _serverOverride = server;
 
   static AiService? _instance;
   static AiService get instance => _instance ??= AiService();
@@ -120,7 +124,23 @@ class AiService extends GetxService with WidgetsBindingObserver {
   final AiBackend _backend;
   final bool Function() _enabled;
   final Future<String?> Function(String) _modelPath;
+  final ServerAi? _serverOverride;
   final Duration chatIdle, smallIdle;
+
+  ServerAi get _server => _serverOverride ?? ServerAi.instance;
+
+  /// Whether Nib's chat goes to the writer's server: never when the model
+  /// is on this phone.
+  Future<bool> chatsOnServer() async =>
+      !_chatLoaded &&
+      _server.allowed(ServerAiUse.nib) &&
+      await _modelPath('chat') == null;
+
+  /// Whether [embed] goes to the writer's server.
+  Future<bool> embedsOnServer() async =>
+      !_embedLoaded &&
+      _server.allowed(ServerAiUse.search) &&
+      await _modelPath('embed') == null;
 
   final chatState = AiState.off.obs;
 
@@ -133,10 +153,13 @@ class AiService extends GetxService with WidgetsBindingObserver {
 
   bool get enabled => _enabled();
 
-  /// Nib's reply to [messages], piece by piece.
+  /// Nib's reply to [messages], piece by piece. Only with [allowServer]
+  /// may they go to the writer's server: the writer agreed to that for the
+  /// chat with Nib, not for anything else the model does.
   Stream<String> chat(
     List<ChatMessage> messages, {
     int maxTokens = 256,
+    bool allowServer = false,
   }) async* {
     if (!_enabled()) throw AiOff();
     final generation = _generation;
@@ -144,6 +167,10 @@ class AiService extends GetxService with WidgetsBindingObserver {
     if (!_chatLoaded) {
       final path = await _modelPath('chat');
       if (path == null) {
+        if (allowServer && _server.allowed(ServerAiUse.nib)) {
+          yield* _pieces(_server.chat(messages, maxTokens), generation);
+          return;
+        }
         chatState.value = AiState.notDownloaded;
         throw AiNotReady('chat');
       }
@@ -158,11 +185,15 @@ class AiService extends GetxService with WidgetsBindingObserver {
       _chatLoaded = true;
       _observeLifecycle();
     }
+    yield* _pieces(_backend.chat(messages, maxTokens), generation);
+  }
+
+  Stream<String> _pieces(Stream<String> raw, int generation) async* {
     chatState.value = AiState.busy;
     _chatting = true;
     final filter = ThinkFilter();
     try {
-      await for (final piece in _backend.chat(messages, maxTokens)) {
+      await for (final piece in raw) {
         if (generation != _generation) break;
         final text = filter.add(piece);
         if (text.isNotEmpty) yield text;
@@ -173,7 +204,7 @@ class AiService extends GetxService with WidgetsBindingObserver {
       _chatting = false;
       if (generation == _generation) {
         if (chatState.value == AiState.busy) chatState.value = AiState.ready;
-        _chatTimer = Timer(chatIdle, unloadChat);
+        if (_chatLoaded) _chatTimer = Timer(chatIdle, unloadChat);
       }
     }
   }
@@ -181,9 +212,12 @@ class AiService extends GetxService with WidgetsBindingObserver {
   /// Loads the chat model and has it read [start], the messages every chat
   /// begins with, so the first reply comes sooner. Quiet when it can't:
   /// [chat] reports that.
-  Future<void> warmChat(List<ChatMessage> start) async {
+  Future<void> warmChat(
+    List<ChatMessage> start, {
+    bool allowServer = false,
+  }) async {
     try {
-      await chat(start, maxTokens: 0).drain<void>();
+      await chat(start, maxTokens: 0, allowServer: allowServer).drain<void>();
     } catch (_) {}
   }
 
@@ -192,7 +226,10 @@ class AiService extends GetxService with WidgetsBindingObserver {
   /// Chatting or listening: background work (the AI index) waits.
   bool get busy => _chatting || _listening != null;
 
-  Future<void> stopChat() async => _backend.stopChat();
+  Future<void> stopChat() async {
+    _server.stop();
+    _backend.stopChat();
+  }
 
   Future<void> unloadChat() async {
     _chatTimer?.cancel();
@@ -221,15 +258,19 @@ class AiService extends GetxService with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused) unawaited(onPaused());
   }
 
-  /// [text]'s embedding vector, or null when AI is off, the model isn't
-  /// downloaded or it fails.
-  Future<Float32List?> embed(String text) async {
+  /// [text]'s embedding vector, or null when AI is off, there's no model
+  /// or it fails. A [private] text (from a vault entry) never goes to the
+  /// writer's server.
+  Future<Float32List?> embed(String text, {bool private = false}) async {
     if (!_enabled()) return null;
     _embedTimer?.cancel();
     try {
       if (!_embedLoaded) {
         final path = await _modelPath('embed');
-        if (path == null) return null;
+        if (path == null) {
+          if (private || !_server.allowed(ServerAiUse.search)) return null;
+          return await _server.embed(text);
+        }
         await _backend.loadEmbed(path);
         _embedLoaded = true;
       }
@@ -346,6 +387,7 @@ class AiService extends GetxService with WidgetsBindingObserver {
     _generation++;
     _chatTimer?.cancel();
     _embedTimer?.cancel();
+    _server.stop();
     _backend.stopChat();
     _listening?.complete();
     _listening = null;

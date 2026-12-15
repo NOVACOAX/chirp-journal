@@ -58,8 +58,9 @@ const _cards = [
   _Card(
     NibExpression.curious,
     'Talk to me',
-    "I'm a good listener. I run on your phone, so nothing you say leaves it. "
-        'Setting me up downloads about 1.2 GB on Wi-Fi.',
+    "I'm a good listener. I run on your phone, so nothing you say leaves it, "
+        'and setting me up downloads about 1.2 GB on Wi-Fi. Too much for '
+        'your phone? Your own Chirp server can help, if you say so.',
   ),
 ];
 

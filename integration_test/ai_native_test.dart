@@ -159,6 +159,13 @@ You are Nib, a small magpie who lives in the writer's journal app and collects s
     expect(_cosine(beach, sea), greaterThan(_cosine(beach, tax)));
   });
 
+  testWidgets('a text longer than the embedding model reads is cut', (
+    tester,
+  ) async {
+    ai.embedLoad('$dir/multilingual-e5-small-q8_0.gguf');
+    expect(ai.embed(0, 'passage: ${'海' * 900}'), isNotEmpty);
+  });
+
   testWidgets('Whistle transcribes', (tester) async {
     ai.cactusLoad('$dir/whistle.cact');
     final pcm = _wavFloats(await File('$dir/hello.wav').readAsBytes());

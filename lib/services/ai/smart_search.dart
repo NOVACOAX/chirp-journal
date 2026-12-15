@@ -10,6 +10,7 @@ import 'package:chirp_journal/services/ai/ai_index.dart';
 import 'package:chirp_journal/services/ai/ai_models.dart';
 import 'package:chirp_journal/services/ai/ai_service.dart';
 import 'package:chirp_journal/services/ai/ai_settings.dart';
+import 'package:chirp_journal/services/ai/server_ai.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/ai/ai_opt_in_sheet.dart';
@@ -63,10 +64,12 @@ double _cosine(Float32List a, Float32List b) {
   return na == 0 || nb == 0 ? 0 : dot / sqrt(na * nb);
 }
 
-/// Whether search by meaning can run: AI on and the embedding model here.
+/// Whether search by meaning can run: AI on, and the embedding model here or
+/// on the writer's server.
 Future<bool> smartSearchReady() async =>
     AiSettings.enabled &&
-    await AiDownloads.instance.downloader.isReady(aiModel('embed'));
+    (ServerAi.instance.allowed(ServerAiUse.search) ||
+        await AiDownloads.instance.downloader.isReady(aiModel('embed')));
 
 /// Entries that match [query] by meaning, by what's in their photos, or
 /// by their place, best first, one per entry with its best reason. Leaves
@@ -134,7 +137,7 @@ Future<List<SmartHit>> smartSearch(
     // * Embedding a place takes ~20 ms; new ones are capped per search.
     if (pv == null && newPlaces < 50) {
       newPlaces++;
-      pv = await ai.embed('passage: $place');
+      pv = await ai.embed('passage: $place', private: e.isPrivate);
       if (pv != null) _placeVectors[place] = pv;
     }
     if (pv != null) offer(e.id!, _cosine(qv, pv), MatchReason.place, place);

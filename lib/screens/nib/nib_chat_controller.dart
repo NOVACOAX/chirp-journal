@@ -61,7 +61,7 @@ class NibChatController extends GetxController {
     int? Function()? latestMood,
     Stream<void>? vaultLocked,
   }) : _ai = ai ?? AiService.instance,
-       _recall = recall ?? ((m) => nib_memory.recall(m)),
+       _recallOverride = recall,
        _style =
            style ??
            (() => styleFrom(
@@ -69,7 +69,7 @@ class NibChatController extends GetxController {
                  .where((e) => !e.isPrivate)
                  .map(SearchSource.fromEntry),
            )),
-       _latestMood = latestMood ?? recentMood {
+       _latestMoodOverride = latestMood {
     final when = (now ?? DateTime.now)();
     turns.add(
       NibTurn(fromNib: true, text: nibGreeting(when, random ?? Random())),
@@ -109,9 +109,17 @@ class NibChatController extends GetxController {
   }
 
   final AiService _ai;
-  final NibRecall _recall;
+  final NibRecall? _recallOverride;
   final StyleCard Function() _style;
-  final int? Function() _latestMood;
+  final int? Function()? _latestMoodOverride;
+
+  /// This talk goes to the writer's server, which never gets anything from
+  /// the vault, open or not.
+  late final Future<bool> _onServer = _ai.chatsOnServer();
+
+  Future<List<Excerpt>> _recall(String message) async => _recallOverride != null
+      ? _recallOverride(message)
+      : nib_memory.recall(message, includeVault: !await _onServer);
 
   final turns = <NibTurn>[].obs;
   final generating = false.obs;
@@ -134,21 +142,29 @@ class NibChatController extends GetxController {
   ];
 
   /// The same for the whole talk, so the model reads it only once.
-  late final String _system = nibSystemPrompt(
-    style: _style(),
-    latestMood: _latestMood(),
-  );
+  late final Future<String> _system = () async {
+    final onServer = await _onServer;
+    return nibSystemPrompt(
+      style: _style(),
+      latestMood: _latestMoodOverride != null
+          ? _latestMoodOverride()
+          : recentMood(includeVault: !onServer),
+    );
+  }();
   Future<void>? _warming;
 
   /// Gets Nib ready while the writer is still typing.
-  void warmUp() => _warming ??= _ai.warmChat(
-    buildContext(
-      system: _system,
-      excerpts: const [],
-      examples: nibExamples,
-      turns: const [],
-    ),
-  );
+  void warmUp() => _warming ??= () async {
+    await _ai.warmChat(
+      buildContext(
+        system: await _system,
+        excerpts: const [],
+        examples: nibExamples,
+        turns: const [],
+      ),
+      allowServer: await _onServer,
+    );
+  }();
 
   /// Sends [text] and streams Nib's reply into a new last turn.
   Future<void> send(String text) async {
@@ -178,7 +194,7 @@ class NibChatController extends GetxController {
         ? await _recall(text)
         : const <Excerpt>[];
     final messages = buildContext(
-      system: _system,
+      system: await _system,
       excerpts: excerpts,
       examples: nibExamples,
       turns: _history()..removeLast(),
@@ -186,7 +202,10 @@ class NibChatController extends GetxController {
     await _warming;
     final raw = StringBuffer();
     try {
-      await for (final piece in _ai.chat(messages)) {
+      await for (final piece in _ai.chat(
+        messages,
+        allowServer: await _onServer,
+      )) {
         raw.write(piece);
         _show(raw.toString(), excerpts, text);
       }
@@ -246,7 +265,11 @@ class NibChatController extends GetxController {
     );
     final raw = StringBuffer();
     try {
-      await for (final piece in _ai.chat(messages, maxTokens: 320)) {
+      await for (final piece in _ai.chat(
+        messages,
+        maxTokens: 320,
+        allowServer: await _onServer,
+      )) {
         raw.write(piece);
       }
     } catch (_) {
@@ -263,13 +286,15 @@ class NibChatController extends GetxController {
   }
 }
 
-/// The newest mood from the last two days, if any.
-int? recentMood() {
+/// The newest mood from the last two days, if any. Without [includeVault]
+/// the moods of open vault entries don't count.
+int? recentMood({bool includeVault = true}) {
   final since = DateTime.now().subtract(const Duration(days: 2));
   JournalModel? latest;
   for (final e in journalEntriesList) {
     final t = e.timestamp;
     if (e.mood == null || t == null || t.isBefore(since)) continue;
+    if (e.isPrivate && !includeVault) continue;
     if (latest == null || t.isAfter(latest.timestamp!)) latest = e;
   }
   return latest?.mood;

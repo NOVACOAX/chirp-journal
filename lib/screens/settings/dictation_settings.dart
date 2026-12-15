@@ -54,7 +54,7 @@ class _DictationSettingsScreenState extends State<DictationSettingsScreen> {
               child: Text(
                 'The mic in the editor turns what you say into text on this '
                 'phone. Nothing you say is sent anywhere. Choose between the '
-                "phone's recognizer and Chirp's in Settings › On-device AI.",
+                "phone's recognizer and Chirp's in Settings › AI.",
                 style: theme.textTheme.bodyMedium,
               ),
             ),

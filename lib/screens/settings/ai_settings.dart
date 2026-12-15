@@ -1,11 +1,14 @@
 import 'package:chirp_journal/services/ai/ai_downloads.dart';
 import 'package:chirp_journal/services/ai/ai_models.dart';
 import 'package:chirp_journal/services/ai/ai_settings.dart';
+import 'package:chirp_journal/services/ai/server_ai.dart';
 import 'package:chirp_journal/services/dictation.dart';
+import 'package:chirp_journal/widgets/ai/server_ai_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-/// Settings › AI: the master switch, the two downloads and what Nib may do.
+/// Settings › AI: the master switch, the two downloads, what the writer's
+/// server does instead and what Nib may do.
 class AiSettingsScreen extends StatefulWidget {
   const AiSettingsScreen({super.key});
 
@@ -37,7 +40,7 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
       appBar: AppBar(
         centerTitle: false,
         elevation: 2,
-        title: const Text('On-device AI'),
+        title: const Text('AI'),
         leading: IconButton(
           onPressed: () => Navigator.of(context).maybePop(),
           icon: const Icon(Icons.arrow_back),
@@ -49,10 +52,13 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
           SwitchListTile(
             value: on,
             onChanged: _setEnabled,
-            title: const Text('Use on-device AI'),
-            subtitle: const Text(
-              'Nib and smart search run on this phone. Nothing you write '
-              'leaves it.',
+            title: const Text('Use AI'),
+            subtitle: Text(
+              ServerAiUse.values.any(ServerAi.instance.allowed)
+                  ? 'Your own server does what this phone can\'t run. Nothing '
+                        'goes to anyone else.'
+                  : 'Nib and smart search run on this phone. Nothing you '
+                        'write leaves it.',
             ),
           ),
           if (!on) _Leftovers(downloads: downloads),
@@ -64,6 +70,20 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
               downloads: downloads,
             ),
             _TierTile(tier: AiTier.nib, title: 'Nib', downloads: downloads),
+            Obx(() {
+              downloads.device.value;
+              final uses = [
+                for (final tier in AiTier.values)
+                  if (!downloads.tierReady(tier) &&
+                      ServerAi.isFor(downloads.support(tier)))
+                    ServerAiUse.of(tier),
+              ];
+              if (uses.isEmpty) return const SizedBox.shrink();
+              return ServerAiSwitches(
+                uses: uses,
+                onChanged: () => setState(() {}),
+              );
+            }),
             SwitchListTile(
               value: AiSettings.mobileData,
               onChanged: (v) => setState(() => AiSettings.mobileData = v),

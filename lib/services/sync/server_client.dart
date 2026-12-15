@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:chirp_journal/services/sync/journal_crypto.dart';
 import 'package:cryptography/cryptography.dart';
@@ -115,6 +116,9 @@ class ServerInfo {
   /// read them, so records must say whether they are locked.
   bool get hidesLockedRecords =>
       (json['features'] as List?)?.contains('locked-records') ?? false;
+
+  /// Whether the server runs models for phones that can't (`/v1/ai`).
+  bool get hasAi => (json['features'] as List?)?.contains('ai') ?? false;
 }
 
 /// Turns what the user typed into the server's base URL. A bare host gets
@@ -528,6 +532,55 @@ class ServerClient {
   Future<List<Map<String, dynamic>>> devices() async =>
       (_json(await _send('GET', '/v1/devices'))['devices'] as List)
           .cast<Map<String, dynamic>>();
+
+  // ── AI ───────────────────────────────────────────────────────────────────
+
+  /// The server sends something at least every second while it works.
+  static const aiSilence = Duration(seconds: 30);
+
+  /// The server's reply to a chat, piece by piece. Throws when it ends
+  /// before the server says it's done. [close] stops it.
+  Future<Stream<String>> aiChat(
+    List<Map<String, String>> messages,
+    int maxTokens,
+  ) async {
+    final request = http.Request('POST', _uri('/v1/ai/chat'))
+      ..headers.addAll(_auth)
+      ..headers[HttpHeaders.contentTypeHeader] = 'application/json'
+      ..body = jsonEncode({'messages': messages, 'maxTokens': maxTokens});
+    final response = await _http.send(request).timeout(aiSilence);
+    if (response.statusCode != 200) {
+      throw _error(await http.Response.fromStream(response));
+    }
+    return _aiPieces(response.stream.timeout(aiSilence));
+  }
+
+  static Stream<String> _aiPieces(Stream<List<int>> bytes) async* {
+    final lines = bytes.transform(utf8.decoder).transform(const LineSplitter());
+    await for (final line in lines) {
+      if (!line.startsWith('data: ')) continue;
+      final event = jsonDecode(line.substring(6)) as Map<String, dynamic>;
+      if (event['text'] case final String text) yield text;
+      if (event['done'] == true) return;
+      if (event['error'] case final String code) {
+        throw ServerException(0, code, "The server's AI stopped.");
+      }
+    }
+    throw ServerException(0, 'cut_off', 'The connection was lost.');
+  }
+
+  /// A normalized vector for each of [texts], in order.
+  Future<List<Float32List>> aiEmbed(List<String> texts) async {
+    final json = _json(
+      await _send('POST', '/v1/ai/embed', json: {'texts': texts}),
+    );
+    return [
+      for (final v in json['vectors'] as List)
+        Float32List.fromList([
+          for (final x in v as List) (x as num).toDouble(),
+        ]),
+    ];
+  }
 }
 
 /// The result of [checkServer]: can this phone reach the server, and is the

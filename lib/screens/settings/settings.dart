@@ -314,7 +314,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                       ),
                       CustomListTile(
                         leadingIcon: Icons.auto_awesome_outlined,
-                        title: 'On-device AI',
+                        title: 'AI',
                         selectedPageValue: 'ai',
                         onTap: () {
                           selectedPage.value = 'ai';
