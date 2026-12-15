@@ -155,8 +155,9 @@ class DictationSession extends ChangeNotifier {
     final name = languageLabel(lang);
     final body = switch (why) {
       DictationUnavailable.oldAndroid =>
-        'Dictation needs Android 12 or newer. Chirp only uses the speech '
-            'recognition built into the phone, so nothing you say leaves it.',
+        'Dictation needs Android 12 or newer, or Chirp\'s own recognizer: '
+            'turn on On-device AI in Settings to download it. Nothing you '
+            'say leaves the phone either way.',
       DictationUnavailable.noOfflineModel when canDownload =>
         'This phone has no offline speech model for $name yet. Download it, '
             'then tap the mic again.',

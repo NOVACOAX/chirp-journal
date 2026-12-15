@@ -1,6 +1,10 @@
 package com.magpiethebrand.journal
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -45,6 +49,8 @@ class DictationChannel(private val context: Context, messenger: BinaryMessenger)
                 "stop" -> { stop(); result.success(null) }
                 "canDownloadModel" -> canDownload(tag) { result.success(it) }
                 "downloadModel" -> { download(tag); result.success(null) }
+                "startPcm" -> result.success(startPcm())
+                "stopPcm" -> { stopPcm(); result.success(null) }
                 else -> result.notImplemented()
             }
         }
@@ -59,6 +65,77 @@ class DictationChannel(private val context: Context, messenger: BinaryMessenger)
                 }
             },
         )
+    }
+
+    /** Raw mic audio for Whistle: 16 kHz mono float, ~100 ms frames. */
+    private var pcmSink: EventChannel.EventSink? = null
+    private var recorder: AudioRecord? = null
+    private var pcmThread: Thread? = null
+
+    init {
+        EventChannel(messenger, "chirp/dictation/pcm").setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    pcmSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    pcmSink = null
+                }
+            },
+        )
+    }
+
+    @SuppressLint("MissingPermission") // Dart asks for the mic first.
+    private fun startPcm(): Boolean {
+        stopPcm()
+        val rate = 16000
+        val min = AudioRecord.getMinBufferSize(
+            rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT,
+        )
+        if (min <= 0) return false
+        val r = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT,
+                maxOf(min, rate * 4),
+            )
+        } catch (e: Exception) {
+            return false
+        }
+        if (r.state != AudioRecord.STATE_INITIALIZED) {
+            r.release()
+            return false
+        }
+        recorder = r
+        r.startRecording()
+        pcmThread = Thread {
+            val frame = FloatArray(rate / 10)
+            while (recorder === r) {
+                var got = 0
+                while (got < frame.size && recorder === r) {
+                    val n = r.read(frame, got, frame.size - got, AudioRecord.READ_BLOCKING)
+                    if (n <= 0) break
+                    got += n
+                }
+                if (got == 0 || recorder !== r) break
+                val out = frame.copyOf(got)
+                main.post { pcmSink?.success(out) }
+            }
+        }.apply { start() }
+        return true
+    }
+
+    private fun stopPcm() {
+        val r = recorder ?: return
+        recorder = null
+        try {
+            r.stop()
+        } catch (_: Exception) {
+        }
+        pcmThread?.join(500)
+        pcmThread = null
+        r.release()
     }
 
     private fun send(type: String, text: String = "") {

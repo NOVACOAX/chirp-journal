@@ -69,12 +69,20 @@ class FakeAiBackend implements AiBackend {
     return '{"text":"hello there","language":"en"}';
   }
 
-  @override
-  Future<String> streamTranscribe(Float32List pcm, String lang) async =>
-      '{"text":"hello"}';
+  /// Replies to successive streamTranscribe calls; the last one repeats.
+  List<String> partials = ['{"text":"hello"}'];
+  String finalText = '{"text":"hello there"}';
+  var _partial = 0;
 
   @override
-  Future<String> streamStop() async => '{"text":"hello there"}';
+  Future<String> streamTranscribe(Float32List pcm, String lang) async =>
+      partials[_partial < partials.length ? _partial++ : partials.length - 1];
+
+  @override
+  Future<String> streamStop() async {
+    _partial = 0;
+    return finalText;
+  }
 
   @override
   Future<String> describe(Uint8List rgb, int w, int h) async {

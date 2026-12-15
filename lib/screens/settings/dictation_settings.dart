@@ -53,7 +53,8 @@ class _DictationSettingsScreenState extends State<DictationSettingsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(
                 'The mic in the editor turns what you say into text on this '
-                'phone. Nothing you say is sent anywhere.',
+                'phone. Nothing you say is sent anywhere. Choose between the '
+                "phone's recognizer and Chirp's in Settings › On-device AI.",
                 style: theme.textTheme.bodyMedium,
               ),
             ),

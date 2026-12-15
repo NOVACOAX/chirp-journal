@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:chirp_journal/services/whistle_dictation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:get_storage/get_storage.dart';
@@ -162,8 +163,9 @@ class PlatformDictation implements Dictation {
   }
 }
 
-/// The app's [Dictation]; tests put a fake here.
-Dictation dictation = PlatformDictation();
+/// The app's [Dictation]: the phone's recognizer or Whistle
+/// ([AutoDictation]); tests put a fake here.
+Dictation dictation = AutoDictation();
 
 /// Settings › Dictation: the language to listen for.
 abstract final class DictationSettings {

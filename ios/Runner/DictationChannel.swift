@@ -29,12 +29,18 @@ final class DictationChannel: NSObject, FlutterStreamHandler {
       case "stop": self.stop(); result(nil)
       case "canDownloadModel": result(false)
       case "downloadModel": result(nil)
+      case "startPcm": result(self.pcm.start())
+      case "stopPcm": self.pcm.stop(); result(nil)
       default: result(FlutterMethodNotImplemented)
       }
     }
     FlutterEventChannel(name: "chirp/dictation/events", binaryMessenger: messenger)
       .setStreamHandler(self)
+    FlutterEventChannel(name: "chirp/dictation/pcm", binaryMessenger: messenger)
+      .setStreamHandler(pcm)
   }
+
+  private let pcm = PcmStream()
 
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
     -> FlutterError?
@@ -157,5 +163,92 @@ final class DictationChannel: NSObject, FlutterStreamHandler {
       engine.stop()
       engine.inputNode.removeTap(onBus: 0)
     }
+  }
+}
+
+/// Raw mic audio for Whistle on `chirp/dictation/pcm`: 16 kHz mono float
+/// frames of about 100 ms.
+final class PcmStream: NSObject, FlutterStreamHandler {
+  private var sink: FlutterEventSink?
+  private let engine = AVAudioEngine()
+  private var converter: AVAudioConverter?
+  private let format = AVAudioFormat(
+    commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+  private var pending: [Float] = []
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
+    -> FlutterError?
+  {
+    sink = events
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    sink = nil
+    return nil
+  }
+
+  func start() -> Bool {
+    stop()
+    do {
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+      try session.setActive(true, options: .notifyOthersOnDeactivation)
+    } catch {
+      return false
+    }
+    let input = engine.inputNode
+    let inFormat = input.outputFormat(forBus: 0)
+    guard let conv = AVAudioConverter(from: inFormat, to: format) else { return false }
+    converter = conv
+    pending = []
+    input.installTap(onBus: 0, bufferSize: 1600, format: inFormat) { [weak self] buffer, _ in
+      self?.convert(buffer)
+    }
+    engine.prepare()
+    do {
+      try engine.start()
+    } catch {
+      stop()
+      return false
+    }
+    return true
+  }
+
+  private func convert(_ buffer: AVAudioPCMBuffer) {
+    guard let conv = converter else { return }
+    let ratio = format.sampleRate / buffer.format.sampleRate
+    let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 16
+    guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
+    var fed = false
+    conv.convert(to: out, error: nil) { _, status in
+      if fed {
+        status.pointee = .noDataNow
+        return nil
+      }
+      fed = true
+      status.pointee = .haveData
+      return buffer
+    }
+    guard let data = out.floatChannelData?[0] else { return }
+    pending.append(contentsOf: UnsafeBufferPointer(start: data, count: Int(out.frameLength)))
+    while pending.count >= 1600 {
+      let frame = Array(pending.prefix(1600))
+      pending.removeFirst(1600)
+      let bytes = frame.withUnsafeBufferPointer { Data(buffer: $0) }
+      DispatchQueue.main.async {
+        self.sink?(FlutterStandardTypedData(float32: bytes))
+      }
+    }
+  }
+
+  func stop() {
+    if engine.isRunning {
+      engine.stop()
+      engine.inputNode.removeTap(onBus: 0)
+    }
+    converter = nil
+    pending = []
+    try? AVAudioSession.sharedInstance().setActive(false)
   }
 }
