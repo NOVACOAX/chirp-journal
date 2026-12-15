@@ -7,6 +7,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/user_model.dart';
+import 'package:chirp_journal/services/ai/ai_service.dart';
 import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/app_actions.dart';
@@ -177,6 +178,7 @@ class UserController extends GetxController {
     await DraftEntries.discardAll();
     await AppFunctions().closeJournalBox();
     await LetGoLog.instance.close();
+    await AiService.instance.shutDown();
   }
 }
 
