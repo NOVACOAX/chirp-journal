@@ -198,18 +198,15 @@ class AiIndexer {
   Future<void> _indexOne(JournalModel e, String model) async {
     final vault = e.inVault;
     if (vault && !_index.vaultOpen) return;
-    final captions = <String>[];
     for (final name in e.images ?? const <String>[]) {
-      captions.add(await _caption(e, name, video: false, vault: vault));
+      await _caption(e, name, video: false, vault: vault);
     }
     for (final name in e.videos ?? const <String>[]) {
-      captions.add(await _caption(e, name, video: true, vault: vault));
+      await _caption(e, name, video: true, vault: vault);
     }
-    final text = [
-      entryIndexText(SearchSource.fromEntry(e)),
-      ...captions,
-    ].where((t) => t.isNotEmpty).join('\n');
-    final chunks = [for (final c in chunkText(text)) await _embed(c)];
+    final chunks = [
+      for (final c in chunkText(indexTextOf(e, _index))) await _embed(c),
+    ];
     await _index.putEntry(
       EntryVectors(
         entryId: e.id!,
@@ -248,6 +245,18 @@ class AiIndexer {
     );
     return seen.caption;
   }
+}
+
+/// All the text the index reads for [e]: [entryIndexText] plus the
+/// captions of its photos and videos already in [index]. Chunks of it line
+/// up with the entry's stored vectors.
+String indexTextOf(JournalModel e, AiIndex index) {
+  final vault = e.inVault;
+  return [
+    entryIndexText(SearchSource.fromEntry(e)),
+    for (final name in [...?e.images, ...?e.videos])
+      ?index.mediaFor(name, vault: vault)?.caption,
+  ].where((t) => t.isNotEmpty).join('\n');
 }
 
 /// The app's [DescribeMedia]: the stored file (a video's first frame),

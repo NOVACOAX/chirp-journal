@@ -7,10 +7,14 @@ class Excerpt {
     required this.entryId,
     required this.date,
     required this.text,
+    this.inVault = false,
   });
   final String entryId;
   final DateTime date;
   final String text;
+
+  /// From a vault entry: dropped when the vault locks.
+  final bool inVault;
 }
 
 /// A rough token count (about 3.5 characters per token).

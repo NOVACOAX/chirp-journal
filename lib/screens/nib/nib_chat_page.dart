@@ -75,6 +75,7 @@ class _NibChatPageState extends State<NibChatPage> {
       w.dispose();
     }
     if (c.generating.value) unawaited(c.stop());
+    if (widget.controller == null) c.onClose();
     _mic
       ..removeListener(_micChanged)
       ..dispose();

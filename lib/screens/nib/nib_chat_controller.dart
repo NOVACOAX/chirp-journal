@@ -5,12 +5,14 @@ import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/ai/ai_service.dart';
 import 'package:chirp_journal/services/ai/care_check.dart';
 import 'package:chirp_journal/services/ai/chat_context.dart';
+import 'package:chirp_journal/services/ai/nib_memory.dart' as nib_memory;
 import 'package:chirp_journal/services/ai/nib_reply.dart';
 import 'package:chirp_journal/services/ai/nib_voice.dart';
 import 'package:chirp_journal/services/ai/style_card.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/share_intake.dart';
+import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:get/get.dart';
 
@@ -42,14 +44,47 @@ class NibChatController extends GetxController {
     NibRecall? recall,
     StyleCard Function()? style,
     int? Function()? latestMood,
+    Stream<void>? vaultLocked,
   }) : _ai = ai ?? AiService.instance,
-       _recall = recall ?? ((_) async => const []),
+       _recall = recall ?? ((m) => nib_memory.recall(m)),
        _style = style ?? (() => StyleCard.neutral),
        _latestMood = latestMood ?? recentMood {
     final when = (now ?? DateTime.now)();
     turns.add(
       NibTurn(fromNib: true, text: nibGreeting(when, random ?? Random())),
     );
+    _locked = (vaultLocked ?? _vaultLocks()).listen((_) => _dropVault());
+  }
+
+  static Stream<void> _vaultLocks() => VaultService.instance.state.stream
+      .where((s) => s == VaultState.locked);
+
+  late final StreamSubscription<void> _locked;
+
+  /// Vault entries Nib brought up; their chips go when the vault locks.
+  final _vaultIds = <String>{};
+
+  void _dropVault() {
+    if (_vaultIds.isEmpty) return;
+    for (var i = 0; i < turns.length; i++) {
+      final t = turns[i];
+      if (!t.citedEntryIds.any(_vaultIds.contains)) continue;
+      turns[i] = NibTurn(
+        fromNib: t.fromNib,
+        text: t.text,
+        citedEntryIds: [
+          for (final id in t.citedEntryIds)
+            if (!_vaultIds.contains(id)) id,
+        ],
+      );
+    }
+    _vaultIds.clear();
+  }
+
+  @override
+  void onClose() {
+    _locked.cancel();
+    super.onClose();
   }
 
   final AiService _ai;
@@ -107,6 +142,9 @@ class NibChatController extends GetxController {
     final open = raw.lastIndexOf('[');
     if (open > raw.lastIndexOf(']')) raw = raw.substring(0, open);
     final reply = parseReply(raw, excerpts.length);
+    for (final n in reply.citations) {
+      if (excerpts[n - 1].inVault) _vaultIds.add(excerpts[n - 1].entryId);
+    }
     if (reply.reaction != null) reaction.value = reply.reaction;
     turns[turns.length - 1] = NibTurn(
       fromNib: true,
