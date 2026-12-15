@@ -11,6 +11,8 @@ import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/screens/main_wrapper.dart';
 import 'package:chirp_journal/screens/moods/moods_screen.dart';
 import 'package:chirp_journal/screens/nib/nib_chat_page.dart';
+import 'package:chirp_journal/screens/people/people_page.dart';
+import 'package:chirp_journal/screens/people/person_page.dart';
 import 'package:chirp_journal/screens/settings/ai_settings.dart';
 import 'package:chirp_journal/screens/settings/vault_settings.dart';
 import 'package:chirp_journal/screens/clips/clips_screen.dart';
@@ -61,6 +63,8 @@ class RouteClass {
   static String vaultSettings = '/vaultSettings';
   static String aiSettings = '/aiSettings';
   static String nib = '/nib';
+  static String people = '/people';
+  static String person = '/person';
   static String rant = '/rant';
   static String streaks = '/streaks';
 
@@ -242,6 +246,18 @@ class RouteClass {
     GetPage(
       name: importExport,
       page: () => const ImportExportScreen(),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.leftToRight,
+    ),
+    GetPage(
+      name: people,
+      page: () => const PeoplePage(),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.leftToRight,
+    ),
+    GetPage(
+      name: person,
+      page: () => const PersonPage(),
       middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.leftToRight,
     ),

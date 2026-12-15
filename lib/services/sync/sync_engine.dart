@@ -42,6 +42,14 @@ abstract class SyncBadgeStore {
   Future<void> write(Map<String, int> earned);
 }
 
+/// The people pages on this phone, as [PeopleRecords].
+abstract class SyncPeopleStore {
+  PeopleRecords read();
+
+  /// Takes [merged], which holds every record [read] gave, maybe newer.
+  Future<void> write(PeopleRecords merged);
+}
+
 /// The vault-key record on this phone: the vault key wrapped with the PIN
 /// and the recovery code, never the key itself.
 abstract class SyncVaultKeyStore {
@@ -134,6 +142,7 @@ class SyncEngine {
     this.retiredDeviceIds = const [],
     this.letGo,
     this.badges,
+    this.people,
     this.vaultKey,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
@@ -155,6 +164,9 @@ class SyncEngine {
 
   /// The earned badges, or null to leave them out of this sync.
   final SyncBadgeStore? badges;
+
+  /// The people pages, or null to leave them out of this sync.
+  final SyncPeopleStore? people;
 
   /// The vault-key record, or null to leave it out of this sync.
   final SyncVaultKeyStore? vaultKey;
@@ -194,6 +206,11 @@ class SyncEngine {
   /// The newest badges record time seen or sent, as [_letGoAtKey].
   static const _badgesAtKey = 'badges/at';
 
+  /// The people records the backend is known to hold, and the newest time
+  /// seen or sent, as for the badges.
+  static const _peoplePushedKey = 'people/pushed';
+  static const _peopleAtKey = 'people/at';
+
   /// [_vaultKeySignature] of the vault-key record the backend is known to
   /// hold, and the newest time seen or sent, as for the badges.
   static const _vaultKeyPushedKey = 'vaultkey/pushed';
@@ -212,6 +229,7 @@ class SyncEngine {
     await _apply(pull.records, report, markSynced: true);
     await _mergeLetGo(pull);
     await _mergeBadges(pull);
+    await _mergePeople(pull);
     await _mergeVaultKey(pull);
     await state.write(_cursorKey, pull.cursor);
     // * After the pull, which marks entries matching the backend's copy as
@@ -226,6 +244,7 @@ class SyncEngine {
     final pushedEverything = await _push(report);
     await _pushLetGo();
     await _pushBadges();
+    await _pushPeople();
     if (legacy.isNotEmpty && pushedEverything) await backend.finishLegacy();
 
     await backend.putDevice(
@@ -255,6 +274,7 @@ class SyncEngine {
     }
     await state.write(_letGoPushedKey, null);
     await state.write(_badgesPushedKey, null);
+    await state.write(_peoplePushedKey, null);
     await state.write(_vaultKeyPushedKey, null);
   }
 
@@ -290,6 +310,50 @@ class SyncEngine {
     if (pull.badgesUpdatedAt case final at?) await _seenBadgesAt(at);
     final remoteHasAll = _badgesSignature(remote) == signature;
     await state.write(_badgesPushedKey, remoteHasAll ? signature : null);
+  }
+
+  /// Merges the backend's people in, person by person; sends them again
+  /// when the backend's copy is behind.
+  Future<void> _mergePeople(SyncPull pull) async {
+    final store = people, remote = pull.people;
+    if (store == null || remote == null) return;
+    final local = store.read();
+    final merged = mergePeople(local, remote);
+    final signature = _peopleSignature(merged);
+    if (signature != _peopleSignature(local)) await store.write(merged);
+    if (pull.peopleUpdatedAt case final at?) await _seenAt(_peopleAtKey, at);
+    final remoteHasAll = _peopleSignature(remote) == signature;
+    await state.write(_peoplePushedKey, remoteHasAll ? signature : null);
+  }
+
+  Future<void> _seenAt(String key, DateTime at) async {
+    final last = state.read(key);
+    if (last is int && last >= syncMillis(at)) return;
+    await state.write(key, syncMillis(at));
+  }
+
+  static String _peopleSignature(PeopleRecords p) {
+    final keys = p.keys.toList()..sort();
+    return jsonEncode([
+      for (final k in keys) [k, p[k]!['u'], p[k]!['deleted'] == true],
+    ]);
+  }
+
+  /// Sends the people records when the backend's copy may differ.
+  Future<void> _pushPeople() async {
+    final store = people;
+    if (store == null) return;
+    final records = store.read();
+    final signature = _peopleSignature(records);
+    if (records.isEmpty || state.read(_peoplePushedKey) == signature) return;
+    var at = _clock();
+    final last = state.read(_peopleAtKey);
+    if (last is int && syncMillis(at) <= last) {
+      at = DateTime.fromMillisecondsSinceEpoch(last + 1);
+    }
+    await backend.pushPeople(records, at);
+    await _seenAt(_peopleAtKey, at);
+    await state.write(_peoplePushedKey, signature);
   }
 
   Future<void> _seenBadgesAt(DateTime at) async {

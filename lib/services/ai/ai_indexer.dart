@@ -7,6 +7,8 @@ import 'package:chirp_journal/services/ai/ai_index.dart';
 import 'package:chirp_journal/services/ai/ai_models.dart';
 import 'package:chirp_journal/services/ai/ai_service.dart';
 import 'package:chirp_journal/services/ai/ai_settings.dart';
+import 'package:chirp_journal/services/ai/device_check.dart';
+import 'package:chirp_journal/services/ai/personas.dart';
 import 'package:chirp_journal/services/ai/text_chunks.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/services/vault/vault_media.dart';
@@ -37,7 +39,9 @@ class AiIndexer {
     String Function()? modelId,
     Future<bool> Function()? ready,
     DescribeMedia? describeMedia,
+    Future<void> Function()? afterPass,
   }) : _aiOverride = ai,
+       _afterPass = afterPass ?? _findNames,
        _indexOverride = index,
        _entries = entries ?? (() => journalEntriesList),
        _modelId = modelId ?? (() => aiModel('embed').sha256.substring(0, 12)),
@@ -56,6 +60,7 @@ class AiIndexer {
   final String Function() _modelId;
   final Future<bool> Function() _ready;
   final DescribeMedia _describe;
+  final Future<void> Function() _afterPass;
 
   AiService get _ai => _aiOverride ?? AiService.instance;
   AiIndex get _index => _indexOverride ?? AiIndex.instance;
@@ -66,6 +71,22 @@ class AiIndexer {
   bool _paused = false;
   Completer<void>? _resumed;
   Completer<void>? _pauseAck;
+
+  /// Names for people pages: with people pages on, the chat model here
+  /// and the battery not low.
+  static Future<void> _findNames() async {
+    try {
+      final store = PersonaStore.instance;
+      if (!AiSettings.enabled || !AiSettings.personas || !store.isOpen) return;
+      if (!await AiDownloads.instance.downloader.isReady(aiModel('chat'))) {
+        return;
+      }
+      if (await batteryLow()) return;
+      await findNames(entries: journalEntriesList, store: store);
+    } catch (e) {
+      debugPrint('Finding names failed: $e');
+    }
+  }
 
   static Future<bool> _embedReady() async =>
       AiSettings.enabled &&
@@ -125,6 +146,8 @@ class AiIndexer {
       _again = false;
       try {
         await _pass();
+        await _gate();
+        await _afterPass();
       } on _Stopped {
         return;
       } catch (e) {

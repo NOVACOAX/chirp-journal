@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/widgets/people/persona_ask_card.dart';
 import 'package:chirp_journal/screens/home/home_rows.dart';
 import 'package:chirp_journal/screens/other/entry_list.dart';
 import 'package:chirp_journal/services/home_rows.dart';
@@ -77,6 +78,7 @@ class _HomeState extends State<Home> {
               settingOn: appData.value.showDailyPrompt,
             ))
               SliverToBoxAdapter(child: _dailyPrompt(now)),
+            const SliverToBoxAdapter(child: PersonaAskCard()),
             if (onThisDay.isNotEmpty || pinned.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(

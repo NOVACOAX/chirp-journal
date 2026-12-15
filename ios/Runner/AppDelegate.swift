@@ -33,6 +33,14 @@ import Flutter
       // chirp/device: what the on-device AI needs to know (see DeviceChannel.kt).
       FlutterMethodChannel(name: "chirp/device", binaryMessenger: registrar.messenger())
         .setMethodCallHandler { call, result in
+          if call.method == "batteryLow" {
+            let device = UIDevice.current
+            device.isBatteryMonitoringEnabled = true
+            let low = ProcessInfo.processInfo.isLowPowerModeEnabled
+              || (device.batteryState == .unplugged && device.batteryLevel >= 0
+                && device.batteryLevel < 0.2)
+            return result(low)
+          }
           if call.method == "unmetered" {
             // Wi-Fi or another connection that isn't billed by the byte.
             let monitor = NWPathMonitor()

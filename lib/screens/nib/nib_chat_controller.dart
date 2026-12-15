@@ -56,8 +56,8 @@ class NibChatController extends GetxController {
     _locked = (vaultLocked ?? _vaultLocks()).listen((_) => _dropVault());
   }
 
-  static Stream<void> _vaultLocks() => VaultService.instance.state.stream
-      .where((s) => s == VaultState.locked);
+  static Stream<void> _vaultLocks() =>
+      VaultService.instance.state.stream.where((s) => s == VaultState.locked);
 
   late final StreamSubscription<void> _locked;
 
@@ -149,7 +149,10 @@ class NibChatController extends GetxController {
     turns[turns.length - 1] = NibTurn(
       fromNib: true,
       text: reply.text,
-      citedEntryIds: [for (final n in reply.citations) excerpts[n - 1].entryId],
+      citedEntryIds: [
+        for (final n in reply.citations)
+          if (excerpts[n - 1].entryId.isNotEmpty) excerpts[n - 1].entryId,
+      ],
     );
   }
 

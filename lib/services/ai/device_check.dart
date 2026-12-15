@@ -57,3 +57,14 @@ Future<bool> Function() onUnmeteredNetwork = () async {
     return false;
   }
 };
+
+/// Low battery or power saving: background AI work waits.
+Future<bool> Function() batteryLow = () async {
+  try {
+    return await _channel.invokeMethod<bool>('batteryLow') ?? false;
+  } on PlatformException {
+    return false;
+  } on MissingPluginException {
+    return false;
+  }
+};

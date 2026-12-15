@@ -58,6 +58,9 @@ class ServerSyncBackend implements SyncBackend {
     final badgesId = cipher.recordId(badgesRecordId);
     Map<String, int>? badges;
     DateTime? badgesAt;
+    final peopleId = cipher.recordId(peopleRecordId);
+    PeopleRecords? people;
+    DateTime? peopleAt;
     final vaultKeyId = cipher.recordId(vaultKeyRecordId);
     VaultKeyRecord? vaultKey;
     DateTime? vaultKeyAt;
@@ -76,6 +79,8 @@ class ServerSyncBackend implements SyncBackend {
         letGoAt = null;
         badges = null;
         badgesAt = null;
+        people = null;
+        peopleAt = null;
         vaultKey = null;
         vaultKeyAt = null;
         continue;
@@ -105,6 +110,14 @@ class ServerSyncBackend implements SyncBackend {
           badgesAt = read.updatedAt ?? badgesAt;
           continue;
         }
+        if (raw['id'] == peopleId) {
+          // * Only under its own id, as the badges record.
+          final read = peopleFromPayload(payload);
+          if (read == null) continue;
+          people = mergePeople(people ?? const {}, read.people);
+          peopleAt = read.updatedAt ?? peopleAt;
+          continue;
+        }
         final record = SyncRecord.fromJson(payload);
         // * Its id must be the one the server filed it under.
         final id = record?.entry.id;
@@ -122,6 +135,8 @@ class ServerSyncBackend implements SyncBackend {
       letGoUpdatedAt: letGoAt,
       badges: badges,
       badgesUpdatedAt: badgesAt,
+      people: people,
+      peopleUpdatedAt: peopleAt,
       vaultKey: vaultKey,
       vaultKeyUpdatedAt: vaultKeyAt,
     );
@@ -184,6 +199,22 @@ class ServerSyncBackend implements SyncBackend {
         final data = await cipher.sealRecord(
           serverId,
           utf8.encode(jsonEncode(payload)),
+        );
+        await client.putRecord(
+          serverId,
+          syncMillis(updatedAt),
+          data,
+          locked: true,
+        );
+      });
+
+  @override
+  Future<void> pushPeople(PeopleRecords people, DateTime updatedAt) =>
+      _call(() async {
+        final serverId = cipher.recordId(peopleRecordId);
+        final data = await cipher.sealRecord(
+          serverId,
+          utf8.encode(jsonEncode(peoplePayload(people, updatedAt))),
         );
         await client.putRecord(
           serverId,

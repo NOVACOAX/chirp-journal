@@ -10,6 +10,9 @@ import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/services/ai/ai_index.dart';
 import 'package:chirp_journal/services/ai/ai_indexer.dart';
 import 'package:chirp_journal/services/ai/ai_service.dart';
+import 'package:chirp_journal/services/ai/ai_settings.dart';
+import 'package:chirp_journal/services/ai/nib_memory.dart';
+import 'package:chirp_journal/services/ai/personas.dart';
 import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/app_actions.dart';
@@ -92,6 +95,15 @@ class UserController extends GetxController {
       await AppFunctions().initializeJournalBox(user.uid);
       await LetGoLog.instance.open(user.uid);
       try {
+        await PersonaStore.instance.open(user.uid);
+        PersonaStore.instance.onChanged = () {
+          if (Get.isRegistered<SyncService>()) {
+            SyncService.instance.scheduleSoon();
+          }
+        };
+        recallExtras = (message) async => AiSettings.personas
+            ? PersonaStore.instance.excerptsFor(message)
+            : const [];
         await AiIndex.instance.open(user.uid);
       } catch (e) {
         debugPrint('Could not open the AI index: $e');
@@ -189,6 +201,7 @@ class UserController extends GetxController {
     await AiIndexer.instance.pause();
     await AiService.instance.shutDown();
     await AiIndex.instance.close();
+    await PersonaStore.instance.close();
     AiIndexer.instance.resume();
   }
 }

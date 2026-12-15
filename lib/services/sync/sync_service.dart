@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:chirp_journal/services/ai/personas.dart';
 import 'package:chirp_journal/services/vault/vault_key_record.dart';
 import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/models/journal_model.dart';
@@ -363,6 +364,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
         // * Only this account's log: left out if it isn't open.
         letGo: LetGoLog.instance.uid == uid ? LetGoSyncStore(uid) : null,
         badges: StreakService.instance.uid == uid ? BadgeSyncStore(uid) : null,
+        people: PersonaStore.instance.uid == uid ? PeopleSyncStore(uid) : null,
         vaultKey: VaultService.instance.uid == uid
             ? VaultKeySyncStore(uid)
             : null,
@@ -622,6 +624,26 @@ class BadgeSyncStore implements SyncBadgeStore {
   Future<void> write(Map<String, int> earned) async {
     if (!_open) return;
     await StreakService.instance.mergeEarned(earned, scheduleSync: false);
+  }
+}
+
+/// Account [uid]'s people pages ([PersonaStore]), guarded like
+/// [LetGoSyncStore]. Changes that arrive by sync don't ask for another.
+@visibleForTesting
+class PeopleSyncStore implements SyncPeopleStore {
+  PeopleSyncStore(this.uid);
+
+  final String uid;
+
+  bool get _open => PersonaStore.instance.uid == uid;
+
+  @override
+  PeopleRecords read() => _open ? PersonaStore.instance.records : {};
+
+  @override
+  Future<void> write(PeopleRecords merged) async {
+    if (!_open) return;
+    await PersonaStore.instance.writeRecords(merged);
   }
 }
 

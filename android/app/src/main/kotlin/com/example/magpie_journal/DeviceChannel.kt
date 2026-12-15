@@ -20,6 +20,14 @@ class DeviceChannel(private val context: Context, messenger: BinaryMessenger) {
             when (call.method) {
                 "info" -> result.success(info())
                 // Wi-Fi or another connection that isn't billed by the byte.
+                "batteryLow" -> {
+                    val bm = context.getSystemService(Context.BATTERY_SERVICE)
+                        as android.os.BatteryManager
+                    val pm = context.getSystemService(Context.POWER_SERVICE)
+                        as android.os.PowerManager
+                    val level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    result.success(pm.isPowerSaveMode || (!bm.isCharging && level in 0..19))
+                }
                 "unmetered" -> result.success(
                     !(context.getSystemService(Context.CONNECTIVITY_SERVICE)
                         as android.net.ConnectivityManager).isActiveNetworkMetered

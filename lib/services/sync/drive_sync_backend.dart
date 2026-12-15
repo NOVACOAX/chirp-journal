@@ -206,6 +206,11 @@ class DriveSyncBackend implements SyncBackend {
       for (final file in files)
         if (file.name == badgesName) file,
     ]);
+    final peopleName = entryName(peopleRecordId);
+    final people = await _readPeople([
+      for (final file in files)
+        if (file.name == peopleName) file,
+    ]);
     final vaultKeyName = entryName(vaultKeyRecordId);
     final vaultKey = await _readVaultKey([
       for (final file in files)
@@ -215,6 +220,7 @@ class DriveSyncBackend implements SyncBackend {
       for (final file in files)
         if (file.name != letGoName &&
             file.name != badgesName &&
+            file.name != peopleName &&
             file.name != vaultKeyName)
           file,
     ], removeDuplicates: fullScan);
@@ -226,6 +232,8 @@ class DriveSyncBackend implements SyncBackend {
       letGoUpdatedAt: letGo?.updatedAt,
       badges: badges?.earned,
       badgesUpdatedAt: badges?.updatedAt,
+      people: people?.people,
+      peopleUpdatedAt: people?.updatedAt,
       vaultKey: vaultKey?.record,
       vaultKeyUpdatedAt: vaultKey?.pushedAt,
     );
@@ -335,6 +343,42 @@ class DriveSyncBackend implements SyncBackend {
     return (earned: earned, updatedAt: newest);
   }
 
+  /// The people in every copy of the people file, merged person by
+  /// person, or null when there is none. Copies are kept as for badges.
+  Future<({PeopleRecords people, DateTime? updatedAt})?> _readPeople(
+    List<DriveFile> files,
+  ) async {
+    PeopleRecords people = {};
+    DateTime? newest;
+    String? newestId;
+    for (final file in files) {
+      final List<int> bytes;
+      try {
+        bytes = await drive.readBytes(file.id);
+      } on DriveHttpException catch (e) {
+        if (e.statusCode == 404) continue; // * Deleted since listing.
+        rethrow;
+      }
+      final ({PeopleRecords people, DateTime? updatedAt})? read;
+      try {
+        read = peopleFromPayload(jsonDecode(utf8.decode(bytes)));
+      } on FormatException {
+        continue; // * Cut short: skip it.
+      }
+      if (read == null) continue;
+      people = mergePeople(people, read.people);
+      final at = read.updatedAt;
+      if (newestId == null ||
+          (at != null && (newest == null || at.isAfter(newest)))) {
+        newest = at;
+        newestId = file.id;
+      }
+    }
+    if (newestId == null) return null;
+    _entryFileIds[peopleRecordId] = newestId;
+    return (people: people, updatedAt: newest);
+  }
+
   Future<List<SyncRecord>> _readEntries(
     List<DriveFile> files, {
     bool removeDuplicates = false,
@@ -408,10 +452,7 @@ class DriveSyncBackend implements SyncBackend {
   /// Creates a new file for record [id], then deletes every older one.
   Future<void> _replace(String id, List<int> bytes) async {
     final name = entryName(id);
-    final old = {
-      ...await drive.findAppDataFileIds(name),
-      ?_entryFileIds[id],
-    };
+    final old = {...await drive.findAppDataFileIds(name), ?_entryFileIds[id]};
     final created = await drive.writeBytes(
       name: name,
       bytes: bytes,
@@ -435,6 +476,12 @@ class DriveSyncBackend implements SyncBackend {
         badgesRecordId,
         utf8.encode(jsonEncode(badgesPayload(earned, updatedAt))),
       );
+
+  @override
+  Future<void> pushPeople(PeopleRecords people, DateTime updatedAt) => _write(
+    peopleRecordId,
+    utf8.encode(jsonEncode(peoplePayload(people, updatedAt))),
+  );
 
   /// Writes the file of record [id], in place when it exists.
   Future<void> _write(String id, List<int> bytes) async {

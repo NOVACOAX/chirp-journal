@@ -58,6 +58,32 @@ class FakeBackend implements SyncBackend {
     changedAt[record.entry.id!] = ++version;
   }
 
+  /// The people record, kept like the badges record.
+  Map<String, Map<String, Object?>>? people;
+  DateTime? peopleAt;
+  int? peopleChangedAt;
+  final peoplePushes = <Map<String, Map<String, Object?>>>[];
+
+  void putPeople(Map<String, Map<String, Object?>> p, DateTime updatedAt) {
+    if (peopleAt != null && syncMillis(updatedAt) < syncMillis(peopleAt!)) {
+      return;
+    }
+    people = {
+      for (final e in p.entries) e.key: {...e.value},
+    };
+    peopleAt = updatedAt;
+    peopleChangedAt = ++version;
+  }
+
+  @override
+  Future<void> pushPeople(
+    Map<String, Map<String, Object?>> p,
+    DateTime updatedAt,
+  ) async {
+    peoplePushes.add(p);
+    putPeople(p, updatedAt);
+  }
+
   /// The vault-key record, kept like the let-go record: a write older than
   /// the stored one is ignored.
   String? vaultKey;
@@ -108,6 +134,12 @@ class FakeBackend implements SyncBackend {
           ? {...badges!}
           : null,
       badgesUpdatedAt: badgesAt,
+      people: people != null && (since == null || peopleChangedAt! > since)
+          ? {
+              for (final e in people!.entries) e.key: {...e.value},
+            }
+          : null,
+      peopleUpdatedAt: peopleAt,
       vaultKey:
           vaultKey != null && (since == null || vaultKeyChangedAt! > since)
           ? vaultKeyFromPayload(jsonDecode(vaultKey!))?.record
@@ -245,6 +277,17 @@ class MemoryBadges implements SyncBadgeStore {
       this.earned = {...earned};
 }
 
+class MemoryPeople implements SyncPeopleStore {
+  var people = <String, Map<String, Object?>>{};
+
+  @override
+  Map<String, Map<String, Object?>> read() => {...people};
+
+  @override
+  Future<void> write(Map<String, Map<String, Object?>> merged) async =>
+      people = {...merged};
+}
+
 class MemoryVaultKey implements SyncVaultKeyStore {
   VaultKeyRecord? record;
   final written = <VaultKeyRecord>[];
@@ -293,6 +336,7 @@ class Phone {
   final store = MemoryState();
   final letGo = MemoryLetGo();
   final badges = MemoryBadges();
+  final people = MemoryPeople();
   final vaultKey = MemoryVaultKey();
   DateTime now = DateTime(2026, 6, 1, 12);
   List<String> retiredIds = const [];
@@ -309,6 +353,7 @@ class Phone {
         retiredDeviceIds: retiredIds,
         letGo: letGo,
         badges: badges,
+        people: people,
         vaultKey: vaultKey,
         clock: () => now,
       );
@@ -601,6 +646,51 @@ void main() {
       expect(letGoFromPayload(jsonDecode(jsonEncode(record.toJson()))), isNull);
       expect(letGoFromPayload({'kind': 'letgo', 'times': 'x'}), isNull);
       expect(letGoRecordId, 'stats-letgo');
+    });
+  });
+
+  group('people', () {
+    Map<String, Object?> p(String name, int u, {bool deleted = false}) => {
+      'name': name,
+      'notes': '',
+      'u': u,
+      if (deleted) 'deleted': true,
+    };
+
+    test('two phones end with both people, newest edit kept', () async {
+      a.people.people = {'p1': p('Sam', 10), 'p2': p('Jo', 5)};
+      b.people.people = {'p1': p('Samantha', 20)};
+      await a.sync(drive);
+      await b.sync(drive);
+      await a.sync(drive);
+
+      expect(a.people.people['p1']!['name'], 'Samantha');
+      expect(b.people.people.keys, containsAll(['p1', 'p2']));
+      expect(drive.people!.keys, containsAll(['p1', 'p2']));
+    });
+
+    test('a deleted persona stays deleted on the other phone', () async {
+      a.people.people = {'p1': p('Sam', 10)};
+      await a.sync(drive);
+      await b.sync(drive);
+      b.people.people = {'p1': p('Sam', 30, deleted: true)};
+      await b.sync(drive);
+      await a.sync(drive);
+      expect(a.people.people['p1']!['deleted'], isTrue);
+    });
+
+    test('no people record (older phones) changes nothing', () async {
+      await a.sync(drive);
+      expect(a.people.people, isEmpty);
+      expect(drive.peoplePushes, isEmpty);
+      expect(drive.people, isNull);
+    });
+
+    test('a run with nothing new pushes nothing', () async {
+      a.people.people = {'p1': p('Sam', 10)};
+      await a.sync(drive);
+      await a.sync(drive);
+      expect(drive.peoplePushes, hasLength(1));
     });
   });
 

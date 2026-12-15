@@ -119,6 +119,58 @@ Map<String, dynamic> badgesPayload(
   );
 }
 
+/// The id of the record holding the writer's people pages (personas):
+/// persona id to its name, notes and times, plus `never:<name>` for names
+/// Nib must not ask about. Built like the badges record, so older app
+/// versions skip it too. Summaries aren't in it.
+const peopleRecordId = 'stats-people';
+
+/// One person's record: `name`, `notes`, `u` (updated, UTC ms), and
+/// `deleted` or `never` when set.
+typedef PeopleRecords = Map<String, Map<String, Object?>>;
+
+/// The people record's payload.
+Map<String, dynamic> peoplePayload(PeopleRecords people, DateTime updatedAt) =>
+    {
+      'format': SyncRecord.formatVersion,
+      'kind': 'people',
+      'people': people,
+      'updatedAt': updatedAt.toUtc().toIso8601String(),
+    };
+
+/// The people in a people payload, or null when [raw] is something else.
+({PeopleRecords people, DateTime? updatedAt})? peopleFromPayload(Object? raw) {
+  if (raw is! Map || raw['kind'] != 'people') return null;
+  final people = raw['people'];
+  if (people is! Map) return null;
+  return (
+    people: {
+      for (final e in people.entries)
+        if (e.key is String && e.value is Map && (e.value as Map)['u'] is int)
+          e.key as String: Map<String, Object?>.from(e.value as Map),
+    },
+    updatedAt: DateTime.tryParse('${raw['updatedAt']}'),
+  );
+}
+
+/// [a] and [b] merged one person at a time: the later `u` wins; at the
+/// same time a deletion wins.
+PeopleRecords mergePeople(PeopleRecords a, PeopleRecords b) {
+  final out = <String, Map<String, Object?>>{...a};
+  for (final e in b.entries) {
+    final mine = out[e.key];
+    if (mine == null) {
+      out[e.key] = e.value;
+      continue;
+    }
+    final mu = mine['u'] as int, bu = e.value['u'] as int;
+    if (bu > mu || (bu == mu && e.value['deleted'] == true)) {
+      out[e.key] = e.value;
+    }
+  }
+  return out;
+}
+
 /// The vault-key record's payload ([vaultKeyRecordId]): the record, plus
 /// [pushedAt], the time the backend orders writes by. A server ignores a
 /// write older than the one it holds, so [pushedAt] is later than any copy
@@ -186,6 +238,8 @@ class SyncPull {
     this.letGoUpdatedAt,
     this.badges,
     this.badgesUpdatedAt,
+    this.people,
+    this.peopleUpdatedAt,
     this.vaultKey,
     this.vaultKeyUpdatedAt,
   });
@@ -211,6 +265,13 @@ class SyncPull {
 
   /// When the badges record was last written, if it is in this pull.
   final DateTime? badgesUpdatedAt;
+
+  /// The people records the backend holds, or null when the people record
+  /// isn't in this pull (unchanged, or there is none).
+  final PeopleRecords? people;
+
+  /// When the people record was last written, if it is in this pull.
+  final DateTime? peopleUpdatedAt;
 
   /// The vault-key record the backend holds, or null when it isn't in this
   /// pull (unchanged, or there is none). With several copies, the one
@@ -263,6 +324,10 @@ abstract class SyncBackend {
   /// Stores the earned badges (record [badgesRecordId]), replacing the ones
   /// there.
   Future<void> pushBadges(Map<String, int> earned, DateTime updatedAt);
+
+  /// Stores the people records (record [peopleRecordId]), replacing the
+  /// ones there.
+  Future<void> pushPeople(PeopleRecords people, DateTime updatedAt);
 
   /// Stores the vault-key record [payload] ([vaultKeyPayload]), replacing
   /// the one there: on Drive the file is deleted and created again, so no

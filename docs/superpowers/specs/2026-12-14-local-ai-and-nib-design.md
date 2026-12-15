@@ -293,8 +293,9 @@ Beach". Works offline. Respects `hiddenByVault`.
 - **Nib uses them:** when a chat message names a persona, its notes and
   summary go into the context (section 1).
 - **Storage and sync:** Hive box `personas_<uid>`. The writer's choices (name,
-  notes, declined names) sync as records `persona-<id>` through `SyncEngine`
-  (last writer wins, tombstones), so they follow the writer to another phone.
+  notes, declined names) sync as one record `stats-people` through
+  `SyncEngine`, merged person by person (last writer wins, deletions kept),
+  like `stats-badges`, so they follow the writer to another phone.
   Summaries aren't synced; each phone writes its own.
 - Vault entries never feed a persona summary.
 
