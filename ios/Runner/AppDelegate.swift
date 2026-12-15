@@ -1,4 +1,5 @@
 import UIKit
+import Network
 import Flutter
 
 
@@ -27,6 +28,34 @@ import Flutter
     }
     if let registrar = registrar(forPlugin: "ChirpVaultChannel") {
       vaultChannel = VaultChannel(messenger: registrar.messenger())
+    }
+    if let registrar = registrar(forPlugin: "ChirpDeviceChannel") {
+      // chirp/device: what the on-device AI needs to know (see DeviceChannel.kt).
+      FlutterMethodChannel(name: "chirp/device", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler { call, result in
+          if call.method == "unmetered" {
+            // Wi-Fi or another connection that isn't billed by the byte.
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { path in
+              monitor.cancel()
+              DispatchQueue.main.async { result(!path.isExpensive && !path.isConstrained) }
+            }
+            monitor.start(queue: DispatchQueue.global())
+            return
+          }
+          guard call.method == "info" else { return result(FlutterMethodNotImplemented) }
+          let home = URL(fileURLWithPath: NSHomeDirectory())
+          let free = (try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage ?? 0
+          var cactusOk = false
+          if #available(iOS 27.2, *) { cactusOk = true }  // libcactus.a targets 27.2
+          result([
+            "ram": Int(ProcessInfo.processInfo.physicalMemory),
+            "arm64": true,
+            "free": Int(free),
+            "cactusOk": cactusOk,
+          ])
+        }
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
