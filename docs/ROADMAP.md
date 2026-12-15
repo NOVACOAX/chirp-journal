@@ -505,8 +505,12 @@ the writer's server followed on 2026-12-15, on `feat/server-ai` here and
 - **Tested on the Pixel_8 emulator** with 3 GB of memory against a server on
   a Mac (2026-12-15): both sheets and switches, talking to Nib, search by
   meaning, the AI stopping mid-talk and coming back.
+- **Running on a home server** (2026-12-15, CasaOS, 2013 quad-core i7, no
+  graphics card): Nib gets ready in about 10 seconds while you type, then
+  answers in 3 to 7; about 15 seconds if the models were asleep. Checked
+  from the emulator over HTTPS, search included.
 - **Not done:** checks on a real phone (speed was measured on the emulator
-  only); the AI container itself in Docker, and its speed on a home server.
+  only), and the AI on an iPhone against a server.
 
 
 - **Models to add (decided 2026-12-12)**: Cactus Compute's **Whistle** for speech-to-text (16.9 MB, Apache 2.0, replaces or backs up the platform recognizer behind Phase 4's `Dictation` interface), and Cactus Compute's **Mirage** to analyse the photos and videos added to entries (feeds 6.4 smart search).
