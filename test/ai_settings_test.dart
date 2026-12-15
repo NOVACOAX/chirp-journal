@@ -90,6 +90,34 @@ void main() {
     expect(find.text('Needs 4 GB of memory'), findsNothing);
   });
 
+  testWidgets('with AI off, files left on the phone can be deleted', (
+    tester,
+  ) async {
+    final d = AiDownloads.instance = AiDownloads(
+      downloader: downloader,
+      device: () async => _device(ramGb: 8),
+    );
+    AiSettings.enabled = false;
+    await tester.pumpWidget(const GetMaterialApp(home: AiSettingsScreen()));
+    await tester.runAsync(() => d.refresh());
+    await tester.pumpAndSettle();
+    expect(find.text('Downloaded AI files'), findsNothing);
+
+    d.status['chat']!.value = ModelStatus(
+      received: aiModel('chat').bytes,
+      total: aiModel('chat').bytes,
+      ready: true,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Still on this phone · 1.0 GB'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Delete'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Downloaded AI files'), findsNothing);
+  });
+
   testWidgets('ensureAi returns false on Not now', (tester) async {
     AiDownloads.instance = AiDownloads(
       downloader: downloader,

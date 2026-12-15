@@ -30,6 +30,7 @@ class DictationSession extends ChangeNotifier {
 
   bool _listening = false;
   bool _busy = false;
+  bool _stopping = false;
   bool _disposed = false;
   String _partial = '';
   Timer? _silence;
@@ -78,7 +79,20 @@ class DictationSession extends ChangeNotifier {
   /// Stops listening. Words heard but not yet final are typed in, so a
   /// tap (or the silence stop) mid-phrase doesn't lose them.
   Future<void> stop() async {
-    if (!_listening) return;
+    if (!_listening || _stopping) return;
+    if (_d.finishesPhrase) {
+      _stopping = true;
+      _silence?.cancel();
+      try {
+        // * The last words arrive as a final, then `ended` finishes.
+        await _d.stop();
+        await Future<void>.delayed(Duration.zero);
+      } finally {
+        _stopping = false;
+        _finish();
+      }
+      return;
+    }
     final heard = _partial.trim();
     if (heard.isNotEmpty) _type(heard);
     _finish();
@@ -98,15 +112,19 @@ class DictationSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Types [text] at the cursor (over any selection), with a space before
-  /// it when the cursor sits right after a word.
+  /// Types [text] at the cursor (over any selection), with a space between
+  /// it and a word on either side.
   void _type(String text) {
     final sel = controller.selection;
     final doc = controller.document;
     final at = sel.isValid ? sel.start : doc.length - 1;
     final len = sel.isValid ? sel.end - sel.start : 0;
     final before = at > 0 ? doc.getPlainText(at - 1, 1) : '';
-    final spaced = before.isEmpty || before.trim().isEmpty ? text : ' $text';
+    final end = at + len;
+    final after = end < doc.length - 1 ? doc.getPlainText(end, 1) : '';
+    final spaced =
+        '${before.trim().isEmpty ? '' : ' '}$text'
+        '${RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(after) ? ' ' : ''}';
     controller.replaceText(
       at,
       len,
@@ -117,6 +135,7 @@ class DictationSession extends ChangeNotifier {
 
   void _restartSilence() {
     _silence?.cancel();
+    if (_stopping) return;
     _silence = Timer(silence, () => stop());
   }
 

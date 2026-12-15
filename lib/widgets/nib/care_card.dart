@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+/// The Firebase event for the card appearing. It carries no details.
+const careCardEvent = 'nib_care_card_shown';
+
 /// Shown above the composer when a message may mean the writer is in
-/// danger. Never blocks the chat; nothing about it is logged.
+/// danger. Never blocks the chat. Firebase is told only that it appeared
+/// ([careCardEvent]), never why or what was written.
 class CareCard extends StatelessWidget {
   const CareCard({super.key, this.onClose});
 
@@ -40,6 +44,13 @@ class CareCard extends StatelessWidget {
               'Talking to someone can help. Find a free, confidential '
               'helpline near you. If you are in danger right now, call your '
               'local emergency number.',
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "Nib is an AI, not a doctor, therapist or lawyer. It can't give "
+              'medical, legal or any other advice, it can get things wrong, '
+              "and it can't contact anyone for you.",
+              style: theme.textTheme.bodySmall,
             ),
             Align(
               alignment: Alignment.centerRight,

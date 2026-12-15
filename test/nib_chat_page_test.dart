@@ -4,6 +4,8 @@ import 'package:chirp_journal/screens/nib/nib_chat_controller.dart';
 import 'package:chirp_journal/screens/nib/nib_chat_page.dart';
 import 'package:chirp_journal/services/ai/ai_service.dart';
 import 'package:chirp_journal/services/ai/ai_settings.dart';
+import 'package:chirp_journal/services/ai/care_check.dart';
+import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +25,7 @@ void main() {
     Get.testMode = true;
     AiSettings.useMemoryStore();
     AiSettings.enabled = true;
+    Analytics.debugEvents = (_, _) {};
     backend = FakeAiBackend();
     AiService.instance = AiService(
       backend: backend,
@@ -32,7 +35,10 @@ void main() {
     c = NibChatController(random: Random(1));
   });
 
-  tearDown(h.tearDown);
+  tearDown(() async {
+    Analytics.debugEvents = null;
+    await h.tearDown();
+  });
 
   Future<void> open(WidgetTester tester) async {
     await tester.pumpWidget(
@@ -115,6 +121,9 @@ void main() {
       find.text("You don't have to go through this alone"),
       findsOneWidget,
     );
+    expect(find.text(nibCareReplies['en']!.first), findsOneWidget);
+    expect(find.textContaining('medical, legal'), findsOneWidget);
+    await say(tester, 'my brother is here now');
     expect(find.text('Hi there.'), findsOneWidget);
   });
 

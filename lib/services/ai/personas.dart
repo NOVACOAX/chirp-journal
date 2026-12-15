@@ -39,7 +39,8 @@ class Persona {
 
 /// How many entries mention each name: tea `people` plus names the chat
 /// model found ([extracted], entry id → names). Names match ignoring case;
-/// the first spelling seen is kept.
+/// the first spelling seen is kept. A found name counts only when the entry
+/// really says it: the model sometimes makes names up.
 Map<String, int> mentionCounts(
   Iterable<SearchSource> entries,
   Map<String, List<String>> extracted,
@@ -48,7 +49,13 @@ Map<String, int> mentionCounts(
   final counts = <String, int>{};
   for (final s in entries) {
     final names = <String>{};
-    for (final n in [...s.people, ...?extracted[s.id]]) {
+    final found = extracted[s.id] ?? const <String>[];
+    final text = found.isEmpty ? '' : plainTextFromDelta(s.json).toLowerCase();
+    for (final n in [
+      ...s.people,
+      for (final f in found)
+        if (_whole(f.trim()).hasMatch(text)) f,
+    ]) {
       final t = n.trim();
       if (t.isEmpty) continue;
       final key = t.toLowerCase();
@@ -334,7 +341,8 @@ Future<List<String>> extractNames(String text, {AiService? ai}) async {
         'system',
         'List the names of the people mentioned in the text: real people the '
             'writer knows, not the writer, not famous people. Reply with a '
-            'JSON list of names only, like ["Sam", "Alex"], or []. /no_think',
+            'JSON list of the names only, exactly as written, or [] when '
+            'the text names nobody. /no_think',
       ),
       ChatMessage('user', fitTokens(text, 3000)),
     ], maxTokens: 64)) {
@@ -343,7 +351,11 @@ Future<List<String>> extractNames(String text, {AiService? ai}) async {
   } catch (_) {
     return const [];
   }
-  return parseNameList(raw.toString());
+  final lower = text.toLowerCase();
+  return [
+    for (final n in parseNameList(raw.toString()))
+      if (_whole(n).hasMatch(lower)) n,
+  ];
 }
 
 /// The JSON list of names in [reply], or [] when there's none.
@@ -355,7 +367,11 @@ List<String> parseNameList(String reply) {
     if (list is! List) return const [];
     return [
       for (final n in list)
-        if (n is String && n.trim().length > 1 && n.trim().length < 40)
+        if (n is String &&
+            n.trim().length > 1 &&
+            n.trim().length < 40 &&
+            // * A sentence ("Thank you."), not a name.
+            !RegExp(r'[.!?]$').hasMatch(n.trim()))
           n.trim(),
     ];
   } on FormatException {

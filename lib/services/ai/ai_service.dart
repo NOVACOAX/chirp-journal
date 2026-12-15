@@ -89,6 +89,9 @@ class ThinkFilter {
   }
 }
 
+/// Words from live speech: see [AiService.streamTranscribe].
+typedef HeardWords = ({String settled, String pending});
+
 /// The app's door to the on-device models. Loads them when first needed,
 /// unloads the chat model 2 minutes after its last use (and when the app
 /// goes to the background) and the embedding model after 1 minute.
@@ -175,6 +178,15 @@ class AiService extends GetxService with WidgetsBindingObserver {
     }
   }
 
+  /// Loads the chat model and has it read [start], the messages every chat
+  /// begins with, so the first reply comes sooner. Quiet when it can't:
+  /// [chat] reports that.
+  Future<void> warmChat(List<ChatMessage> start) async {
+    try {
+      await chat(start, maxTokens: 0).drain<void>();
+    } catch (_) {}
+  }
+
   bool get chatting => _chatting;
 
   /// Chatting or listening: background work (the AI index) waits.
@@ -257,6 +269,20 @@ class AiService extends GetxService with WidgetsBindingObserver {
     return result.future;
   }
 
+  /// One answer from the live stream: the words that became certain since the
+  /// last one (each is given only once) and the ones that may still change.
+  static HeardWords? _heardWords(String raw) {
+    try {
+      final m = jsonDecode(raw) as Map;
+      return (
+        settled: (m['text'] as String? ?? '').trim(),
+        pending: (m['pending'] as String? ?? '').trim(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   static String? _text(String? raw) {
     if (raw == null) return null;
     try {
@@ -270,10 +296,10 @@ class AiService extends GetxService with WidgetsBindingObserver {
   Future<String?> transcribe(Float32List pcm, String lang) async =>
       _text(await _withCactus('whistle', () => _backend.transcribe(pcm, lang)));
 
-  /// Feeds live audio to Whistle; returns the words so far. Holds the
+  /// Feeds live audio to Whistle; returns the newly heard words. Holds the
   /// Cactus slot until [streamStop], so Mirage can't swap Whistle out
   /// mid-phrase.
-  Future<String?> streamTranscribe(Float32List pcm, String lang) async {
+  Future<HeardWords?> streamTranscribe(Float32List pcm, String lang) async {
     if (_listening == null) {
       final hold = _listening = Completer<void>();
       final started = Completer<void>();
@@ -289,14 +315,14 @@ class AiService extends GetxService with WidgetsBindingObserver {
       );
     }
     try {
-      return _text(await _backend.streamTranscribe(pcm, lang));
+      return _heardWords(await _backend.streamTranscribe(pcm, lang));
     } catch (e) {
       debugPrint('streamTranscribe failed: $e');
       return null;
     }
   }
 
-  /// The final words of the phrase; lets go of the Cactus slot.
+  /// The words that were still pending; lets go of the Cactus slot.
   Future<String?> streamStop() async {
     try {
       return _text(await _backend.streamStop());

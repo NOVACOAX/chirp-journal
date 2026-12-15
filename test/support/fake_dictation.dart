@@ -7,6 +7,13 @@ class FakeDictation implements Dictation {
   DictationUnavailable? unavailable;
   bool downloadable = false;
   final started = <String>[];
+
+  /// Said during [stop], like Whistle's last words; null for a phone's
+  /// recognizer, which drops them.
+  String? lastWords;
+
+  @override
+  bool get finishesPhrase => lastWords != null;
   int stops = 0;
   final downloads = <String>[];
   final _partial = StreamController<String>.broadcast();
@@ -27,7 +34,13 @@ class FakeDictation implements Dictation {
   Future<void> start(String locale) async => started.add(locale);
 
   @override
-  Future<void> stop() async => stops++;
+  Future<void> stop() async {
+    stops++;
+    if (lastWords case final words?) {
+      _finals.add(words);
+      _ended.add(null);
+    }
+  }
 
   @override
   Stream<String> get partial => _partial.stream;

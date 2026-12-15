@@ -39,7 +39,7 @@ void main() {
     final counts = mentionCounts(
       [
         SearchSource.fromEntry(_e('a', 'x', people: ['Sam'])),
-        SearchSource.fromEntry(_e('b', 'x')),
+        SearchSource.fromEntry(_e('b', 'Lunch with sam and Alex')),
         SearchSource.fromEntry(_e('c', 'x', people: ['sam'])),
       ],
       {
@@ -48,6 +48,31 @@ void main() {
       },
     );
     expect(counts, {'Sam': 3, 'Alex': 1});
+  });
+
+  test('names the model made up never count', () async {
+    final counts = mentionCounts(
+      [
+        SearchSource.fromEntry(_e('a', 'Coffee with Sarah')),
+        SearchSource.fromEntry(_e('b', 'Laundry and leftovers')),
+        SearchSource.fromEntry(_e('c', 'A samba class')),
+      ],
+      {
+        'a': ['Sarah'],
+        'b': ['Sarah', 'Sam'],
+        'c': ['Sam'],
+      },
+    );
+    expect(counts, {'Sarah': 1});
+
+    AiSettings.useMemoryStore();
+    AiSettings.enabled = true;
+    final ai = AiService(
+      backend: FakeAiBackend()..tokens = ['["Sam", "Alex", "Thank you."]'],
+      modelPath: (id) async => '/m/$id',
+    );
+    expect(await extractNames('Thank you. Lunch with Alex', ai: ai), ['Alex']);
+    expect(await extractNames('Deadline day', ai: ai), isEmpty);
   });
 
   test('asks only after 3 mentions', () {

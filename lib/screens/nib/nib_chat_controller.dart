@@ -9,12 +9,14 @@ import 'package:chirp_journal/services/ai/nib_memory.dart' as nib_memory;
 import 'package:chirp_journal/services/ai/nib_reply.dart';
 import 'package:chirp_journal/services/ai/nib_voice.dart';
 import 'package:chirp_journal/services/ai/style_card.dart';
+import 'package:chirp_journal/services/analytics.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/services/share_intake.dart';
 import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
+import 'package:chirp_journal/widgets/nib/care_card.dart';
 import 'package:get/get.dart';
 
 /// What a reply made with a vault entry shows once the vault locks.
@@ -119,34 +121,76 @@ class NibChatController extends GetxController {
   /// The model couldn't load or failed: "Nib needs a rest".
   final resting = false.obs;
 
+  /// Written care replies given so far, so they don't repeat at once.
+  var _careReplies = 0;
+
   int get writerMessages => turns.where((t) => !t.fromNib).length;
 
+  /// What the model reads: the talk without the greeting, which is fixed
+  /// text the model would only copy.
   List<ChatMessage> _history() => [
-    for (final t in turns)
+    for (final t in turns.skip(1))
       if (!t.hidden) ChatMessage(t.fromNib ? 'assistant' : 'user', t.text),
   ];
+
+  /// The same for the whole talk, so the model reads it only once.
+  late final String _system = nibSystemPrompt(
+    style: _style(),
+    latestMood: _latestMood(),
+  );
+  Future<void>? _warming;
+
+  /// Gets Nib ready while the writer is still typing.
+  void warmUp() => _warming ??= _ai.warmChat(
+    buildContext(
+      system: _system,
+      excerpts: const [],
+      examples: nibExamples,
+      turns: const [],
+    ),
+  );
 
   /// Sends [text] and streams Nib's reply into a new last turn.
   Future<void> send(String text) async {
     text = text.trim();
     if (text.isEmpty || generating.value) return;
     turns.add(NibTurn(fromNib: false, text: text));
-    if (needsCare(text, 'en')) showCare.value = true;
-    generating.value = true;
     resting.value = false;
+    final care = careCheck(text);
+    if (care.level != CareLevel.none && !showCare.value) {
+      showCare.value = true;
+      Analytics.logEvent(name: careCardEvent);
+    }
+    if (care.level == CareLevel.danger) {
+      final replies = nibCareReplies[care.lang]!;
+      // * Gentle concern; love's heart eyes look wrong here.
+      reaction.value = NibReaction.sad;
+      turns.add(
+        NibTurn(fromNib: true, text: replies[_careReplies++ % replies.length]),
+      );
+      return;
+    }
+    generating.value = true;
     turns.add(const NibTurn(fromNib: true, text: ''));
-    final excerpts = await _recall(text);
+    // * Nothing from the past for a very low message: it would bring up old
+    // * hurt, and it's when the model most often says the notes back.
+    final excerpts = care.level == CareLevel.none
+        ? await _recall(text)
+        : const <Excerpt>[];
     final messages = buildContext(
-      system: nibSystemPrompt(style: _style(), latestMood: _latestMood()),
+      system: _system,
       excerpts: excerpts,
+      examples: nibExamples,
       turns: _history()..removeLast(),
     );
+    await _warming;
     final raw = StringBuffer();
     try {
       await for (final piece in _ai.chat(messages)) {
         raw.write(piece);
-        _show(raw.toString(), excerpts);
+        _show(raw.toString(), excerpts, text);
       }
+      _show(raw.toString(), excerpts, text, done: true);
       if (turns.last.text.isEmpty) turns.removeLast();
     } catch (_) {
       if (turns.last.fromNib && turns.last.text.isEmpty) turns.removeLast();
@@ -156,7 +200,12 @@ class NibChatController extends GetxController {
     }
   }
 
-  void _show(String raw, List<Excerpt> excerpts) {
+  void _show(
+    String raw,
+    List<Excerpt> excerpts,
+    String said, {
+    bool done = false,
+  }) {
     // * Hold back a tag that hasn't closed yet, so "[cur" never shows.
     final open = raw.lastIndexOf('[');
     if (open > raw.lastIndexOf(']')) raw = raw.substring(0, open);
@@ -165,9 +214,11 @@ class NibChatController extends GetxController {
       if (excerpts[n - 1].inVault) _vaultIds.add(excerpts[n - 1].entryId);
     }
     if (reply.reaction != null) reaction.value = reply.reaction;
+    var text = withoutParroting(reply.text, said, done: done);
+    if (done && text.isEmpty && reply.text.isNotEmpty) text = nibListening;
     turns[turns.length - 1] = NibTurn(
       fromNib: true,
-      text: reply.text,
+      text: text,
       usedVault: excerpts.any((e) => e.inVault),
       citedEntryIds: [
         for (final n in reply.citations)
@@ -182,9 +233,15 @@ class NibChatController extends GetxController {
   Future<String?> summarise() async {
     if (generating.value) await stop();
     final messages = buildContext(
-      system: nibSystemPrompt(style: _style()),
+      system: summaryRequest(),
       excerpts: const [],
-      turns: [..._history(), ChatMessage('user', summaryRequest())],
+      examples: summaryExample,
+      turns: [
+        ChatMessage(
+          'user',
+          turns.where((t) => !t.fromNib).map((t) => t.text).join('\n'),
+        ),
+      ],
       maxTokens: 320,
     );
     final raw = StringBuffer();
@@ -195,7 +252,13 @@ class NibChatController extends GetxController {
     } catch (_) {
       return null;
     }
-    final text = parseReply(raw.toString(), 0).text;
+    // * In case the model still writes it as a transcript.
+    final text = parseReply(raw.toString(), 0).text
+        .split('\n')
+        .where((line) => !line.trimLeft().startsWith('Nib:'))
+        .map((line) => line.replaceFirst(RegExp(r'^\s*Me:\s*'), ''))
+        .join('\n')
+        .trim();
     return text.isEmpty ? null : text;
   }
 }

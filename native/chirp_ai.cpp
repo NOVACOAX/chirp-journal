@@ -3,6 +3,7 @@
 // chirp_llm_stop, which may come from any thread).
 #include "chirp_ai.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -24,6 +25,9 @@ bool g_backend = false;
 
 llama_model* g_llm = nullptr;
 llama_context* g_llm_ctx = nullptr;
+// The tokens g_llm_ctx holds, so a chat only reads what changed since the
+// last one (the instructions stay the same for every message).
+std::vector<llama_token> g_llm_seen;
 
 llama_model* g_emb = nullptr;
 llama_context* g_emb_ctx = nullptr;
@@ -148,17 +152,6 @@ bool parse_messages(const char* json,
   }
 }
 
-bool decode(llama_context* ctx, std::vector<llama_token>& tokens) {
-  const int batch = (int)llama_n_batch(ctx);
-  for (size_t i = 0; i < tokens.size(); i += batch) {
-    int n = (int)std::min<size_t>(batch, tokens.size() - i);
-    if (llama_decode(ctx, llama_batch_get_one(tokens.data() + i, n)) != 0) {
-      return false;
-    }
-  }
-  return true;
-}
-
 int cactus_fail(const char* what) {
   const char* e = cactus_last_error();
   return fail(std::string(what) + ": " + (e ? e : "unknown error"));
@@ -210,6 +203,12 @@ int chirp_llm_chat(int h, const char* messages_json, int max_tokens,
                                     buf.data(), (int)buf.size());
   }
   std::string prompt(buf.data(), len);
+  // Thinking off, the way Qwen3's own template does it (llama.cpp's built-in
+  // templates don't): "/no_think" alone sometimes left a <think> that never
+  // closed, and the whole reply was dropped with it.
+  if (tmpl && strstr(tmpl, "enable_thinking")) {
+    prompt += "<think>\n\n</think>\n\n";
+  }
 
   const llama_vocab* vocab = llama_model_get_vocab(g_llm);
   int n = -llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), nullptr,
@@ -223,8 +222,33 @@ int chirp_llm_chat(int h, const char* messages_json, int max_tokens,
     return fail("the conversation is too long for the context");
   }
 
-  llama_memory_clear(llama_get_memory(g_llm_ctx), true);
-  if (!decode(g_llm_ctx, tokens)) return fail("decode failed");
+  // Keep the part both prompts share; the last token is always read again,
+  // since the first reply token is sampled from it.
+  size_t keep = 0;
+  while (keep < g_llm_seen.size() && keep + 1 < tokens.size() &&
+         g_llm_seen[keep] == tokens[keep]) {
+    ++keep;
+  }
+  llama_memory_t memory = llama_get_memory(g_llm_ctx);
+  if (!llama_memory_seq_rm(memory, 0, (llama_pos)keep, -1)) {
+    llama_memory_clear(memory, true);
+    keep = 0;
+  }
+  g_llm_seen.resize(keep);
+  const size_t batch = llama_n_batch(g_llm_ctx);
+  while (g_llm_seen.size() < tokens.size()) {
+    if (g_stop) return 0;
+    const size_t at = g_llm_seen.size();
+    const int count = (int)std::min(batch, tokens.size() - at);
+    if (llama_decode(g_llm_ctx,
+                     llama_batch_get_one(tokens.data() + at, count)) != 0) {
+      llama_memory_clear(memory, true);
+      g_llm_seen.clear();
+      return fail("decode failed");
+    }
+    g_llm_seen.insert(g_llm_seen.end(), tokens.begin() + at,
+                      tokens.begin() + at + count);
+  }
 
   // Qwen3's recommended non-thinking settings.
   llama_sampler* smpl =
@@ -249,8 +273,11 @@ int chirp_llm_chat(int h, const char* messages_json, int max_tokens,
     ++generated;
     if (llama_decode(g_llm_ctx, llama_batch_get_one(&tok, 1)) != 0) {
       llama_sampler_free(smpl);
+      llama_memory_clear(memory, true);
+      g_llm_seen.clear();
       return fail("decode failed while generating");
     }
+    g_llm_seen.push_back(tok);
   }
   llama_sampler_free(smpl);
   return generated;
@@ -259,6 +286,7 @@ int chirp_llm_chat(int h, const char* messages_json, int max_tokens,
 void chirp_llm_stop(int) { g_stop = true; }
 
 void chirp_llm_free(int) {
+  g_llm_seen.clear();
   if (g_llm_ctx) llama_free(g_llm_ctx);
   if (g_llm) llama_model_free(g_llm);
   g_llm_ctx = nullptr;

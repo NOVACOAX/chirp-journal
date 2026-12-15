@@ -46,6 +46,10 @@ abstract class Dictation {
   /// The recognizer stopped on its own (silence, an error).
   Stream<void> get ended;
 
+  /// Whether [stop] sends what's left of the phrase to [finals] before
+  /// [ended], so the words shown as [partial] needn't be typed in instead.
+  bool get finishesPhrase;
+
   Future<bool> canDownloadModel(String locale);
   Future<void> downloadModel(String locale);
 }
@@ -122,6 +126,9 @@ class PlatformDictation implements Dictation {
     _listen();
     await _channel.invokeMethod('start', {'locale': locale});
   }
+
+  @override
+  bool get finishesPhrase => false;
 
   @override
   Future<void> stop() async {

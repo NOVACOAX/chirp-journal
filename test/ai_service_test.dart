@@ -90,13 +90,13 @@ void main() {
   });
 
   test('shutDown during a chat ends the stream and unloads', () async {
-    backend.tokens = List.filled(50, 'x');
+    backend.tokens = List.filled(20000, 'x');
     final got = <String>[];
     final done = service.chat(hi).listen(got.add).asFuture<void>();
     await Future<void>.delayed(const Duration(milliseconds: 1));
     await service.shutDown();
     await done.timeout(const Duration(seconds: 1));
-    expect(got.length, lessThan(50));
+    expect(got.length, lessThan(20000));
     expect(backend.loaded, isEmpty);
     expect(service.chatState.value, AiState.off);
   });

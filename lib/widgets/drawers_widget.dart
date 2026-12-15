@@ -49,15 +49,23 @@ class AppDrawers {
               openNibChat(Get.context!);
             },
           ),
-          if (AiSettings.enabled && AiSettings.personas)
-            ListTile(
-              leading: const Icon(Icons.people_outline),
-              title: Text('People', style: Get.theme.textTheme.titleMedium),
-              onTap: () {
-                Navigator.of(Get.overlayContext!).pop();
-                Get.toNamed(RouteClass.people);
-              },
-            ),
+          // * The drawer is built once with Home; a Builder looks again each
+          // * time it opens, so the row follows the AI settings.
+          Builder(
+            builder: (_) => AiSettings.enabled && AiSettings.personas
+                ? ListTile(
+                    leading: const Icon(Icons.people_outline),
+                    title: Text(
+                      'People',
+                      style: Get.theme.textTheme.titleMedium,
+                    ),
+                    onTap: () {
+                      Navigator.of(Get.overlayContext!).pop();
+                      Get.toNamed(RouteClass.people);
+                    },
+                  )
+                : const SizedBox.shrink(),
+          ),
           ListTile(
             leading: const Icon(Icons.insights),
             title: Text('Moods', style: Get.theme.textTheme.titleMedium),

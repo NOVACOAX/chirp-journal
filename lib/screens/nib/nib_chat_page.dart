@@ -67,6 +67,7 @@ class _NibChatPageState extends State<NibChatPage> {
       ..add(ever(c.reaction, (_) => _animate()))
       ..add(ever(c.turns, (_) => _toBottom()));
     _mic.addListener(_micChanged);
+    c.warmUp();
   }
 
   @override
@@ -74,7 +75,8 @@ class _NibChatPageState extends State<NibChatPage> {
     for (final w in _workers) {
       w.dispose();
     }
-    if (c.generating.value) unawaited(c.stop());
+    // * Also ends a warm-up that's still running.
+    unawaited(c.stop());
     if (widget.controller == null) c.onClose();
     _mic
       ..removeListener(_micChanged)

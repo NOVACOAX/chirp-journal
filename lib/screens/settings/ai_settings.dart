@@ -55,6 +55,7 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
               'leaves it.',
             ),
           ),
+          if (!on) _Leftovers(downloads: downloads),
           if (on) ...[
             const Divider(),
             _TierTile(
@@ -123,6 +124,32 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
       ),
     );
   }
+}
+
+/// With AI off: the downloaded files that are still on the phone, so the
+/// writer can get the space back. Nothing when there are none.
+class _Leftovers extends StatelessWidget {
+  const _Leftovers({required this.downloads});
+
+  final AiDownloads downloads;
+
+  @override
+  Widget build(BuildContext context) => Obx(() {
+    final bytes = downloads.status.values.fold<int>(
+      0,
+      (sum, s) => sum + s.value.received,
+    );
+    if (bytes == 0) return const SizedBox.shrink();
+    return ListTile(
+      title: const Text('Downloaded AI files'),
+      subtitle: Text('Still on this phone · ${sizeLabel(bytes)}'),
+      trailing: TextButton(
+        // * The light tier is what Nib builds on: this deletes both.
+        onPressed: () => downloads.deleteTier(AiTier.light),
+        child: const Text('Delete'),
+      ),
+    );
+  });
 }
 
 class _TierTile extends StatelessWidget {

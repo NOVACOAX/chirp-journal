@@ -11,7 +11,8 @@ import 'package:flutter/services.dart';
 /// Languages Whistle hears.
 const whistleLanguages = ['en', 'de', 'fr', 'es', 'it', 'nl', 'pl'];
 
-String _langOf(String locale) => locale.split(RegExp('[-_]')).first.toLowerCase();
+String _langOf(String locale) =>
+    locale.split(RegExp('[-_]')).first.toLowerCase();
 
 /// Live microphone audio: 16 kHz mono float frames of about 100 ms.
 abstract class PcmSource {
@@ -39,6 +40,18 @@ class ChannelPcmSource implements PcmSource {
   Future<void> stop() => _channel.invokeMethod('stopPcm');
 }
 
+/// How loud a frame must be (RMS, about −50 dBFS) to count as more than the
+/// room: well under quiet speech.
+const double _voiceFloor = 0.003;
+
+bool _isLoud(Float32List frame) {
+  var sum = 0.0;
+  for (final v in frame) {
+    sum += v * v;
+  }
+  return frame.isNotEmpty && sum / frame.length > _voiceFloor * _voiceFloor;
+}
+
 /// Chirp's own recognizer (Whistle), on the phone through Cactus.
 class WhistleDictation implements Dictation {
   WhistleDictation({
@@ -61,8 +74,24 @@ class WhistleDictation implements Dictation {
   StreamSubscription<Float32List>? _sub;
   final _waiting = <Float32List>[];
   Future<void>? _feeding;
+
+  /// Something louder than the room was heard. Until then nothing goes to
+  /// Whistle, which makes up words ("Oh.") when all it gets is silence.
+  bool _heard = false;
+
+  /// Frames kept from before the first loud one, so a soft start isn't cut.
+  static const _leadIn = 5;
   String _lang = 'en';
-  String _last = '';
+
+  /// The words last shown as [partial].
+  String _pending = '';
+
+  /// Frames given to Whistle at a time, about a second: with shorter pieces
+  /// it mishears more and works the phone much harder.
+  static const _chunk = 10;
+
+  @override
+  bool get finishesPhrase => true;
 
   @override
   Future<DictationUnavailable?> check(String locale) async {
@@ -78,19 +107,29 @@ class WhistleDictation implements Dictation {
   @override
   Future<void> start(String locale) async {
     _lang = _langOf(locale);
-    _last = '';
+    _pending = '';
     _waiting.clear();
+    _heard = false;
     _sub = _pcm.frames.listen((frame) {
       _waiting.add(frame);
-      _feeding ??= _feed().whenComplete(() => _feeding = null);
+      if (!_heard) {
+        _heard = _isLoud(frame);
+        if (!_heard) {
+          if (_waiting.length > _leadIn) _waiting.removeAt(0);
+          return;
+        }
+      }
+      if (_waiting.length < _chunk) return;
+      _feeding ??= _feed(_chunk).whenComplete(() => _feeding = null);
     });
     await _pcm.start();
   }
 
-  /// Sends what has piled up, one call at a time, joining frames that
-  /// arrived while Whistle was busy.
-  Future<void> _feed() async {
-    while (_waiting.isNotEmpty) {
+  /// Sends what has piled up once it's [atLeast] frames, one call at a time,
+  /// joining frames that arrived while Whistle was busy. Words that are
+  /// certain go to [finals] as they come, the rest to [partial].
+  Future<void> _feed(int atLeast) async {
+    while (_waiting.length >= atLeast) {
       final frames = List.of(_waiting);
       _waiting.clear();
       final joined = Float32List(frames.fold(0, (a, f) => a + f.length));
@@ -100,9 +139,11 @@ class WhistleDictation implements Dictation {
         at += f.length;
       }
       final words = await _ai.streamTranscribe(joined, _lang);
-      if (words != null && words.isNotEmpty && words != _last) {
-        _last = words;
-        _partial.add(words);
+      if (words == null) continue;
+      if (words.settled.isNotEmpty) _finals.add(words.settled);
+      if (words.pending != _pending) {
+        _pending = words.pending;
+        _partial.add(_pending);
       }
     }
   }
@@ -113,10 +154,17 @@ class WhistleDictation implements Dictation {
     await _sub?.cancel();
     _sub = null;
     await _feeding;
+    if (!_heard) {
+      _waiting.clear();
+      _ended.add(null);
+      return;
+    }
+    await _feed(1);
     final words = await _ai.streamStop();
-    final text = (words == null || words.isEmpty) ? _last : words;
+    // * Null when Whistle failed: keep the words the writer saw.
+    final text = words ?? _pending;
     if (text.isNotEmpty) _finals.add(text);
-    _last = '';
+    _pending = '';
     _ended.add(null);
   }
 
@@ -215,6 +263,9 @@ class AutoDictation implements Dictation {
     final all = {...await phone.locales(), ...whistleLanguages};
     return all.toList();
   }
+
+  @override
+  bool get finishesPhrase => _current.finishesPhrase;
 
   @override
   Future<void> start(String locale) => _current.start(locale);

@@ -17,7 +17,9 @@ typedef void (*chirp_token_cb)(const char* piece, void* user);
 CHIRP_API int chirp_llm_load(const char* path, int n_ctx, int n_threads);
 // messages_json: [{"role":"system|user|assistant","content":"..."}].
 // Applies the model's chat template, generates up to max_tokens, calls
-// on_token for each piece. Returns the number of tokens generated.
+// on_token for each piece. Returns the number of tokens generated. Only
+// reads what differs from the last call, so max_tokens 0 gets the shared
+// start of a chat ready ahead of time.
 CHIRP_API int chirp_llm_chat(int h, const char* messages_json, int max_tokens,
                              chirp_token_cb on_token, void* user);
 // Safe from any thread: the running chirp_llm_chat stops after its token.

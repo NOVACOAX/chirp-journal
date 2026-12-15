@@ -56,45 +56,48 @@ String fitTokens(String text, int maxTokens) {
   return out.toString();
 }
 
-/// The messages for one reply: [system] with the numbered [excerpts]
-/// appended, then as many of the newest [turns] as fit, leaving room for a
-/// reply of [maxTokens] in the [contextTokens] window (or within
-/// [budgetTokens] when given). The last turn always stays, cut to fit.
+/// The messages for one reply: [system], the [examples], then as many of the
+/// newest [turns] as fit, leaving room for a reply of [maxTokens] in the
+/// [contextTokens] window (or within [budgetTokens] when given). The last
+/// turn always stays, cut to fit. The numbered [excerpts] go right before it
+/// rather than in [system]: the model keeps what it has read up to the first
+/// change, so the fixed part isn't read again for every message.
 List<ChatMessage> buildContext({
   required String system,
   required List<Excerpt> excerpts,
   required List<ChatMessage> turns,
+  List<ChatMessage> examples = const [],
   int maxTokens = 256,
   int? budgetTokens,
   int Function(String) countTokens = roughTokens,
 }) {
   final budget = budgetTokens ?? contextTokens - maxTokens - _templateSpare;
   final overhead = budgetTokens == null ? messageOverheadTokens : 0;
-  final buffer = StringBuffer(system);
-  if (excerpts.isNotEmpty) {
-    buffer.write('\n\nNotes from the writer\'s past entries:');
-    for (var i = 0; i < excerpts.length; i++) {
-      final e = excerpts[i];
-      buffer.write(
-        '\n[${i + 1}] ${DateFormat('d MMMM y').format(e.date)}: ${e.text}',
-      );
-    }
-  }
-  final head = ChatMessage('system', buffer.toString());
-  var left = budget - countTokens(head.content) - overhead;
+  int cost(ChatMessage m) => countTokens(m.content) + overhead;
+  final head = [ChatMessage('system', system), ...examples];
+  final notes = excerpts.isEmpty
+      ? null
+      : ChatMessage(
+          'system',
+          [
+            'Notes from the writer\'s past entries, for you to know:',
+            for (final (i, e) in excerpts.indexed)
+              '[${i + 1}] ${DateFormat('d MMMM y').format(e.date)}: ${e.text}',
+          ].join('\n'),
+        );
+  var left = budget - [...head, ?notes].fold<int>(0, (sum, m) => sum + cost(m));
   final kept = <ChatMessage>[];
-  for (var i = turns.length - 1; i >= 0; i--) {
-    final t = turns[i];
-    final cost = countTokens(t.content) + overhead;
-    if (kept.isEmpty && cost > left) {
+  for (final t in turns.reversed) {
+    if (kept.isEmpty && cost(t) > left) {
       // * The newest turn always stays; cut it to what's left.
       final room = left - overhead;
       kept.add(ChatMessage(t.role, fitTokens(t.content, room > 0 ? room : 0)));
       break;
     }
-    if (cost > left) break;
+    if (cost(t) > left) break;
     kept.insert(0, t);
-    left -= cost;
+    left -= cost(t);
   }
-  return [head, ...kept];
+  if (notes != null) kept.insert(kept.isEmpty ? 0 : kept.length - 1, notes);
+  return [...head, ...kept];
 }

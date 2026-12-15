@@ -69,6 +69,35 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('words typed before a word get a space after', (tester) async {
+    await pumpMic(tester);
+    quill.updateSelection(
+      const TextSelection.collapsed(offset: 0),
+      ChangeSource.local,
+    );
+    await tester.tap(find.byType(DictationMicButton));
+    await tester.pump();
+    fake.say('Oh');
+    await tester.pump();
+    expect(quill.document.toPlainText(), 'Oh Hello \n');
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('tapping the mic off waits for the last words', (tester) async {
+    fake.lastWords = 'with my sister.';
+    await pumpMic(tester);
+    await tester.tap(find.byType(DictationMicButton));
+    await tester.pump();
+    fake.say('I walked');
+    fake.hear('with mice');
+    await tester.pump();
+    await tester.tap(find.byType(DictationMicButton));
+    await tester.pumpAndSettle();
+    expect(quill.document.toPlainText(), 'Hello I walked with my sister.\n');
+    expect(session.listening, isFalse);
+    expect(fake.stops, 1);
+  });
+
   testWidgets('partial text shows in bar and clears on final', (tester) async {
     await pumpMic(tester);
     await tester.tap(find.byType(DictationMicButton));

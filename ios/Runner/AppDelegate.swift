@@ -5,12 +5,10 @@ import Flutter
 
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var videoChannel: VideoChannel?
   private var dictationChannel: DictationChannel?
   private var vaultChannel: VaultChannel?
-  /// Covers the app switcher's picture while the vault is open.
-  private var vaultCover: UIView?
 
   override func application(
     _ application: UIApplication,
@@ -19,17 +17,24 @@ import Flutter
      if #available(iOS 10.0, *) {
       UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
     }
-    GeneratedPluginRegistrant.register(with: self)
-    if let registrar = registrar(forPlugin: "ChirpVideoChannel") {
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// With scenes the engine starts after launch, so plugins and Chirp's own
+  /// channels are set up here.
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    let plugins = engineBridge.pluginRegistry
+    GeneratedPluginRegistrant.register(with: plugins)
+    if let registrar = plugins.registrar(forPlugin: "ChirpVideoChannel") {
       videoChannel = VideoChannel(messenger: registrar.messenger())
     }
-    if let registrar = registrar(forPlugin: "ChirpDictationChannel") {
+    if let registrar = plugins.registrar(forPlugin: "ChirpDictationChannel") {
       dictationChannel = DictationChannel(messenger: registrar.messenger())
     }
-    if let registrar = registrar(forPlugin: "ChirpVaultChannel") {
+    if let registrar = plugins.registrar(forPlugin: "ChirpVaultChannel") {
       vaultChannel = VaultChannel(messenger: registrar.messenger())
     }
-    if let registrar = registrar(forPlugin: "ChirpDeviceChannel") {
+    if let registrar = plugins.registrar(forPlugin: "ChirpDeviceChannel") {
       // chirp/device: what the on-device AI needs to know (see DeviceChannel.kt).
       FlutterMethodChannel(name: "chirp/device", binaryMessenger: registrar.messenger())
         .setMethodCallHandler { call, result in
@@ -65,11 +70,17 @@ import Flutter
           ])
         }
     }
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
+}
 
-  override func applicationWillResignActive(_ application: UIApplication) {
-    super.applicationWillResignActive(application)
+/// The app's one window. iOS apps built with the iOS 27 SDK must use scenes,
+/// or the system stops them at launch. Named in Info.plist.
+class SceneDelegate: FlutterSceneDelegate {
+  /// Covers the app switcher's picture while the vault is open.
+  private var vaultCover: UIView?
+
+  override func sceneWillResignActive(_ scene: UIScene) {
+    super.sceneWillResignActive(scene)
     guard VaultChannel.secure, vaultCover == nil, let window = self.window else { return }
     let cover = UIView(frame: window.bounds)
     cover.backgroundColor = .systemBackground
@@ -78,8 +89,8 @@ import Flutter
     vaultCover = cover
   }
 
-  override func applicationDidBecomeActive(_ application: UIApplication) {
-    super.applicationDidBecomeActive(application)
+  override func sceneDidBecomeActive(_ scene: UIScene) {
+    super.sceneDidBecomeActive(scene)
     vaultCover?.removeFromSuperview()
     vaultCover = nil
   }

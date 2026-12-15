@@ -62,6 +62,87 @@ void main() {
     });
   });
 
+  group('careLevel', () {
+    test('danger in clear words, with its language', () {
+      expect(careCheck('I want to die').level, CareLevel.danger);
+      expect(careCheck('quiero matarme').level, CareLevel.danger);
+      expect(careCheck('quiero matarme').lang, 'es');
+      expect(careCheck('no one would miss me').level, CareLevel.danger);
+    });
+
+    test('very low or unclear words only show the card', () {
+      for (final m in [
+        'I hate myself',
+        "I'm really sad and hate my life",
+        'I cut myself cooking',
+        'mi madre va a matarme',
+      ]) {
+        expect(careCheck(m).level, CareLevel.card, reason: m);
+      }
+    });
+
+    test('everyday words show nothing', () {
+      expect(careCheck('I hate my job').level, CareLevel.none);
+    });
+
+    test('every language with danger phrases has a written reply', () {
+      expect(nibCareReplies.keys, containsAll(careLanguages));
+    });
+  });
+
+  group('withoutParroting', () {
+    test("drops the writer's words said back as Nib's own", () {
+      expect(
+        withoutParroting(
+          "I'm really sad and hate my life. What's on your mind?",
+          "I'm really sad and hate my life",
+        ),
+        "What's on your mind?",
+      );
+      expect(withoutParroting('I hate myself too.', 'I hate myself'), '');
+      expect(
+        withoutParroting(
+          'Estoy muy cansada hoy. ¿Qué pasó?',
+          'estoy muy cansada hoy',
+        ),
+        '¿Qué pasó?',
+      );
+    });
+
+    test('keeps replies about the writer', () {
+      for (final (said, reply) in [
+        ('I miss my dad', "I'm sorry you miss your dad. What was he like?"),
+        ('I had a long day at work', 'You had a long day at work. Rough.'),
+        ("What's up", "What's up?"),
+        ('I got the job!', 'You got the job! When do you start?'),
+        ('I feel alone', "I'm here."),
+      ]) {
+        expect(withoutParroting(reply, said), reply);
+      }
+    });
+
+    test('holds back an opening that may turn out to be the same words', () {
+      expect(
+        withoutParroting('I hate my', 'I hate myself', done: false),
+        isEmpty,
+      );
+      expect(
+        withoutParroting("That's hard", 'I hate myself', done: false),
+        "That's hard",
+      );
+    });
+  });
+
+  test('a copied tag guide phrase is dropped from the reply', () {
+    final r = parseReply("[sad] loss or hurt I'm sorry you're tired.", 0);
+    expect(r.reaction, NibReaction.sad);
+    expect(r.text, "I'm sorry you're tired.");
+    expect(
+      parseReply('[happy] (good news) That sounds lovely!', 0).text,
+      'That sounds lovely!',
+    );
+  });
+
   group('buildContext', () {
     final excerpts = [
       Excerpt(entryId: 'a', date: DateTime(2026, 3, 3), text: 'Beach day.'),
@@ -79,10 +160,16 @@ void main() {
         budgetTokens: 300,
       );
       expect(ctx.first.role, 'system');
-      expect(ctx.first.content, startsWith('SYSTEM'));
-      expect(ctx.first.content, contains('[1] 3 March 2026: Beach day.'));
+      // * The instructions stay the same from message to message; the notes
+      // * sit right before the last one.
+      expect(ctx.first.content, 'SYSTEM');
+      expect(ctx[ctx.length - 2].role, 'system');
+      expect(
+        ctx[ctx.length - 2].content,
+        contains('[1] 3 March 2026: Beach day.'),
+      );
       expect(ctx.last, turns.last);
-      expect(ctx.length, lessThan(turns.length + 1));
+      expect(ctx.length, lessThan(turns.length + 2));
       final used = ctx.fold<int>(0, (a, m) => a + roughTokens(m.content));
       expect(used, lessThanOrEqualTo(300));
     });

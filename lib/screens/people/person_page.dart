@@ -47,25 +47,10 @@ class _PersonPageState extends State<PersonPage> {
   }
 
   Future<void> _rename(Persona p) async {
-    final c = TextEditingController(text: p.name);
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rename'),
-        content: TextField(controller: c, autofocus: true),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, c.text),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      builder: (_) => _RenameDialog(name: p.name),
     );
-    c.dispose();
     if (name != null && name.trim().isNotEmpty) await store.rename(id, name);
   }
 
@@ -178,7 +163,7 @@ class _PersonPageState extends State<PersonPage> {
               ),
             const SizedBox(height: 24),
             Text(
-              '${entries.length} entries',
+              entries.length == 1 ? '1 entry' : '${entries.length} entries',
               style: theme.textTheme.titleSmall,
             ),
             for (final e in entries)
@@ -192,4 +177,41 @@ class _PersonPageState extends State<PersonPage> {
       );
     });
   }
+}
+
+/// Asks for a new name; pops it, or null on Cancel. Owns its text field,
+/// which is still on screen while the dialog fades out.
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.name});
+
+  final String name;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final _name = TextEditingController(text: widget.name);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Rename'),
+    content: TextField(controller: _name, autofocus: true),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, _name.text),
+        child: const Text('Save'),
+      ),
+    ],
+  );
 }

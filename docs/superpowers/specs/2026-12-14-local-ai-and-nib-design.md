@@ -42,8 +42,9 @@ The writer should leave feeling heard and a little lighter, not advised.
 
 ## Anti-goals (a failure even if it works)
 
-- Anything leaving the phone except the model downloads themselves. No cloud
-  model, no vendor telemetry, no analytics of chat or search content.
+- Anything leaving the phone except the model downloads themselves and one
+  count (the crisis card appearing, below). No cloud model, no vendor
+  telemetry, no analytics of chat or search content.
 - Nib acting as a therapist: diagnosing, prescribing, or counselling a crisis.
 - Nib lecturing, giving unasked advice, or replying in long paragraphs.
 - Nib or search showing vault entries while the vault is locked, or ever
@@ -232,8 +233,21 @@ per Whistle language, in `lib/services/ai/care_check.dart`, pure Dart, tested)
 on each writer message, plus an instruction in Nib's prompt. When it fires: a
 calm card above the composer, "You don't have to go through this alone",
 with a button that opens findahelpline.com in the browser and a line to call
-local emergency services if in danger. Nib keeps replying kindly and doesn't
-try to counsel. Never blocks the chat. Nothing about it is logged.
+local emergency services if in danger. Never blocks the chat. The card also
+says Nib is an AI that can't give medical, legal or other advice or contact
+anyone. Firebase Analytics gets one event when the card appears,
+`nib_care_card_shown`, with no details (the owner's decision, 2026-12-15); the
+opt-in sheet says so. Two levels (changed 2026-12-15, after the model told a tester "I
+hate myself too"): clear words of danger get a reply written beforehand
+(`nibCareReplies`), never the model's; very low or unclear words ("I hate
+myself", "cut myself cooking") show the card and Nib replies as usual, without
+notes from past entries.
+
+**Not saying the writer's words back.** Small models copy the first person of
+the writer's message and of past entries. `nibExamples` (sample exchanges
+before the talk) prevents it, `withoutParroting` removes what still slips
+through, and the notes go right before the last message so the fixed start of
+the prompt is read only once, while the writer types (`warmUp`).
 
 ### 2. Whistle dictation
 

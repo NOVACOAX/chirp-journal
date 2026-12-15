@@ -51,7 +51,7 @@ class _AiOptInSheetState extends State<AiOptInSheet> {
 
   String _errorText(DownloadError e) => switch (e) {
     DownloadError.mobileDataOff =>
-      'Connect to Wi-Fi, or allow mobile data in Settings › AI.',
+      'Connect to Wi-Fi, or allow mobile data in Settings › On-device AI.',
     DownloadError.noSpace => 'There isn\'t enough free space on this phone.',
     DownloadError.hashMismatch => 'The download was damaged. Try again.',
     DownloadError.network => 'The download stopped. Try again.',
@@ -79,9 +79,11 @@ class _AiOptInSheetState extends State<AiOptInSheet> {
             Text('Nib runs on your phone', style: theme.textTheme.titleLarge),
             const SizedBox(height: 12),
             Text(
-              'Everything Nib and smart search do stays on this phone. Chirp '
+              'Nib and smart search run on this phone. Chirp '
               'downloads the models once from Hugging Face '
-              '(${sizeLabel(size)}). Nothing you write is sent anywhere.',
+              '(${sizeLabel(size)}). Nothing you write is sent anywhere. If '
+              'Nib shows its helpline card, Chirp counts that it appeared, '
+              'not why.',
               style: theme.textTheme.bodyMedium,
             ),
             if (reason != null) ...[
@@ -107,24 +109,27 @@ class _AiOptInSheetState extends State<AiOptInSheet> {
               ),
             ],
             const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            // * Wraps onto two lines when the buttons don't fit side by side.
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              overflowAlignment: OverflowBarAlignment.end,
+              spacing: 8,
               children: [
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(false),
                   child: Text(
-                    _started ? 'Keep going in the background' : 'Not now',
+                    _started && _error == null
+                        ? 'Keep going in the background'
+                        : 'Not now',
                   ),
                 ),
-                if (reason == null && (!_started || _error != null)) ...[
-                  const SizedBox(width: 8),
+                if (reason == null && (!_started || _error != null))
                   FilledButton(
                     onPressed: _download,
                     child: Text(
                       AiSettings.mobileData ? 'Download' : 'Download on Wi-Fi',
                     ),
                   ),
-                ],
               ],
             ),
           ],

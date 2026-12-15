@@ -102,8 +102,12 @@ class AiDownloads {
   }
 
   /// Downloads [tier]'s models one after another. Null when all are ready.
-  Future<DownloadError?> downloadTier(AiTier tier) => _running[tier] ??=
-      _download(tier).whenComplete(() => _running.remove(tier));
+  Future<DownloadError?> downloadTier(AiTier tier) =>
+      _running[tier] ??= _download(tier).whenComplete(() {
+        // * A block, not `=> remove`: whenComplete waits on a returned
+        // * future, and the removed one is this run itself.
+        _running.remove(tier);
+      });
 
   Future<DownloadError?> _download(AiTier tier) async {
     for (final m in models(tier)) {
