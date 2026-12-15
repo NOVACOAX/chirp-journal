@@ -542,6 +542,31 @@ void main() {
       expect(find.textContaining('leaves it'), findsOneWidget);
     });
 
+    testWidgets('Settings: a consent from another phone can be undone', (
+      tester,
+    ) async {
+      phone();
+      AiSettings.enabled = true;
+      server.allow(ServerAiUse.nib);
+      await tester.pumpWidget(const GetMaterialApp(home: AiSettingsScreen()));
+      await tester.runAsync(() => AiDownloads.instance.refresh());
+      await tester.pumpAndSettle();
+      expect(find.text('Smart search on your server'), findsNothing);
+      await tester.tap(find.text('Nib on your server'));
+      await tester.pumpAndSettle();
+      expect(server.allowed(ServerAiUse.nib), isFalse);
+      expect(find.text('Nib on your server'), findsNothing);
+    });
+
+    testWidgets('the Nib sheet always says it may read past entries', (
+      tester,
+    ) async {
+      phone(ramGb: 2.8);
+      AiSettings.nibReadsJournal = false;
+      await start(tester, AiTier.nib)();
+      expect(find.textContaining('three past entries'), findsOneWidget);
+    });
+
     testWidgets('Settings: nothing about servers on a phone that can', (
       tester,
     ) async {

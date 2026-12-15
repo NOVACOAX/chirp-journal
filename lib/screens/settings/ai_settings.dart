@@ -75,7 +75,10 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
               final uses = [
                 for (final tier in AiTier.values)
                   if (!downloads.tierReady(tier) &&
-                      ServerAi.isFor(downloads.support(tier)))
+                      // * Allowed already: a consent restored from another
+                      // * phone's backup can still be taken back here.
+                      (ServerAi.isFor(downloads.support(tier)) ||
+                          ServerAi.instance.allowed(ServerAiUse.of(tier))))
                     ServerAiUse.of(tier),
               ];
               if (uses.isEmpty) return const SizedBox.shrink();
@@ -102,7 +105,13 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
               value: AiSettings.personas,
               onChanged: (v) => setState(() => AiSettings.personas = v),
               title: const Text('Nib keeps pages about people'),
-              subtitle: const Text('Nib always asks before making one.'),
+              subtitle: Obx(
+                () => Text(
+                  ServerAi.isFor(downloads.support(AiTier.nib))
+                      ? 'Nib only makes these on phones that can run Nib.'
+                      : 'Nib always asks before making one.',
+                ),
+              ),
             ),
             const Divider(),
             Padding(

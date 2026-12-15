@@ -34,9 +34,8 @@ class ServerAiSheet extends StatelessWidget {
         ? [
             'What you say to Nib',
             'Your latest mood and how you tend to write',
-            if (AiSettings.nibReadsJournal)
-              'Parts of up to three past entries, and people pages, that fit '
-                  'what you say',
+            'Parts of up to three past entries, and people pages, that fit '
+                'what you say, while "Nib can read my journal" is on',
           ]
         : [
             'The text, moods, labels, people and places of every entry, once',
