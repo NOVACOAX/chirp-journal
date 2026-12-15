@@ -10,6 +10,9 @@ const String quickNewRant = 'new_rant';
 const String quickNewTea = 'new_tea';
 const String quickTodaysClip = 'todays_clip';
 
+/// The streak on a widget. Not a shortcut.
+const String openStreaks = 'open_streaks';
+
 /// The shortcuts, in the order shown. Launchers show only the first four
 /// or five, so Rant and Tea are the ones cut first.
 const List<ShortcutItem> quickActionItems = <ShortcutItem>[
@@ -24,8 +27,7 @@ const List<ShortcutItem> quickActionItems = <ShortcutItem>[
 
 /// Registers the home-screen shortcuts (long-press the app icon).
 ///
-/// No icons yet: the app ships no shortcut icon resources. They come with the
-/// home-screen widgets in Phase 4.
+/// No icons yet: the app ships no shortcut icon resources.
 void setQuickActions(QuickActions quickActions) {
   quickActions.initialize(AppActions.handle);
   quickActions.setShortcutItems(quickActionItems);

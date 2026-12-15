@@ -7,4 +7,18 @@
     <string name="capture_widget_voice">Record a voice note</string>
     <string name="capture_widget_clip">Today\'s second</string>
     <string name="capture_widget_clip_done">Today\'s second, saved</string>
+    <string name="widget_title">Chirp</string>
+    <string name="widget_name_new_entry">Write</string>
+    <string name="widget_name_photo">Photo</string>
+    <string name="widget_name_video">Video</string>
+    <string name="widget_name_voice">Voice</string>
+    <string name="widget_name_clip">1 second</string>
+    <string name="small_widget_label">Write with Nib</string>
+    <string name="small_widget_description">Your streak, and a new entry in one tap</string>
+    <string name="widget_streak_written">Streak: %1$s</string>
+    <string name="widget_streak_unwritten">Streak: %1$s, nothing written yet today</string>
+    <plurals name="widget_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
 </resources>

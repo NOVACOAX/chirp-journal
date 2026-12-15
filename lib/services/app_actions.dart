@@ -22,6 +22,7 @@ import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:chirp_journal/widgets/clips/add_clip_sheet.dart';
 import 'package:chirp_journal/widgets/new_entry_sheet.dart';
 import 'package:chirp_journal/services/places.dart';
+import 'package:chirp_journal/services/routes.dart';
 
 /// Actions started from outside the app's own screens: notification taps
 /// and home-screen quick actions.
@@ -231,6 +232,10 @@ class AppActions {
           NewEntryKind.tea,
           button: NewEntryButtonType.quickAction,
         );
+      case openStreaks:
+        if (Get.currentRoute != RouteClass.streaks) {
+          await Get.toNamed(RouteClass.streaks);
+        }
       case clipReminderPayload || quickTodaysClip:
         final now = DateTime.now();
         await addClip(DateTime(now.year, now.month, now.day));

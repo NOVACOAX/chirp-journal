@@ -347,4 +347,26 @@ void main() {
       expect(days, isNot(contains(d(16))));
     });
   });
+
+  group('streakForecast', () {
+    Set<DateTime> days(int from, int to) => {
+      for (var d = from; d <= to; d++) DateTime(2026, 11, d),
+    };
+    final now = DateTime(2026, 11, 15, 21);
+
+    test('without a freeze the streak ends the day after a missed one', () {
+      expect(streakForecast(days(13, 14), now, days: 4), [2, 0, 0, 0]);
+      expect(streakForecast(days(13, 15), now, days: 4), [3, 3, 0, 0]);
+    });
+
+    test('a freeze holds it one day longer', () {
+      // * 7 days in a row earned one freeze.
+      expect(streakForecast(days(8, 14), now, days: 4), [7, 7, 0, 0]);
+      expect(streakForecast(days(9, 15), now, days: 4), [7, 7, 7, 0]);
+    });
+
+    test('nothing written is 0 throughout', () {
+      expect(streakForecast({}, now, days: 3), [0, 0, 0]);
+    });
+  });
 }

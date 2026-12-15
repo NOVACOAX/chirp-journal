@@ -1,0 +1,2 @@
+// The app's version numbers, so the widgets always carry the same ones.
+#include? "../Flutter/Generated.xcconfig"

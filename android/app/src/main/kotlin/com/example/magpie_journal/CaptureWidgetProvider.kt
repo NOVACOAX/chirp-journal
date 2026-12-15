@@ -1,28 +1,19 @@
 package com.magpiethebrand.journal
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
-import android.net.Uri
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
-import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 /**
- * The capture widget: New entry, Photo, Video, Voice and Today's second.
- * Each button opens the app with `chirp://action/<shortcut type>`, which
- * lib/services/home_widget_sync.dart hands to AppActions like a shortcut.
+ * The capture widget: New entry, Photo, Video, Voice and Today's second,
+ * under the streak. Each tap opens the app with `chirp://action/<type>`,
+ * which lib/services/home_widget_sync.dart hands to AppActions.
  */
 class CaptureWidgetProvider : HomeWidgetProvider() {
 
@@ -33,39 +24,7 @@ class CaptureWidgetProvider : HomeWidgetProvider() {
         widgetData: SharedPreferences,
     ) {
         for (id in appWidgetIds) draw(context, appWidgetManager, id, widgetData)
-        wakeAtMidnight(context)
-    }
-
-    /**
-     * Redraws every capture widget just after midnight, so yesterday's tick
-     * goes even if Chirp isn't opened. Inexact: a few minutes late is fine.
-     */
-    private fun wakeAtMidnight(context: Context) {
-        val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(ComponentName(context, CaptureWidgetProvider::class.java))
-        val intent = Intent(context, CaptureWidgetProvider::class.java).apply {
-            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-        }
-        val pending = PendingIntent.getBroadcast(
-            context,
-            MIDNIGHT_REQUEST,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
-        if (ids.isEmpty()) {
-            alarms.cancel(pending)
-            return
-        }
-        val next = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 1)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        alarms.set(AlarmManager.RTC, next.timeInMillis, pending)
+        ChirpWidgets.wakeAtMidnight(context, CaptureWidgetProvider::class.java, MIDNIGHT_REQUEST)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -85,24 +44,31 @@ class CaptureWidgetProvider : HomeWidgetProvider() {
         data: SharedPreferences,
     ) {
         val views = RemoteViews(context.packageName, R.layout.capture_widget)
+        val options = manager.getAppWidgetOptions(id)
         // * About 64dp per button; narrow widgets keep the first ones.
-        val width = manager.getAppWidgetOptions(id)
-            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
         val shown = if (width <= 0) BUTTONS.size else (width / 64).coerceIn(1, BUTTONS.size)
-        BUTTONS.forEachIndexed { i, (view, action) ->
-            views.setViewVisibility(view, if (i < shown) View.VISIBLE else View.GONE)
-            views.setOnClickPendingIntent(
-                view,
-                HomeWidgetLaunchIntent.getActivity(
-                    context,
-                    MainActivity::class.java,
-                    Uri.parse("chirp://action/$action"),
-                ),
-            )
+        // * A widget is tallest in portrait. One row high has no room for
+        // * the header, and a very short one none for the names either.
+        val portrait =
+            context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+        val height = options.getInt(
+            if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+            else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
+            0,
+        )
+        val names = height <= 0 || height >= 76
+        val header = height <= 0 || height >= 112
+        views.setViewVisibility(R.id.header, if (header) View.VISIBLE else View.GONE)
+        for (button in BUTTONS.withIndex()) {
+            val (view, name, action) = button.value
+            views.setViewVisibility(view, if (button.index < shown) View.VISIBLE else View.GONE)
+            views.setViewVisibility(name, if (names) View.VISIBLE else View.GONE)
+            views.setOnClickPendingIntent(view, ChirpWidgets.open(context, action))
         }
-        // * The app saves the day of today's clip; it only counts on that day.
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val done = data.getString("clip_day", "") == today
+        ChirpWidgets.showStreak(context, views, data, unit = false)
+        views.setOnClickPendingIntent(R.id.streak, ChirpWidgets.open(context, "open_streaks"))
+        val done = ChirpWidgets.clipDone(data)
         views.setViewVisibility(R.id.clip_done, if (done) View.VISIBLE else View.GONE)
         views.setContentDescription(
             R.id.btn_clip,
@@ -116,11 +82,11 @@ class CaptureWidgetProvider : HomeWidgetProvider() {
     private companion object {
         const val MIDNIGHT_REQUEST = 4101
         val BUTTONS = listOf(
-            R.id.btn_new_entry to "new_entry",
-            R.id.btn_photo to "new_photo_entry",
-            R.id.btn_video to "new_video_entry",
-            R.id.btn_voice to "new_voice_entry",
-            R.id.btn_clip to "todays_clip",
+            Triple(R.id.btn_new_entry, R.id.name_new_entry, "new_entry"),
+            Triple(R.id.btn_photo, R.id.name_photo, "new_photo_entry"),
+            Triple(R.id.btn_video, R.id.name_video, "new_video_entry"),
+            Triple(R.id.btn_voice, R.id.name_voice, "new_voice_entry"),
+            Triple(R.id.btn_clip, R.id.name_clip, "todays_clip"),
         )
     }
 }

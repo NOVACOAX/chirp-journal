@@ -194,7 +194,7 @@ class UserController extends GetxController {
       Get.delete<JournalEntriesController>(force: true);
     }
     NewEntries.clearAll();
-    await HomeWidgetSync.update(clipDay: null);
+    await HomeWidgetSync.clear();
     await DraftEntries.discardAll();
     await AppFunctions().closeJournalBox();
     await LetGoLog.instance.close();

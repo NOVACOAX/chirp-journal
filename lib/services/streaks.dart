@@ -244,3 +244,12 @@ StreakState computeStreak(Set<DateTime> written, DateTime now) {
     repairable: repairable,
   );
 }
+
+/// The streak to show today and on each day after, [days] in all, if
+/// nothing more is written. The widgets look up their day in it, so they
+/// stay right when the app isn't opened.
+List<int> streakForecast(Set<DateTime> written, DateTime now, {int days = 8}) =>
+    [
+      for (var i = 0; i < days; i++)
+        computeStreak(written, _addDays(now, i)).current,
+    ];

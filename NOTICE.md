@@ -33,6 +33,8 @@ These are licensed under
 - Nib's artwork: everything in `mascot/` (drawings, SVGs, PNGs, animations
   and the character sheet).
 - The code that draws Nib: `lib/widgets/nib/`.
+- Nib's picture on the widgets: `ios/ChirpWidgets/Assets.xcassets/Nib.imageset/`
+  and `android/app/src/main/res/drawable-nodpi/widget_nib.png`.
 - The mood background doodles and the code that draws and lays them out:
   `lib/widgets/backgrounds/`.
 - The badge art (Nib's nest, the trinkets, their metals and motion) and the

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:chirp_journal/screens/streaks/streak_moment_screen.dart';
 import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/services/badges.dart' as badges;
+import 'package:chirp_journal/services/home_widget_sync.dart';
 import 'package:chirp_journal/services/let_go_log.dart';
 import 'package:chirp_journal/services/new_entries.dart';
 import 'package:chirp_journal/services/streak_moments.dart';
@@ -126,9 +127,18 @@ class StreakService with WidgetsBindingObserver {
       return;
     }
     final now = clock();
-    state.value = computeStreak(
-      writtenDays(allJournalEntries, LetGoLog.instance.times, now),
+    final written = writtenDays(
+      allJournalEntries,
+      LetGoLog.instance.times,
       now,
+    );
+    state.value = computeStreak(written, now);
+    unawaited(
+      HomeWidgetSync.updateStreak(
+        forecast: streakForecast(written, now),
+        writtenToday: state.value.writtenToday,
+        now: now,
+      ),
     );
   }
 
