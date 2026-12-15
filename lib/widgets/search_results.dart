@@ -1,3 +1,5 @@
+import 'package:chirp_journal/widgets/nib/nib_mascot.dart';
+import 'package:chirp_journal/widgets/nib/nib_empty_state.dart';
 import 'package:chirp_journal/services/ai/ai_settings.dart';
 import 'package:chirp_journal/services/ai/smart_search.dart';
 import 'package:chirp_journal/services/vault/vault_service.dart';
@@ -41,7 +43,11 @@ class SearchResultsView extends StatelessWidget {
         children: [
           SearchFilterBar(filters: filters),
           if (showResults && hits.isEmpty && !smart)
-            const ListTile(title: Text('No results found')),
+            const NibEmptyState(
+              motion: NibExpression.curious,
+              title: 'No results found',
+              size: 96,
+            ),
           for (final hit in hits.take(maxResults))
             SearchHitTile(
               hit: hit,

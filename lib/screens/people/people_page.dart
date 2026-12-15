@@ -1,3 +1,5 @@
+import 'package:chirp_journal/widgets/nib/nib_mascot.dart';
+import 'package:chirp_journal/widgets/nib/nib_empty_state.dart';
 import 'package:chirp_journal/services/ai/personas.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:flutter/material.dart';
@@ -16,12 +18,12 @@ class PeoplePage extends StatelessWidget {
         store.version.value;
         final people = store.all;
         if (people.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'When you write about someone often, Nib asks whether to keep '
-              'a page about them. Nothing is made without asking.',
-            ),
+          return const NibEmptyState(
+            motion: NibExpression.shy,
+            title: 'No people yet',
+            body:
+                'When you write about someone often, Nib asks whether to '
+                'keep a page about them. Nothing is made without asking.',
           );
         }
         return ListView(

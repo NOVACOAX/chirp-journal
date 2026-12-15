@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:chirp_journal/widgets/nib/nib_mascot.dart';
+import 'package:chirp_journal/widgets/nib/nib_empty_state.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/ai/ai_downloads.dart';
 import 'package:chirp_journal/services/ai/ai_index.dart';
@@ -225,7 +227,11 @@ class _SmartSearchResultsState extends State<SmartSearchResults> {
 
   @override
   Widget build(BuildContext context) {
-    const noResults = ListTile(title: Text('No results found'));
+    const noResults = NibEmptyState(
+      motion: NibExpression.curious,
+      title: 'No results found',
+      size: 96,
+    );
     if (_ready == false) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

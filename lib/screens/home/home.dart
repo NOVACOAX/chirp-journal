@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/widgets/nib/nib_mascot.dart';
+import 'package:chirp_journal/widgets/nib/nib_empty_state.dart';
 import 'package:chirp_journal/widgets/people/persona_ask_card.dart';
 import 'package:chirp_journal/screens/home/home_rows.dart';
 import 'package:chirp_journal/screens/other/entry_list.dart';
@@ -41,6 +43,14 @@ class _HomeState extends State<Home> {
         // * Read here, not in the lazy item builder: Obx only tracks reads
         // * made while this closure runs.
         final selectedId = selectedEntryId.value;
+
+        if (journalEntriesList.isEmpty) {
+          return const NibEmptyState(
+            motion: NibAnimation.hello,
+            title: 'Your journal is empty',
+            body: 'Tap + to write your first entry. A few lines is enough.',
+          );
+        }
 
         //* Group entries by "month year" string
         Map<String, List<JournalModel>> groupedEntries = groupBy(

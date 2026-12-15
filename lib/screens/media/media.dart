@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:chirp_journal/widgets/nib/nib_mascot.dart';
+import 'package:chirp_journal/widgets/nib/nib_empty_state.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/media/media_media_indicator.dart';
 import 'package:chirp_journal/services/functions.dart';
@@ -81,6 +83,16 @@ class _MediaState extends State<Media> {
             });
           }
         }
+      }
+
+      if (mediaItems.isEmpty) {
+        return const NibEmptyState(
+          motion: NibAnimation.peek,
+          title: 'No photos or videos yet',
+          body:
+              'Photos, videos and voice notes you add to entries show up '
+              'here.',
+        );
       }
 
       return Scaffold(

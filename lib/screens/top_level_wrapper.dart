@@ -1,3 +1,4 @@
+import 'package:chirp_journal/screens/onboarding/onboarding_page.dart';
 import 'package:chirp_journal/widgets/vault/vault_button.dart';
 import 'package:chirp_journal/widgets/profile_image.dart';
 import 'package:chirp_journal/services/search_index.dart';
@@ -49,9 +50,11 @@ class _TopLevelWrapperState extends State<TopLevelWrapper> {
   void initState() {
     super.initState();
     // * The journal is open: streak moments, once the first sync is in.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => StreakService.instance.checkOnOpen(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // * First run on this phone: the cards with Nib, then the streak.
+      await Onboarding.maybeShow(entries: allJournalEntries.length);
+      await StreakService.instance.checkOnOpen();
+    });
   }
 
   @override
