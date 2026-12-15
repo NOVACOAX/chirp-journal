@@ -323,7 +323,11 @@ int chirp_embed(int h, const char* text, float* out, int cap) {
   int n = -llama_tokenize(vocab, text, len, nullptr, 0, true, false);
   std::vector<llama_token> tokens(std::max(n, 1));
   llama_tokenize(vocab, text, len, tokens.data(), n, true, false);
-  if ((int)tokens.size() > 512) tokens.resize(512);  // one ubatch
+  // One ubatch, and no more than the model was trained on (511 for e5):
+  // llama.cpp aborts the whole app past its last position.
+  const size_t most =
+      std::min(512, (int)llama_model_n_ctx_train(g_emb));
+  if (tokens.size() > most) tokens.resize(most);
   llama_memory_clear(llama_get_memory(g_emb_ctx), true);
   if (llama_decode(g_emb_ctx,
                    llama_batch_get_one(tokens.data(), (int)tokens.size())) < 0) {
