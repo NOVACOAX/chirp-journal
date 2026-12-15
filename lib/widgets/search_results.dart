@@ -1,3 +1,5 @@
+import 'package:chirp_journal/services/ai/ai_settings.dart';
+import 'package:chirp_journal/services/ai/smart_search.dart';
 import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/shared/variables.dart';
@@ -31,14 +33,28 @@ class SearchResultsView extends StatelessWidget {
       final current = filters.value;
       final hits = searchDocuments(searchIndex, query, current);
       final showResults = query.trim().isNotEmpty || !current.isEmpty;
+      // * Smart hits can't honour filters, so they join plain searches only.
+      final smart = query.trim().isNotEmpty && current.isEmpty;
+      final aiOn = AiSettings.enabled;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SearchFilterBar(filters: filters),
-          if (showResults && hits.isEmpty)
+          if (showResults && hits.isEmpty && !smart)
             const ListTile(title: Text('No results found')),
           for (final hit in hits.take(maxResults))
-            SearchHitTile(hit: hit, onTap: () => onOpen(hit.document.id)),
+            SearchHitTile(
+              hit: hit,
+              reason: aiOn ? 'Words' : null,
+              onTap: () => onOpen(hit.document.id),
+            ),
+          if (smart)
+            SmartSearchResults(
+              query: query,
+              wordHitIds: {for (final h in hits) h.document.id},
+              noWordHits: hits.isEmpty,
+              onOpen: onOpen,
+            ),
           if (hits.length > maxResults)
             ListTile(
               title: Text(
@@ -334,10 +350,19 @@ class SearchFilterBar extends StatelessWidget {
 }
 
 class SearchHitTile extends StatelessWidget {
-  const SearchHitTile({super.key, required this.hit, required this.onTap});
+  const SearchHitTile({
+    super.key,
+    required this.hit,
+    required this.onTap,
+    this.reason,
+  });
 
   final SearchHit hit;
   final VoidCallback onTap;
+
+  /// Why it matched ("Words", "Similar meaning", "Photo: beach"), when
+  /// smart search is on.
+  final String? reason;
 
   @override
   Widget build(BuildContext context) {
@@ -348,6 +373,7 @@ class SearchHitTile extends StatelessWidget {
         DateFormat.yMMMEd().format(source.timestamp!),
       if (hit.matchedAddress && source.address != null) source.address!,
       for (final label in hit.matchedLabels) '#$label',
+      ?reason,
     ].join(' · ');
 
     return ListTile(

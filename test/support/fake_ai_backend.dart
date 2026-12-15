@@ -52,10 +52,13 @@ class FakeAiBackend implements AiBackend {
   /// Texts embedded, in order.
   final embedded = <String>[];
 
+  /// The vector for a text; [1, 0] when unset.
+  Float32List Function(String text)? vectors;
+
   @override
   Future<Float32List> embed(String text) async {
     embedded.add(text);
-    return Float32List.fromList([1, 0]);
+    return vectors?.call(text) ?? Float32List.fromList([1, 0]);
   }
 
   @override
