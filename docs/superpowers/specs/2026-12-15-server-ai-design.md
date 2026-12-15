@@ -61,8 +61,8 @@ words going to an AI company: their own Chirp server runs the models.
 - Nothing about a request is logged except method, path, status and time, as
   for every other endpoint. Errors from the AI container are logged by
   status only.
-- The AI container: `ghcr.io/ggml-org/llama.cpp:server-b13298` (the version
-  the app pins) with `ai/models.ini`: `chat` (the phone's Qwen3-1.7B) and
+- The AI container: `ghcr.io/ggml-org/llama.cpp:server-b13258` (the
+  published image nearest the app's b13298, which has none) with `ai/models.ini`: `chat` (the phone's Qwen3-1.7B) and
   `embed` (the phone's multilingual-e5-small), from the same pinned Hugging
   Face commits. No published port. Models unload after 5 idle minutes, which
   also forgets the last chat. Prompt logging, slot listing and the RAM

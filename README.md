@@ -1,149 +1,119 @@
-# Chirp Journal
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".assets/images/chirp_journal_logo_dark.png">
+    <img src=".assets/images/chirp_journal_logo.png" width="140" alt="Chirp Journal logo: a white bird">
+  </picture>
+</p>
 
-A feature-rich, cross-platform journaling app built with Flutter. Chirp Journal lets you capture daily thoughts, memories, and media in a beautiful, secure, and adaptive interface — with cloud backup and offline-first local storage.
+<h1 align="center">Chirp Journal</h1>
 
-**Version**: 2.2.0+6 · **Platform**: Android, iOS
+<p align="center">
+  A private journal for Android and iPhone, with a magpie called Nib.<br>
+  Your entries stay on your phone, and sync only where you choose.
+</p>
 
----
+<p align="center">
+  <a href="https://chirp.magpiethebrand.com">Website</a> ·
+  <a href="https://github.com/NOVACOAX/chirp-journal-server">Run your own server</a> ·
+  <a href="docs/ROADMAP.md">Roadmap</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-## Features
+<p align="center">
+  <img src="docs/images/home.webp" width="19%" alt="Home: a pinned entry and the latest days, with photos and moods">
+  <img src="docs/images/entry.webp" width="19%" alt="An entry with a photo, a label, a mood and a doodled background">
+  <img src="docs/images/nib.webp" width="19%" alt="Talking to Nib about a call with Grandma">
+  <img src="docs/images/moods.webp" width="19%" alt="Moods: a month of coloured days and a chart">
+  <img src="docs/images/streaks.webp" width="19%" alt="An 11 day streak, with a calendar and badges">
+</p>
 
-- **Rich text editor** — Format entries with bold, italic, headings, lists, links, and more via `flutter_quill`
-- **Media attachments** — Embed images, videos, and audio recordings directly in entries
-- **Calendar view** — Browse and navigate entries by date
-- **Media gallery** — Visual grid of all photos and videos across your journal
-- **Google Drive backup & restore** — Back up your entire journal to your Google account and restore on any device
-- **Biometric lock** — Protect your journal with Face ID / fingerprint via `local_auth`
-- **Google Sign-In & Email/Password auth** — Secure Firebase authentication
-- **export/import** — Export/import entries from other apps.
-- **Themes** — System, light or dark, using your phone's wallpaper colors or a color you pick
-- **Search** — Full-text search with highlighted matches, filters for photos, videos, voice notes, tags and places
-- **On This Day & pinned entries** — Past entries from today's date and up to 5 pinned entries at the top of Home
-- **Reminders** — Daily reminder, On This Day and streak notifications, each with its own switch
-- **Home-screen shortcuts** — Start a new entry, photo, video or voice note from the app icon
-- **Adaptive layout** — Responsive two-pane design for tablets (≥600 px wide), single-pane for phones
-- **Offline-first** — All journal data stored locally in Hive; no internet required to read or write
-<!-- - **Push notifications** — Firebase Cloud Messaging for reminders and updates -->
-<!-- - **Map integration** — View entries with location context on a Google Map -->
+## What it does
 
----
+**Write**
 
-## Tech Stack
+- Rich text entries with photos, videos, voice notes, labels, people and places
+- **Rant**: get it out, then keep it or let it go. Nothing is saved unless you choose to keep it
+- **Tea**: a story about someone, with updates as it unfolds
+- A writing prompt each day, and dictation that stays on the phone
+- **One second a day**: a short clip each day, joined into a movie
 
-| Layer | Technology |
-|---|---|
-| Framework | Flutter / Dart |
-| State & DI | GetX (`get`) |
-| Local storage | Hive + `hive_flutter` |
-| Auth | Firebase Authentication + Google Sign-In |
-| Cloud DB | Cloud Firestore (user profiles) |
-| Cloud backup | Google Drive API (`googleapis`) |
-| Rich text | `flutter_quill` (QuillDelta) |
-| Notifications | Firebase Cloud Messaging + `flutter_local_notifications` |
-| PDF | `pdf` + `printing` |
-| Biometrics | `local_auth` |
-| Media | `image_picker`, `video_player`, `audioplayers`, `audio_waveforms` |
+**Look back**
 
----
+- Moods and feelings, with a calendar, a chart and what goes with your good days
+- A calendar, a media gallery, a map and On This Day
+- Streaks with freezes, and badges for Nib's nest
+- Search by words, dates, mood, people and places
 
-## Project Structure
+**Keep it private**
 
-```
-lib/
-├── main.dart                   # Entry point — Firebase/Hive init, biometric lock
-├── main_wrapper.dart           # Auth gate routing
-├── models/                     # Hive data models (JournalModel, AppData, UserModel)
-├── services/
-│   ├── auth.dart               # Firebase auth service (europe-west1 region)
-│   ├── binding.dart            # GetX AuthBinding — AppDataController, UserController, SyncService
-│   ├── controllers.dart        # UserController, JournalEntriesController, AppDataController
-│   ├── functions.dart          # AppFunctions utility — file I/O, media, theming, dates
-│   ├── routes.dart             # Named routes + AuthMiddleware
-│   └── sync/                   # Sync with Google Drive and/or your own server (end-to-end encrypted)
-├── screens/
-│   ├── auth/                   # Login, register, welcome screens
-│   ├── home/                   # Home feed
-│   ├── journal/                # Entry editor (Quill)
-│   ├── calendar/               # Calendar view
-│   ├── media/                  # Photo/video gallery
-│   ├── map/                    # Map view
-│   └── settings/               # App settings
-├── shared/
-│   └── variables.dart          # Global reactive singletons + enums
-└── widgets/
-    └── two_pane_scaffold.dart  # Adaptive tablet layout
-```
+- Works offline. Everything is stored on the phone first
+- **The vault** encrypts the entries you pick, behind its own PIN
+- Lock the whole app with your fingerprint or face
+- Sync with Google Drive, your own end-to-end encrypted server, both or neither
+- Export everything as a zip or PDF. Import from Chirp Journal or Day One
 
----
+**Make it yours**
 
-## Getting Started
+- Light, dark and color themes, home screen widgets, and a two-pane layout on tablets
 
-### Prerequisites
+## Nib and the AI
 
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) (Dart SDK is bundled)
-- Android SDK / Xcode (for device targets)
-- A Firebase project with **Authentication**, **Firestore**, **Storage**, **Messaging**, **Crashlytics**, and **App Check** enabled
-- Google Drive API enabled in your Google Cloud project (for backup/restore)
+<img src="mascot/animations/nib-hello.gif" width="130" align="right" alt="Nib the magpie waving">
 
-### Setup
+Nib is a magpie who listens. The AI is off until you turn it on, and it runs
+on your phone: you can talk to Nib, search by meaning ("day at the beach"
+finds "we swam in the sea") and dictate, and none of it goes to an AI company.
+
+| | Runs on phones with | Download |
+|---|---|---|
+| Dictation, smart search and finding what's in photos | 4 GB of memory | 150 MB |
+| Talking to Nib | 6 GB of memory | 1.2 GB in all |
+
+If your phone can't run them, [your own server](https://github.com/NOVACOAX/chirp-journal-server#ai-for-phones-that-cant-run-it)
+can do Nib and smart search instead. Chirp asks first and tells you what the
+server will read. Vault entries are never sent, and the server keeps nothing
+it's asked.
+
+Nib isn't a therapist. If a message sounds like you're in danger, Nib shows a
+helpline card.
+
+## Sync
+
+| | Google Drive | Your own server |
+|---|---|---|
+| Set up | Sign in with Google | One Docker image ([guide](https://github.com/NOVACOAX/chirp-journal-server)) |
+| End-to-end encrypted | No, only vault entries are | Yes |
+| Needs a Chirp account | Yes | No |
+
+## Build it
+
+You need the [Flutter SDK](https://docs.flutter.dev/get-started/install),
+Android Studio or Xcode, and a Firebase project of your own, which
+[CONTRIBUTING.md](CONTRIBUTING.md) walks through.
 
 ```bash
-# 1. Clone the repo
-git clone https://github.com/novacoax/chirp-journal.git
+git clone --recurse-submodules https://github.com/NOVACOAX/chirp-journal.git
 cd chirp-journal
-
-# 2. Install dependencies
 flutter pub get
-
-# 3. Run the app
 flutter run
 ```
 
-### Common development commands
+For an iPhone, run `scripts/build_ios_ai.sh` first. It builds the AI library
+and needs CMake and Ninja.
 
 ```bash
-# Static analysis
-flutter analyze
-
-# Run tests
-flutter test
-
-# Run a single test file
-flutter test test/path/to/test_file.dart
-
-# Regenerate Hive type adapters (required after modifying @HiveType models)
-dart run build_runner build --delete-conflicting-outputs
-
-# Regenerate splash screen assets
-dart run flutter_native_splash:create
-
-# Regenerate app icons
-dart run flutter_launcher_icons
+flutter analyze                                             # static analysis
+flutter test                                                # tests
+dart run build_runner build --delete-conflicting-outputs    # after changing a Hive model
 ```
 
----
+## How it's built
 
-## Architecture Notes
-
-**Storage strategy**: Journal entries are stored entirely in Hive (`journalBox`, opened per user UID on sign-in). Entry content is a QuillDelta JSON string; media filenames (not full paths) are stored in the model and resolved at runtime via `AppFunctions().getDirectory()`. User profile data lives in Firestore at `users/{uid}`. App settings (theme, backup status, streak) are in `appDataBox`.
-
-**Navigation flow**:
-```
-MainWrapper
-  ├─ unauthenticated → Welcome → Login / Register
-  └─ authenticated   → TopLevelWrapper (Home | Media | Calendar)
-                           └─ detail pane → Journal (entry editor)
-```
-
-**Hive model rules**: Field numbers are permanent — never reuse a `@HiveField` number after removing a field. Always increment to the next available integer for new fields. Never edit `.g.dart` files manually; regenerate them with `build_runner`.
-
----
-
-## Roadmap
-
-Planned work and decisions are in [docs/ROADMAP.md](docs/ROADMAP.md).
-
----
+Flutter, with GetX for state and navigation and Hive for storage on the
+phone. The AI runs on [llama.cpp](https://github.com/ggml-org/llama.cpp) and
+Cactus. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains accounts,
+storage, sync, encryption and the AI. Planned work and decisions are in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contributing
 
@@ -153,15 +123,11 @@ up your own Firebase project, running the tests and the conventions;
 Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security
 problems privately as described in [SECURITY.md](SECURITY.md).
 
----
-
 ## Contact
 
 - **Questions and bug reports**: [GitHub Issues](https://github.com/NOVACOAX/chirp-journal/issues)
 - **Website**: [chirp.magpiethebrand.com](https://chirp.magpiethebrand.com)
 - **GitHub**: [novacoax/chirp-journal](https://github.com/novacoax/chirp-journal)
-
----
 
 ## License
 

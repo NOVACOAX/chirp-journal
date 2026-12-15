@@ -323,7 +323,7 @@ Still to do:
   changed is re-keyed with the auth key the phone kept (on Chirp sign-in,
   and from "Sign in again").
 - Done in Phase 5: vault entries reach the server only as locked stubs sealed with the vault key, so even a `records:read-locked` API key can't read them.
-- Optional AI fallback model (Phase 6).
+- Done in Phase 6: an optional AI container for phones that can't run the AI.
 
 ### 2.4 Open source
 
@@ -483,8 +483,11 @@ Tested on the Pixel_8 emulator, not yet on a phone. Spec: `docs/superpowers/spec
 
 ## Phase 6: local AI and Nib
 
-Built on `feat/local-ai` (2026-12-14 to 2026-12-15), not merged yet. Design:
-`docs/superpowers/specs/2026-12-14-local-ai-and-nib-design.md`.
+The AI on the phone was built from 2026-12-14 to 2026-12-15. Design:
+`docs/superpowers/specs/2026-12-14-local-ai-and-nib-design.md`. The AI on
+the writer's server followed on 2026-12-15, on `feat/server-ai` here and
+`feat/ai` in the server repository. Design:
+`docs/superpowers/specs/2026-12-15-server-ai-design.md`.
 
 - **Done:** opt-in download (Light 150 MB: Whistle, Mirage, embeddings;
   Nib 1.2 GB adds Qwen3-1.7B), device checks, llama.cpp + Cactus through
@@ -494,8 +497,16 @@ Built on `feat/local-ai` (2026-12-14 to 2026-12-15), not merged yet. Design:
   unlocked). People pages, made only after asking, synced as
   `stats-people`. Tone from the writer's style. Shiny-moment reminders.
   Nib in empty states and onboarding.
-- **Not done:** the self-hosted server as an AI fallback; checks on a real
-  phone (speed was measured on the emulator only).
+- **Done, on the server:** Nib and smart search for phones that can't run
+  them, each behind its own sheet and switch. An optional llama.cpp container
+  next to the Chirp server runs the same models. Vault entries are never
+  sent, and the server keeps nothing it's asked. Dictation, photo
+  recognition and people pages stay on phones that can run them.
+- **Tested on the Pixel_8 emulator** with 3 GB of memory against a server on
+  a Mac (2026-12-15): both sheets and switches, talking to Nib, search by
+  meaning, the AI stopping mid-talk and coming back.
+- **Not done:** checks on a real phone (speed was measured on the emulator
+  only); the AI container itself in Docker, and its speed on a home server.
 
 
 - **Models to add (decided 2026-12-12)**: Cactus Compute's **Whistle** for speech-to-text (16.9 MB, Apache 2.0, replaces or backs up the platform recognizer behind Phase 4's `Dictation` interface), and Cactus Compute's **Mirage** to analyse the photos and videos added to entries (feeds 6.4 smart search).

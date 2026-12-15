@@ -27,9 +27,13 @@ your own:
 Then:
 
 ```sh
+git submodule update --init   # llama.cpp, for the AI
 flutter pub get
 flutter run
 ```
+
+For an iPhone, run `scripts/build_ios_ai.sh` first, and again after changing
+anything in `native/`. It needs CMake and Ninja.
 
 Google Drive sync also needs the Drive API turned on in the same Google
 Cloud project. Syncing with your own server needs no Google services at all:

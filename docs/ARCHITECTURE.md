@@ -123,6 +123,26 @@ Any change here must keep the test vectors in
 `test/journal_crypto_test.dart` passing: the server's web page derives the
 same keys.
 
+## AI
+
+Off until the writer turns it on. `AiService` (`lib/services/ai/ai_service.dart`)
+is the only way to it: it runs the models in a worker isolate, through a small
+C library in `native/` over llama.cpp (chat and embeddings) and Cactus (speech
+and photos).
+
+A phone without the memory or processor for a model can use the writer's own
+server instead (`server_ai.dart`, `POST /v1/ai/chat` and `/v1/ai/embed`), if
+the server has AI and the writer agreed to it, separately for Nib and for
+search. The rules:
+
+- A model on the phone always wins, and a talk never moves from one to the
+  other.
+- `chat` reaches the server only when its caller passes `allowServer`, which
+  only Nib's chat does. People pages never do.
+- `embed(private: true)` never reaches the server. Anything from a vault
+  entry must pass it.
+- The vectors that search uses stay on the phone (`ai_index.dart`).
+
 ## Native channels
 
 Some features call the phone's own APIs through small method channels,
