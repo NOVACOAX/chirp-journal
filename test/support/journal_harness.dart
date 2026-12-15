@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:chirp_journal/models/app_data_model.dart';
 import 'package:chirp_journal/models/journal_model.dart';
+import 'package:chirp_journal/services/ai/ai_settings.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/new_entries.dart';
@@ -52,6 +53,8 @@ class JournalHarness {
     dir = Directory.systemTemp.createTempSync('journal_harness');
     Directory('${dir.path}/media/images').createSync(recursive: true);
     SharedPreferences.setMockInitialValues({});
+    // * The indexer's timer reads these 2 s in, when a test is that slow.
+    AiSettings.useMemoryStore();
     Hive.init(dir.path);
     Hive.registerAdapter(JournalModelAdapter(), override: true);
     Hive.registerAdapter(AppDataAdapter(), override: true);
