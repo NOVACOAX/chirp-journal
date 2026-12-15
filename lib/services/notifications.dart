@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:chirp_journal/services/gratitude.dart';
 import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/services/app_actions.dart';
 import 'package:chirp_journal/services/controllers.dart';
@@ -34,6 +35,7 @@ class NotificationService with WidgetsBindingObserver {
   static const _kOnThisDay = 'notifOnThisDayEnabled';
   static const _kStreak = 'notifStreakEnabled';
   static const _kClip = 'notifClipEnabled';
+  static const _kGratitude = 'notifGratitudeEnabled';
   static const _kClipHour = 'notifClipHour';
   static const _kClipMinute = 'notifClipMinute';
 
@@ -52,6 +54,11 @@ class NotificationService with WidgetsBindingObserver {
       'streak',
       'Streak alerts',
       description: "An evening alert when today's entry is missing.",
+    ),
+    NotificationKind.gratitude: AndroidNotificationChannel(
+      'shiny_moments',
+      'Shiny moments from Nib',
+      description: 'Now and then, a good day from your journal.',
     ),
     NotificationKind.clip: AndroidNotificationChannel(
       'clip_reminder',
@@ -76,6 +83,7 @@ class NotificationService with WidgetsBindingObserver {
     clipEnabled: sharedPreferences.getBool(_kClip) ?? false,
     clipHour: sharedPreferences.getInt(_kClipHour) ?? 20,
     clipMinute: sharedPreferences.getInt(_kClipMinute) ?? 0,
+    gratitudeEnabled: sharedPreferences.getBool(_kGratitude) ?? false,
   );
 
   Future<void> savePrefs(NotificationPrefs value) async {
@@ -87,6 +95,7 @@ class NotificationService with WidgetsBindingObserver {
     await sharedPreferences.setBool(_kClip, value.clipEnabled);
     await sharedPreferences.setInt(_kClipHour, value.clipHour);
     await sharedPreferences.setInt(_kClipMinute, value.clipMinute);
+    await sharedPreferences.setBool(_kGratitude, value.gratitudeEnabled);
     await reschedule();
   }
 
@@ -233,6 +242,7 @@ class NotificationService with WidgetsBindingObserver {
           for (final clip in clipEntriesList)
             if (clip.timestamp != null) clip.timestamp!.toLocal(),
         ],
+        shinyMoment: (day) => shinyMomentFor(day, journalEntriesList),
       );
 
       var mode = AndroidScheduleMode.inexactAllowWhileIdle;

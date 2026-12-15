@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:chirp_journal/services/entry_lookup.dart';
 import 'package:chirp_journal/config/quick_actions.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/analytics.dart';
@@ -190,6 +191,11 @@ class AppActions {
   }
 
   static Future<void> _run(String action) async {
+    final shinyId = shinyEntryIdFromPayload(action);
+    if (shinyId != null) {
+      if (findEntry(shinyId) != null) await openEntry(shinyId);
+      return;
+    }
     final promptId = promptIdFromPayload(action);
     if (promptId != null) {
       if (promptById(promptId) != null) {

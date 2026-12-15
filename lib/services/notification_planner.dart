@@ -2,6 +2,7 @@
 /// tested without the plugin; `notifications.dart` does the scheduling.
 library;
 
+import 'package:intl/intl.dart';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/services/home_rows.dart';
 import 'package:chirp_journal/services/prompt_library.dart';
@@ -25,6 +26,7 @@ class NotificationPrefs {
     this.clipEnabled = false,
     this.clipHour = 20,
     this.clipMinute = 0,
+    this.gratitudeEnabled = false,
   });
 
   final bool dailyEnabled;
@@ -38,8 +40,15 @@ class NotificationPrefs {
   final int clipHour;
   final int clipMinute;
 
+  /// "Shiny moments from Nib": a good past entry, at most twice a week.
+  final bool gratitudeEnabled;
+
   bool get anyEnabled =>
-      dailyEnabled || onThisDayEnabled || streakEnabled || clipEnabled;
+      dailyEnabled ||
+      onThisDayEnabled ||
+      streakEnabled ||
+      clipEnabled ||
+      gratitudeEnabled;
 
   NotificationPrefs copyWith({
     bool? dailyEnabled,
@@ -50,6 +59,7 @@ class NotificationPrefs {
     bool? clipEnabled,
     int? clipHour,
     int? clipMinute,
+    bool? gratitudeEnabled,
   }) => NotificationPrefs(
     dailyEnabled: dailyEnabled ?? this.dailyEnabled,
     dailyHour: dailyHour ?? this.dailyHour,
@@ -59,13 +69,21 @@ class NotificationPrefs {
     clipEnabled: clipEnabled ?? this.clipEnabled,
     clipHour: clipHour ?? this.clipHour,
     clipMinute: clipMinute ?? this.clipMinute,
+    gratitudeEnabled: gratitudeEnabled ?? this.gratitudeEnabled,
   );
 }
 
-enum NotificationKind { daily, onThisDay, streak, clip }
+enum NotificationKind { daily, onThisDay, streak, clip, gratitude }
 
 /// Payloads, also used by [AppActions] when a notification is tapped.
 const String newEntryPayload = 'reminder_new_entry';
+
+/// A shiny-moment reminder's payload: tapping it opens entry [entryId].
+String shinyPayload(String entryId) => 'shiny:$entryId';
+
+/// The entry id in a [shinyPayload], or null for any other payload.
+String? shinyEntryIdFromPayload(String payload) =>
+    payload.startsWith('shiny:') ? payload.substring(6) : null;
 
 /// The daily reminder's payload when it carries a prompt: tapping it starts
 /// an entry from that prompt.
@@ -115,13 +133,15 @@ const int _dailyIdBase = 1000;
 const int _onThisDayIdBase = 2000;
 const int _streakIdBase = 3000;
 const int _clipIdBase = 4000;
+const int _gratitudeIdBase = 5000;
 
 /// Whether [id] belongs to a notification this planner creates.
 bool isPlannedNotificationId(int id) =>
     (id >= _dailyIdBase && id < _dailyIdBase + 100) ||
     (id >= _onThisDayIdBase && id < _onThisDayIdBase + 100) ||
     (id >= _streakIdBase && id < _streakIdBase + 100) ||
-    (id >= _clipIdBase && id < _clipIdBase + 100);
+    (id >= _clipIdBase && id < _clipIdBase + 100) ||
+    (id >= _gratitudeIdBase && id < _gratitudeIdBase + 100);
 
 DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
 
@@ -143,6 +163,7 @@ List<PlannedNotification> planNotifications({
   StreakState? streak,
   Prompt Function(DateTime day)? dailyPrompt,
   Iterable<DateTime> clipDays = const [],
+  ({String entryId, DateTime date})? Function(DateTime day)? shinyMoment,
 }) {
   if (!prefs.anyEnabled) return [];
 
@@ -244,7 +265,61 @@ List<PlannedNotification> planNotifications({
     }
   }
 
+  if (prefs.gratitudeEnabled && shinyMoment != null) {
+    _planShiny(plan, prefs, today, now, shinyMoment);
+  }
+
   return plan;
+}
+
+/// Shiny moments at the daily reminder time: at most 2 in each 7 days of
+/// the window, 3+ days apart, never on a day with an On This Day, clip or
+/// streak notification. One takes the place of that day's daily reminder.
+void _planShiny(
+  List<PlannedNotification> plan,
+  NotificationPrefs prefs,
+  DateTime today,
+  DateTime now,
+  ({String entryId, DateTime date})? Function(DateTime day) shinyMoment,
+) {
+  final busy = {
+    for (final p in plan)
+      if (p.kind != NotificationKind.daily) _day(p.at),
+  };
+  final perWeek = <int, int>{};
+  int? last;
+  for (var i = 0; i < notificationWindowDays; i++) {
+    final day = DateTime(today.year, today.month, today.day + i);
+    if (busy.contains(day) || (perWeek[i ~/ 7] ?? 0) >= 2) continue;
+    if (last != null && i - last < 3) continue;
+    final at = DateTime(
+      day.year,
+      day.month,
+      day.day,
+      prefs.dailyHour,
+      prefs.dailyMinute,
+    );
+    if (!at.isAfter(now)) continue;
+    final moment = shinyMoment(day);
+    if (moment == null) continue;
+    plan.removeWhere(
+      (p) => p.kind == NotificationKind.daily && _day(p.at) == day,
+    );
+    plan.add(
+      PlannedNotification(
+        id: _gratitudeIdBase + i,
+        kind: NotificationKind.gratitude,
+        at: at,
+        title: 'A shiny moment',
+        body:
+            'Nib found a shiny moment from '
+            '${DateFormat('d MMMM').format(moment.date)}.',
+        payload: shinyPayload(moment.entryId),
+      ),
+    );
+    perWeek[i ~/ 7] = (perWeek[i ~/ 7] ?? 0) + 1;
+    last = i;
+  }
 }
 
 PlannedNotification _streak(int id, DateTime at, StreakState streak) =>

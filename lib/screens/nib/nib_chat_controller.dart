@@ -11,6 +11,7 @@ import 'package:chirp_journal/services/ai/nib_voice.dart';
 import 'package:chirp_journal/services/ai/style_card.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/new_entries.dart';
+import 'package:chirp_journal/services/search_index.dart';
 import 'package:chirp_journal/services/share_intake.dart';
 import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
@@ -47,7 +48,13 @@ class NibChatController extends GetxController {
     Stream<void>? vaultLocked,
   }) : _ai = ai ?? AiService.instance,
        _recall = recall ?? ((m) => nib_memory.recall(m)),
-       _style = style ?? (() => StyleCard.neutral),
+       _style =
+           style ??
+           (() => styleFrom(
+             journalEntriesList
+                 .where((e) => !e.isPrivate)
+                 .map(SearchSource.fromEntry),
+           )),
        _latestMood = latestMood ?? recentMood {
     final when = (now ?? DateTime.now)();
     turns.add(

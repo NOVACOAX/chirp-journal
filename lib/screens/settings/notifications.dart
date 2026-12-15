@@ -118,6 +118,20 @@ class _NotificationScreenState extends State<NotificationScreen> {
             ),
           const Divider(),
           SwitchListTile(
+            secondary: const Icon(Icons.auto_awesome_outlined),
+            title: const Text('Shiny moments from Nib'),
+            subtitle: const Text(
+              'Now and then, a good day from your journal, at your reminder '
+              'time. At most twice a week.',
+            ),
+            value: _prefs.gratitudeEnabled,
+            onChanged: (value) => _update(
+              _prefs.copyWith(gratitudeEnabled: value),
+              enabling: value,
+            ),
+          ),
+          const Divider(),
+          SwitchListTile(
             secondary: const Icon(Icons.history_outlined),
             title: const Text('On This Day'),
             subtitle: const Text(
