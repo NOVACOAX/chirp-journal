@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:get_storage/get_storage.dart';
 
+/// Which recognizer the mic uses (Settings › AI). Automatic: the phone's
+/// when it can hear the language offline, otherwise Whistle.
+enum DictationEngine { automatic, phone, whistle }
+
 /// Why the mic can't listen.
 enum DictationUnavailable {
   /// Android before 12 has no recognizer that is sure to stay on the phone.

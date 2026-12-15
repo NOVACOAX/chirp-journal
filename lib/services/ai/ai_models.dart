@@ -126,3 +126,17 @@ TierSupport tierSupport(
   }
   return TierSupport.ok;
 }
+
+/// "1.2 GB", "150 MB".
+String sizeLabel(int bytes) => bytes >= 1000 * 1000 * 1000
+    ? '${(bytes / 1e9).toStringAsFixed(1)} GB'
+    : '${(bytes / 1e6).round()} MB';
+
+/// One plain sentence on why a phone can't run [tier].
+String? supportReason(TierSupport s, AiTier tier, int bytes) => switch (s) {
+  TierSupport.ok => null,
+  TierSupport.needsRam =>
+    tier == AiTier.nib ? 'Needs 6 GB of memory' : 'Needs 4 GB of memory',
+  TierSupport.needsArm64 => "This phone's processor can't run it",
+  TierSupport.needsStorage => 'Needs ${sizeLabel(bytes)} of free space',
+};

@@ -10,6 +10,7 @@ import 'package:chirp_journal/screens/home/home.dart';
 import 'package:chirp_journal/screens/journal/journal_page.dart';
 import 'package:chirp_journal/screens/main_wrapper.dart';
 import 'package:chirp_journal/screens/moods/moods_screen.dart';
+import 'package:chirp_journal/screens/settings/ai_settings.dart';
 import 'package:chirp_journal/screens/settings/vault_settings.dart';
 import 'package:chirp_journal/screens/clips/clips_screen.dart';
 import 'package:chirp_journal/widgets/clips/movie_sheet.dart';
@@ -57,6 +58,7 @@ class RouteClass {
   static String prompts = '/prompts';
   static String clips = '/clips';
   static String vaultSettings = '/vaultSettings';
+  static String aiSettings = '/aiSettings';
   static String rant = '/rant';
   static String streaks = '/streaks';
 
@@ -238,6 +240,12 @@ class RouteClass {
     GetPage(
       name: importExport,
       page: () => const ImportExportScreen(),
+      middlewares: [AuthMiddleware(requiresAuth: true)],
+      transition: Transition.leftToRight,
+    ),
+    GetPage(
+      name: aiSettings,
+      page: () => const AiSettingsScreen(),
       middlewares: [AuthMiddleware(requiresAuth: true)],
       transition: Transition.leftToRight,
     ),

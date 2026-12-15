@@ -1,4 +1,5 @@
 import 'package:chirp_journal/widgets/profile_image.dart';
+import 'package:chirp_journal/screens/settings/ai_settings.dart';
 import 'package:chirp_journal/screens/settings/clip_settings.dart';
 import 'package:chirp_journal/screens/settings/dictation_settings.dart';
 import 'package:chirp_journal/screens/settings/location_settings.dart';
@@ -89,6 +90,8 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           return const ClipSettingsScreen();
                         case 'dictation':
                           return const DictationSettingsScreen();
+                        case 'ai':
+                          return const AiSettingsScreen();
                         case 'backup & restore':
                           return const SyncSettingsScreen();
                         case 'import/export':
@@ -305,6 +308,16 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                         selectedPageValue: 'clips',
                         onTap: () {
                           selectedPage.value = 'clips';
+                          setState(() {});
+                        },
+                        selectedPage: selectedPage,
+                      ),
+                      CustomListTile(
+                        leadingIcon: Icons.auto_awesome_outlined,
+                        title: 'On-device AI',
+                        selectedPageValue: 'ai',
+                        onTap: () {
+                          selectedPage.value = 'ai';
                           setState(() {});
                         },
                         selectedPage: selectedPage,

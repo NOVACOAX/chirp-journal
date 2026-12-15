@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:chirp_journal/services/ai/ai_backend.dart';
 import 'package:chirp_journal/services/ai/ai_models.dart';
+import 'package:chirp_journal/services/ai/ai_settings.dart';
 import 'package:chirp_journal/services/ai/model_downloader.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -99,15 +100,12 @@ class AiService extends GetxService with WidgetsBindingObserver {
     this.chatIdle = const Duration(minutes: 2),
     this.smallIdle = const Duration(minutes: 1),
   }) : _backend = backend ?? IsolateAiBackend(),
-       _enabled = enabled ?? (() => aiEnabled()),
+       _enabled = enabled ?? (() => AiSettings.enabled),
        _modelPath = modelPath ?? _downloadedPath;
 
   static AiService? _instance;
   static AiService get instance => _instance ??= AiService();
   static set instance(AiService service) => _instance = service;
-
-  /// Whether AI is on; Settings › AI sets this (Task 4 wires AiSettings).
-  static bool Function() aiEnabled = () => false;
 
   static Future<String?> _downloadedPath(String id) async {
     final downloader = ModelDownloader();
