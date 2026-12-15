@@ -482,6 +482,13 @@ class _JournalState extends State<Journal> with WidgetsBindingObserver {
       _shownPlace = place;
       setState(() {});
     }
+    // * Media added from the + button: show it now, not on the next keystroke.
+    final current = entry.value;
+    final media =
+        (current?.images?.length ?? 0) +
+        (current?.videos?.length ?? 0) +
+        (current?.audio?.length ?? 0);
+    if (media != mediaCount.value) setState(() {});
     if (_moodCardOpen || !widget.isTwoPane) return;
     _maybeOpenMoodCard();
     if (_moodCardOpen) setState(() {});

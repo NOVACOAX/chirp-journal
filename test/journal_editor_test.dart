@@ -112,6 +112,16 @@ void main() {
   }
 
   group('Place', () {
+    testWidgets('shows media added while the entry is open', (tester) async {
+      await show(tester, open: true);
+      expect(find.text('Show all'), findsNothing);
+      journalEntriesList.first.audio = ['added.m4a'];
+      entryRevision.value++;
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Show all'), findsOneWidget);
+    });
+
     testWidgets('shows a place saved while the entry is open', (tester) async {
       await show(tester, open: true);
       expect(find.text('Kew Gardens'), findsNothing);
