@@ -327,6 +327,15 @@ class AppFunctions {
     ),
   );
 
+  /// Whether photos and videos may be picked. Android needs no permission: the
+  /// system photo picker hands over only what the writer chose. Don't ask for
+  /// `Permission.photos` or `Permission.videos` there: Google Play doesn't
+  /// allow READ_MEDIA_IMAGES and READ_MEDIA_VIDEO for this, so they aren't in
+  /// the manifest and the request would always be denied.
+  Future<bool> _mayPickMedia() => requestPermission(
+    permissions: Platform.isIOS ? [Permission.mediaLibrary] : const [],
+  );
+
   Future<List<File?>> _selectFiles({
     FileSelectType? type,
     bool lockAspectRatio = false,
@@ -340,14 +349,7 @@ class AppFunctions {
     int osVersion = int.parse(clientInformation!.osVersion);
 
     if (type == FileSelectType.media) {
-      if (await requestPermission(
-            permissions: Platform.isIOS
-                ? [Permission.mediaLibrary]
-                : osVersion >= 13
-                ? [Permission.photos, Permission.videos]
-                : [Permission.storage],
-          ) ==
-          true) {
+      if (await _mayPickMedia()) {
         DialogHelper.showLoading();
         final pickedFiles = await picker.pickMultipleMedia(
           imageQuality: 90,
@@ -388,16 +390,7 @@ class AppFunctions {
         DialogHelper.hideLoading();
       }
     } else if (type == FileSelectType.image) {
-      if (await requestPermission(
-            permissions: [
-              Platform.isIOS
-                  ? Permission.mediaLibrary
-                  : osVersion >= 13
-                  ? Permission.photos
-                  : Permission.storage,
-            ],
-          ) ==
-          true) {
+      if (await _mayPickMedia()) {
         DialogHelper.showLoading();
         final pickedFiles = await picker.pickMultiImage(imageQuality: 90);
         if (pickedFiles.length == 1) {
@@ -418,16 +411,7 @@ class AppFunctions {
         DialogHelper.hideLoading();
       }
     } else if (type == FileSelectType.video) {
-      if (await requestPermission(
-            permissions: [
-              Platform.isIOS
-                  ? Permission.mediaLibrary
-                  : osVersion >= 13
-                  ? Permission.videos
-                  : Permission.storage,
-            ],
-          ) ==
-          true) {
+      if (await _mayPickMedia()) {
         DialogHelper.showLoading();
         // final pickedFiles = await FilePicker.platform
         //     .pickFiles(allowMultiple: allowMultiple, type: FileType.video);
@@ -442,16 +426,7 @@ class AppFunctions {
         DialogHelper.hideLoading();
       }
     } else if (type == FileSelectType.videoCapture) {
-      if (await requestPermission(
-            permissions: [
-              Platform.isIOS
-                  ? Permission.mediaLibrary
-                  : osVersion >= 13
-                  ? Permission.videos
-                  : Permission.storage,
-            ],
-          ) ==
-          true) {
+      if (await _mayPickMedia()) {
         // TODO: finish this
         DialogHelper.infoSnackBar(
           title: 'Coming soon',
@@ -688,14 +663,7 @@ class AppFunctions {
                       ],
                     ),
                     onTap: () async {
-                      if (await requestPermission(
-                            permissions: Platform.isIOS
-                                ? [Permission.mediaLibrary]
-                                : osVersion >= 13
-                                ? [Permission.photos, Permission.videos]
-                                : [Permission.storage],
-                          ) ==
-                          true) {
+                      if (await _mayPickMedia()) {
                         final pickedFiles = await FilePicker.platform.pickFiles(
                           allowMultiple: allowMultiple,
                           type: FileType.media,
@@ -1123,44 +1091,24 @@ class AppFunctions {
   /// Returns:
   ///   The `getDirectory` function returns a `Future<Directory?>`. This means that it returns a future
   /// that will eventually resolve to either a `Directory` object or `null`.
-  Future<Directory?> getDirectory({
-    Filetype type = Filetype.image,
-    bool showDialog = true,
-  }) async {
+  Future<Directory?> getDirectory({Filetype type = Filetype.image}) async {
     Directory? directory;
     if (Platform.isAndroid) {
-      // * Assuming clientInformation is available and osVersion is a valid string representing an integer
-      int osVersion = int.parse(clientInformation!.osVersion);
-
-      // * Request permissions based on Android version and media type
-      bool prompted = osVersion >= 13
-          ? type == Filetype.image || type == Filetype.video
-                ? await requestPermission(
-                    permissions: [Permission.videos, Permission.photos],
-                    showDialog: showDialog,
-                  )
-                : true
-          : true;
-
-      if (prompted) {
-        // * Get external storage directory and modify the path
-        directory = await getApplicationDocumentsDirectory();
-        String newPath = "";
-        List<String> paths = directory.path.split("/");
-        for (int x = 1; x < paths.length; x++) {
-          String folder = paths[x];
-          if (folder != "Android") {
-            newPath += "/$folder";
-          } else {
-            break;
-          }
+      // * The app's own folder, so no permission is needed.
+      directory = await getApplicationDocumentsDirectory();
+      String newPath = "";
+      List<String> paths = directory.path.split("/");
+      for (int x = 1; x < paths.length; x++) {
+        String folder = paths[x];
+        if (folder != "Android") {
+          newPath += "/$folder";
+        } else {
+          break;
         }
-        directory = Directory(newPath);
-        Directory directoryCreated = await directory.create(recursive: true);
-        return directoryCreated;
-      } else {
-        return null;
       }
+      directory = Directory(newPath);
+      Directory directoryCreated = await directory.create(recursive: true);
+      return directoryCreated;
     } else {
       // * Handle iOS-specific permissions and directory paths
       if (type == Filetype.image || type == Filetype.video) {

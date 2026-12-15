@@ -646,7 +646,6 @@ class AppDataController extends GetxController {
     appData.value = appDataBox.get('user_data') ?? AppData();
     Directory? directory = await AppFunctions().getDirectory(
       type: Filetype.doc,
-      showDialog: false,
     );
 
     // * Set the initial theme

@@ -33,6 +33,8 @@ import 'package:chirp_journal/services/notifications.dart';
 import 'package:chirp_journal/services/routes.dart';
 import 'package:chirp_journal/shared/theme_settings.dart';
 import 'package:chirp_journal/shared/variables.dart';
+import 'package:image_picker_android/image_picker_android.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:quick_actions/quick_actions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // import 'package:chirp_journal/config/firebase_messaging.dart';
@@ -77,6 +79,13 @@ Future<void> main() async {
   //   androidProvider: AndroidProvider.debug,
   // );
   clientInformation = await ClientInformation.fetch();
+
+  // * Pick photos and videos with Android's photo picker on every version. It
+  // * needs no permission; the app holds no READ_MEDIA_IMAGES or _VIDEO.
+  final imagePicker = ImagePickerPlatform.instance;
+  if (imagePicker is ImagePickerAndroid) {
+    imagePicker.useAndroidPhotoPicker = true;
+  }
 
   // * Initialize Quick Actions
   // * Home-screen shortcuts. A shortcut that launched the app waits in
