@@ -202,10 +202,20 @@ class _UpdateUserWidgetState extends State<UpdateUserWidget> {
                             passwordProvider
                                 ? PasswordFormField(
                                     controller: _oldPasswordController,
-                                    label: 'Old Password*',
+                                    label: googleProvider
+                                        ? 'Old Password'
+                                        : 'Old Password*',
                                     isEditing: true,
                                   )
                                 : const SizedBox(),
+                            if (passwordProvider && googleProvider)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 8.0),
+                                child: Text(
+                                  "Don't know it? Leave it empty and confirm "
+                                  'with Google instead.',
+                                ),
+                              ),
                             if (passwordProvider) const SizedBox(height: 16.0),
                             PasswordFormField(
                               controller: _newPasswordController,
@@ -258,12 +268,8 @@ class _UpdateUserWidgetState extends State<UpdateUserWidget> {
                         top: true,
                         body: 'Profile updated.',
                       );
-                    } else {
-                      DialogHelper.errorSnackBar(
-                        top: true,
-                        body: 'Something went wrong!',
-                      );
                     }
+                    // * When it fails, the reason is already on screen.
                   }
                 },
                 child: const Text('Update'),

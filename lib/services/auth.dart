@@ -19,6 +19,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:chirp_journal/services/controllers.dart';
 import 'package:chirp_journal/services/database.dart';
+import 'package:chirp_journal/services/profile_save.dart';
 import 'package:chirp_journal/services/storage.dart';
 
 /// The `Auth` class in Dart provides methods for user authentication, registration, password reset, and
@@ -404,123 +405,112 @@ class Auth {
     }
   }
 
-  /// The function `updateUser` in Dart handles updating user information including username, email,
-  /// display picture, and password with authentication checks.
+  /// Saves changes to the Chirp account's name, photo, email and password.
   ///
-  /// Args:
-  ///   username (String): The `username` parameter in the `updateUser` function is used to update the
-  /// display name of the user. It allows the user to change their username or display name associated
-  /// with their account.
-  ///
-  ///   email (String): The `email` parameter in the `updateUser` function is used to update the email
-  /// address associated with the user's account. If the provided email is different from the current
-  /// email associated with the user's account, and either a new password is provided or the user wants
-  /// to update their email address,
-  ///
-  ///   displayPicture (String): The `updateUser` function you provided seems to handle updating user
-  /// information in a Firebase authentication system. The `displayPicture` parameter in this function
-  /// is used to update the user's profile picture.
-  ///
-  ///   currentPassword (String): The `currentPassword` parameter in the `updateUser` function is used
-  /// to verify the user's current password before allowing certain actions like updating the email or
-  /// changing the password. It is necessary for security purposes to ensure that the user making
-  /// changes to their account is the legitimate owner of the account.
-  ///
-  ///   newPassword (String): The `newPassword` parameter in the `updateUser` function represents the
-  /// new password that the user wants to set for their account. This function is responsible for
-  /// updating user information such as username, email, and display picture, as well as handling
-  /// password changes and authentication based on the provided parameters.
-  ///
-  /// Returns:
-  ///   The updateUser function returns a `Future<bool>`.
-  Future<bool> updateUser({
+  /// A new email or password first needs proof: [currentPassword], or the
+  /// linked Google account when that is left empty. Throws an
+  /// [AccountException] or [FirebaseAuthException] when anything is refused,
+  /// so a failed change is never reported as saved.
+  Future<void> updateUser({
     String? username,
     String? email,
     String? displayPicture,
     String? currentPassword,
     String? newPassword,
   }) async {
-    try {
-      bool passwordProvider = false;
-      bool googleProvider = false;
-      AuthCredential credential;
-      for (var provider in _auth.currentUser!.providerData) {
-        if (provider.providerId == 'google.com') {
-          googleProvider = true;
-        } else if (provider.providerId == 'password') {
-          passwordProvider = true;
-        }
+    final user = _auth.currentUser;
+    if (user == null) throw AccountException('Sign in again first.');
+    final accounts = AccountService.instance;
+    final hasPassword = accounts.firebaseHasPassword;
+    final changesPassword = newPassword != null && newPassword.isNotEmpty;
+    final changesEmail = email != userData.value.email && email != user.email;
+
+    if (changesEmail || changesPassword) {
+      if (email == null || !EmailValidator.validate(email)) {
+        throw AccountException('Invalid email.');
       }
-      await _auth.currentUser?.updatePhotoURL(displayPicture);
-      await _auth.currentUser?.updateDisplayName(username);
-      if (email != _auth.currentUser!.email! ||
-          (newPassword != null && newPassword != '')) {
-        if (email != null && EmailValidator.validate(email)) {
-          if ((currentPassword == null || currentPassword == '') &&
-              passwordProvider) {
-            DialogHelper.hideLoading();
-            DialogHelper.errorSnackBar(
-              top: true,
-              body: 'Password needed to perform some actions.',
-            );
-            return false;
-          } else if (currentPassword != null &&
-              currentPassword != '' &&
-              passwordProvider) {
-            credential = EmailAuthProvider.credential(
-              email: _auth.currentUser!.email!,
-              password: currentPassword,
-            );
-            await _auth.currentUser?.reauthenticateWithCredential(credential);
-            if (userData.value.email != email) {
-              await _auth.currentUser?.verifyBeforeUpdateEmail(email).then((
-                value,
-              ) {
-                DialogHelper.successSnackBar(
-                  title: 'Email sent to $email',
-                  body: 'Please verify new email before updating.',
-                );
-              });
-            }
-            if (newPassword != null && newPassword != '') {
-              await _auth.currentUser?.updatePassword(newPassword);
-              await AccountService.instance.keepServerPassword(
-                _auth.currentUser!.uid,
-                newPassword,
-              );
-            }
-          } else if (googleProvider) {
-            final GoogleSignInAccount? gUser = await GoogleSignIn()
-                .signInSilently();
-            if (gUser != null) {
-              final gAuth = await gUser.authentication;
-              credential = GoogleAuthProvider.credential(
-                accessToken: gAuth.accessToken,
-                idToken: gAuth.idToken,
-              );
-              await _auth.currentUser?.reauthenticateWithCredential(credential);
-              if (newPassword != null || newPassword != '') {
-                credential = EmailAuthProvider.credential(
-                  email: _auth.currentUser!.email!,
-                  password: newPassword!,
-                );
-                await _auth.currentUser?.linkWithCredential(credential);
-              }
-            }
-          }
+      if (changesEmail && !hasPassword) {
+        throw AccountException('Set a password before changing your email.');
+      }
+      switch (signInProof(
+        hasPassword: hasPassword,
+        hasGoogle: accounts.firebaseHasGoogle,
+        currentPassword: currentPassword,
+      )) {
+        case SignInProof.password:
+          await user.reauthenticateWithCredential(
+            EmailAuthProvider.credential(
+              email: user.email!,
+              password: currentPassword!,
+            ),
+          );
+        case SignInProof.google:
+          await _reauthenticateWithGoogle(user);
+      }
+      if (changesPassword) {
+        if (hasPassword) {
+          await user.updatePassword(newPassword);
         } else {
-          DialogHelper.hideLoading();
-          DialogHelper.errorSnackBar(top: true, body: 'Invalid email.');
-          return false;
+          await user.linkWithCredential(
+            EmailAuthProvider.credential(
+              email: user.email!,
+              password: newPassword,
+            ),
+          );
         }
+        await accounts.keepServerPassword(user.uid, newPassword);
       }
-      return true;
-    } on FirebaseAuthException catch (e) {
-      if (kDebugMode) {
-        print('Error updating auth user information : $e');
+      if (changesEmail) {
+        await user.verifyBeforeUpdateEmail(email);
+        DialogHelper.successSnackBar(
+          title: 'Email sent to $email',
+          body: 'Please verify new email before updating.',
+        );
       }
     }
-    return false;
+    await user.updatePhotoURL(displayPicture);
+    await user.updateDisplayName(username);
+  }
+
+  /// Confirms [user] with the Google account linked to it.
+  ///
+  /// Never switches the phone to another Google account: Drive sync uses
+  /// the same one.
+  Future<void> _reauthenticateWithGoogle(User user) async {
+    final linked = user.providerData
+        .firstWhere((p) => p.providerId == GoogleAuthProvider.PROVIDER_ID)
+        .email;
+    final google = GoogleSignIn();
+    final GoogleSignInAccount? account;
+    try {
+      account = await google.signInSilently() ?? await google.signIn();
+    } on PlatformException catch (e) {
+      throw AccountException(e.message ?? 'Could not sign in to Google.');
+    }
+    if (account == null) {
+      throw AccountException('Google sign-in was cancelled.');
+    }
+    if (linked != null && account.email.toLowerCase() != linked.toLowerCase()) {
+      throw AccountException(
+        'This phone uses ${account.email} with Google, not $linked. Sign out '
+        'of Chirp, sign in with Google as $linked, then try again.',
+      );
+    }
+    final auth = await account.authentication;
+    try {
+      await user.reauthenticateWithCredential(
+        GoogleAuthProvider.credential(
+          accessToken: auth.accessToken,
+          idToken: auth.idToken,
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (e.code != 'invalid-credential' && e.code != 'user-mismatch') rethrow;
+      throw AccountException(
+        "Google couldn't confirm your account. Sign out and in again with "
+        'Google, then try again.',
+      );
+    }
   }
 
   /// The `logOut` function signs out the user, clears user data, and handles any FirebaseAuth

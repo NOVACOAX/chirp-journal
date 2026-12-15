@@ -4,6 +4,7 @@ import 'package:chirp_journal/models/user_model.dart';
 import 'package:chirp_journal/services/account.dart';
 import 'package:chirp_journal/widgets/dialog_helper_widget.dart';
 import 'package:chirp_journal/services/auth.dart';
+import 'package:chirp_journal/services/profile_save.dart';
 import 'package:chirp_journal/shared/variables.dart';
 // import 'package:path/path.dart' as path;
 
@@ -82,39 +83,39 @@ class Database {
     String? currentPassword,
     String? newPassword,
   }) async {
-    if (user.id != userData.value.id) return false;
+    if (user.id != userData.value.id) {
+      DialogHelper.errorSnackBar(body: 'Sign in again first.');
+      return false;
+    }
     if (AccountService.instance.isServer) {
       return _updateServerUser(user, currentPassword, newPassword);
     }
-    try {
-      if ((newPassword != null && newPassword.isNotEmpty) ||
-          userData.value.userName != user.userName ||
-          userData.value.email != user.email ||
-          userData.value.displayPicture != user.displayPicture) {
-        await Auth().updateUser(
-          username: user.userName,
-          email: user.email,
-          displayPicture: user.displayPicture,
-          currentPassword: currentPassword,
-          newPassword: newPassword,
-        );
-      }
-
-      await _usersRef.doc(user.id).update({
+    final signInChanged =
+        (newPassword != null && newPassword.isNotEmpty) ||
+        userData.value.userName != user.userName ||
+        userData.value.email != user.email ||
+        userData.value.displayPicture != user.displayPicture;
+    final error = await saveProfile(
+      updateSignIn: signInChanged
+          ? () => Auth().updateUser(
+              username: user.userName,
+              email: user.email,
+              displayPicture: user.displayPicture,
+              currentPassword: currentPassword,
+              newPassword: newPassword,
+            )
+          : null,
+      updateProfile: () => _usersRef.doc(user.id).update({
         "userName": user.userName,
         "email": user.email,
         "displayPicture": user.displayPicture,
         "driveBackup": user.driveBackup,
         "backupMedia": user.backupMedia,
         // "lastDriveBackup": user.lastDriveBackup,
-      });
-      return true;
-    } on FirebaseFirestore catch (e) {
-      if (kDebugMode) {
-        print('Failed to edit user information : $e');
-      }
-    }
-    return false;
+      }),
+    );
+    if (error != null) DialogHelper.errorSnackBar(body: error);
+    return error == null;
   }
 
   /// A server account keeps its profile on the server. Its email is its
