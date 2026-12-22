@@ -50,6 +50,19 @@ import 'package:path/path.dart' as path;
 import 'package:side_sheet/side_sheet.dart';
 import 'package:get_thumbnail_video/video_thumbnail.dart';
 
+/// What saving a photo or video to the phone's gallery asks for. iOS needs
+/// only add access (`Permission.mediaLibrary` is Apple Music, and declining
+/// it used to stop every save); Android 13 and later need nothing.
+@visibleForTesting
+List<Permission> galleryPermissions({
+  required bool ios,
+  required int androidVersion,
+}) => ios
+    ? [Permission.photosAddOnly]
+    : androidVersion < 13
+    ? [Permission.storage]
+    : [];
+
 class AppFunctions {
   /// The function `formatFirebaseTimestamp` takes a `Timestamp` object and a `TimeFormatType` enum as
   /// input, and returns a formatted string based on the specified time format.
@@ -2419,21 +2432,11 @@ class AppFunctions {
     }
 
     // * Request permission
-    final osVersion = _androidVersion();
-    List<Permission> permissions = [];
-    if (!Platform.isIOS) {
-      if (osVersion < 13) {
-        permissions.add(Permission.storage);
-      } else {
-        // permissions.add(Permission.storage);
-        // permissions.add(Permission.manageExternalStorage);
-      }
-    } else {
-      permissions.add(Permission.mediaLibrary);
-      // permissions.add(Permission.storage);
-    }
     if (await AppFunctions().requestPermission(
-          permissions: permissions,
+          permissions: galleryPermissions(
+            ios: Platform.isIOS,
+            androidVersion: _androidVersion(),
+          ),
           showDialog: true,
         ) ==
         true) {
