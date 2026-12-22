@@ -327,14 +327,11 @@ class AppFunctions {
     ),
   );
 
-  /// Whether photos and videos may be picked. Android needs no permission: the
-  /// system photo picker hands over only what the writer chose. Don't ask for
-  /// `Permission.photos` or `Permission.videos` there: Google Play doesn't
-  /// allow READ_MEDIA_IMAGES and READ_MEDIA_VIDEO for this, so they aren't in
-  /// the manifest and the request would always be denied.
-  Future<bool> _mayPickMedia() => requestPermission(
-    permissions: Platform.isIOS ? [Permission.mediaLibrary] : const [],
-  );
+  /// The Android release's major number ("14" is 14, "8.1.0" is 8), or 0 when
+  /// it can't be read. iPhones report "iOS 26.4": `int.parse` on that threw
+  /// before any picker opened. Only Android branches read it.
+  int _androidVersion() =>
+      int.tryParse(clientInformation!.osVersion.split('.').first) ?? 0;
 
   Future<List<File?>> _selectFiles({
     FileSelectType? type,
@@ -344,23 +341,26 @@ class AppFunctions {
     List<String>? fileExtensions,
     bool allowMultiple = true,
   }) async {
+    // * Picking photos and videos asks for no permission on either phone: the
+    // * system picker (Android's photo picker, iOS's PHPicker) hands over only
+    // * what the writer chose. Google Play doesn't allow READ_MEDIA_IMAGES and
+    // * READ_MEDIA_VIDEO for this, and on iOS `Permission.mediaLibrary` is
+    // * Apple Music access: declining it used to block every pick.
     final picker = ImagePicker();
     List<File> mediaList = [];
-    int osVersion = int.parse(clientInformation!.osVersion);
+    final osVersion = _androidVersion();
 
     if (type == FileSelectType.media) {
-      if (await _mayPickMedia()) {
-        DialogHelper.showLoading();
-        final pickedFiles = await picker.pickMultipleMedia(
-          imageQuality: 90,
-          requestFullMetadata: false,
-          limit: 10,
-        );
-        // final pickedFiles =
-        //     await picker.pickMultiImage(imageQuality: 90, limit: 10);
-        mediaList = pickedFiles.map((file) => File(file.path)).toList();
-        DialogHelper.hideLoading();
-      }
+      DialogHelper.showLoading();
+      final pickedFiles = await picker.pickMultipleMedia(
+        imageQuality: 90,
+        requestFullMetadata: false,
+        limit: 10,
+      );
+      // final pickedFiles =
+      //     await picker.pickMultiImage(imageQuality: 90, limit: 10);
+      mediaList = pickedFiles.map((file) => File(file.path)).toList();
+      DialogHelper.hideLoading();
     } else if (type == FileSelectType.photoCapture) {
       if (await requestPermission(permissions: [Permission.camera]) == true) {
         DialogHelper.showLoading();
@@ -390,55 +390,49 @@ class AppFunctions {
         DialogHelper.hideLoading();
       }
     } else if (type == FileSelectType.image) {
-      if (await _mayPickMedia()) {
-        DialogHelper.showLoading();
-        final pickedFiles = await picker.pickMultiImage(imageQuality: 90);
-        if (pickedFiles.length == 1) {
-          var file = pickedFiles.first;
-          File? image = await cropImage(
-            imgFile: File(file.path),
-            lockAspectRatio: lockAspectRatio,
-            ratioX: ratioX,
-            ratioY: ratioY,
-          );
-
-          if (image != null) {
-            mediaList.add(image);
-          }
-        } else if (pickedFiles.length > 1) {
-          mediaList = pickedFiles.map((file) => File(file.path)).toList();
-        }
-        DialogHelper.hideLoading();
-      }
-    } else if (type == FileSelectType.video) {
-      if (await _mayPickMedia()) {
-        DialogHelper.showLoading();
-        // final pickedFiles = await FilePicker.platform
-        //     .pickFiles(allowMultiple: allowMultiple, type: FileType.video);
-        // if (pickedFiles != null) {
-        //   mediaList =
-        //       pickedFiles.files.map((file) => File(file.path!)).toList();
-        // }
-        final pickedFile = await picker.pickVideo(source: ImageSource.gallery);
-        if (pickedFile != null) {
-          mediaList.add(File(pickedFile.path));
-        }
-        DialogHelper.hideLoading();
-      }
-    } else if (type == FileSelectType.videoCapture) {
-      if (await _mayPickMedia()) {
-        // TODO: finish this
-        DialogHelper.infoSnackBar(
-          title: 'Coming soon',
-          body: 'We are still working on this 😊',
+      DialogHelper.showLoading();
+      final pickedFiles = await picker.pickMultiImage(imageQuality: 90);
+      if (pickedFiles.length == 1) {
+        var file = pickedFiles.first;
+        File? image = await cropImage(
+          imgFile: File(file.path),
+          lockAspectRatio: lockAspectRatio,
+          ratioX: ratioX,
+          ratioY: ratioY,
         );
-        // final pickedFiles = await FilePicker.platform
-        //     .pickFiles(allowMultiple: true, type: FileType.video);
-        // if (pickedFiles != null) {
-        //   mediaList =
-        //       pickedFiles.files.map((file) => File(file.path!)).toList();
-        // }
+
+        if (image != null) {
+          mediaList.add(image);
+        }
+      } else if (pickedFiles.length > 1) {
+        mediaList = pickedFiles.map((file) => File(file.path)).toList();
       }
+      DialogHelper.hideLoading();
+    } else if (type == FileSelectType.video) {
+      DialogHelper.showLoading();
+      // final pickedFiles = await FilePicker.platform
+      //     .pickFiles(allowMultiple: allowMultiple, type: FileType.video);
+      // if (pickedFiles != null) {
+      //   mediaList =
+      //       pickedFiles.files.map((file) => File(file.path!)).toList();
+      // }
+      final pickedFile = await picker.pickVideo(source: ImageSource.gallery);
+      if (pickedFile != null) {
+        mediaList.add(File(pickedFile.path));
+      }
+      DialogHelper.hideLoading();
+    } else if (type == FileSelectType.videoCapture) {
+      // TODO: finish this
+      DialogHelper.infoSnackBar(
+        title: 'Coming soon',
+        body: 'We are still working on this 😊',
+      );
+      // final pickedFiles = await FilePicker.platform
+      //     .pickFiles(allowMultiple: true, type: FileType.video);
+      // if (pickedFiles != null) {
+      //   mediaList =
+      //       pickedFiles.files.map((file) => File(file.path!)).toList();
+      // }
     } else if (type == FileSelectType.audio) {
       if (await requestPermission(
             permissions: [
@@ -663,19 +657,15 @@ class AppFunctions {
                       ],
                     ),
                     onTap: () async {
-                      if (await _mayPickMedia()) {
-                        final pickedFiles = await FilePicker.platform.pickFiles(
-                          allowMultiple: allowMultiple,
-                          type: FileType.media,
-                        );
-                        if (pickedFiles != null) {
-                          mediaList = pickedFiles.files
-                              .map((file) => File(file.path!))
-                              .toList();
-                          Navigator.of(Get.overlayContext!).pop();
-                        } else {
-                          Navigator.of(Get.overlayContext!).pop();
-                        }
+                      final pickedFiles = await FilePicker.platform.pickFiles(
+                        allowMultiple: allowMultiple,
+                        type: FileType.media,
+                      );
+                      if (pickedFiles != null) {
+                        mediaList = pickedFiles.files
+                            .map((file) => File(file.path!))
+                            .toList();
+                        Navigator.of(Get.overlayContext!).pop();
                       } else {
                         Navigator.of(Get.overlayContext!).pop();
                       }
@@ -2429,7 +2419,7 @@ class AppFunctions {
     }
 
     // * Request permission
-    int osVersion = int.parse(clientInformation!.osVersion);
+    final osVersion = _androidVersion();
     List<Permission> permissions = [];
     if (!Platform.isIOS) {
       if (osVersion < 13) {

@@ -40,45 +40,47 @@ void main() {
     expect(manifest, isNot(contains('READ_MEDIA_VISUAL_USER_SELECTED')));
   });
 
-  // * Off iOS the app takes the Android path, so this covers it on any host.
-  testWidgets('photos and videos are picked without asking for permission', (
-    tester,
-  ) async {
-    final asked = <String>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
-      call,
-    ) async {
-      asked.add(call.method);
-      return call.method == 'checkPermissionStatus'
-          ? PermissionStatus.denied.index
-          : <int, int>{};
-    });
-    final realPicker = ImagePickerPlatform.instance;
-    final realInformation = clientInformation;
-    ImagePickerPlatform.instance = _FakePicker();
-    ClientInformation.mockOn(osVersion: '16');
-    clientInformation = await ClientInformation.fetch();
-    addTearDown(() {
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        channel,
-        null,
-      );
-      ImagePickerPlatform.instance = realPicker;
-      ClientInformation.mockOff();
-      clientInformation = realInformation;
-      ExternalActivity.reset();
-    });
-    await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
+  // * No platform branch: on iOS a declined Apple Music prompt
+  // * (`Permission.mediaLibrary`) used to block every pick.
+  // * iPhones report "iOS 26.4"; parsing that as an int threw before the
+  // * picker opened, so nothing happened when adding a photo.
+  for (final osVersion in ['16', 'iOS 26.4', '8.1.0']) {
+    testWidgets('photos and videos are picked without asking for permission '
+        '(osVersion $osVersion)', (tester) async {
+      final asked = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        asked.add(call.method);
+        return call.method == 'checkPermissionStatus'
+            ? PermissionStatus.denied.index
+            : <int, int>{};
+      });
+      final realPicker = ImagePickerPlatform.instance;
+      final realInformation = clientInformation;
+      ImagePickerPlatform.instance = _FakePicker();
+      clientInformation = ClientInformation()..osVersion = osVersion;
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        );
+        ImagePickerPlatform.instance = realPicker;
+        clientInformation = realInformation;
+        ExternalActivity.reset();
+      });
+      await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
 
-    Future<List<String>> pick(FileSelectType type) async {
-      final files = AppFunctions().selectFiles(type: type);
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      return [for (final file in await files) file!.path];
-    }
+      Future<List<String>> pick(FileSelectType type) async {
+        final files = AppFunctions().selectFiles(type: type);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        return [for (final file in await files) file!.path];
+      }
 
-    expect(await pick(FileSelectType.image), ['/a.jpg', '/b.jpg']);
-    expect(await pick(FileSelectType.video), ['/c.mp4']);
-    expect(asked, isEmpty);
-  });
+      expect(await pick(FileSelectType.image), ['/a.jpg', '/b.jpg']);
+      expect(await pick(FileSelectType.video), ['/c.mp4']);
+      expect(asked, isEmpty);
+    });
+  }
 }
