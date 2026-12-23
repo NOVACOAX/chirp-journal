@@ -24,7 +24,11 @@ class GoogleAuthTokens {
 }
 
 final googleSignIn = GoogleSignIn(
-  scopes: ['email', ...driveScopes],
+  // * Drive scopes only: both platforms ask for email anyway. On iOS
+  // * requestScopes compares scopes as plain strings, and Google grants
+  // * 'email' back as '.../auth/userinfo.email', so asking for 'email' showed
+  // * Google's screen again and then reported Drive access as refused.
+  scopes: driveScopes,
   // Web client ID from google-services.json (client_type: 3) — required for Drive access tokens on Android.
   serverClientId:
       '894340920056-0g6nb99cte2me9nd7188qgcfpvngi88n.apps.googleusercontent.com',
