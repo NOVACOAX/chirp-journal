@@ -18,6 +18,13 @@ class _FakePicker extends ImagePickerPlatform {
   }) async => [XFile('/a.jpg'), XFile('/b.jpg')];
 
   @override
+  Future<List<XFile>> getMedia({required MediaOptions options}) async {
+    expect(options.allowMultiple, isTrue);
+    expect(options.limit, isNull);
+    return [XFile('/a.jpg'), XFile('/c.mp4')];
+  }
+
+  @override
   Future<XFile?> getVideo({
     required ImageSource source,
     CameraDevice preferredCameraDevice = CameraDevice.rear,
@@ -80,6 +87,7 @@ void main() {
 
       expect(await pick(FileSelectType.image), ['/a.jpg', '/b.jpg']);
       expect(await pick(FileSelectType.video), ['/c.mp4']);
+      expect(await pick(FileSelectType.media), ['/a.jpg', '/c.mp4']);
       expect(asked, isEmpty);
     });
   }

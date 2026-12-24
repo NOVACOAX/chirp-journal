@@ -10,6 +10,7 @@ import 'package:chirp_journal/screens/settings/vault_settings.dart';
 import 'package:chirp_journal/screens/vault/vault_flows.dart';
 import 'package:chirp_journal/screens/vault/vault_setup_screen.dart';
 import 'package:chirp_journal/screens/vault/vault_unlock_screen.dart';
+import 'package:chirp_journal/services/vault/vault_biometric.dart';
 import 'package:chirp_journal/services/vault/vault_crypto.dart' as vc;
 import 'package:chirp_journal/services/vault/vault_entries.dart';
 import 'package:chirp_journal/services/vault/vault_key_record.dart';
@@ -18,6 +19,7 @@ import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:chirp_journal/widgets/drawers_widget.dart';
 import 'package:chirp_journal/widgets/vault/vault_button.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
@@ -436,6 +438,40 @@ void main() {
     await enterPin(tester, _pin);
     await tester.pump(const Duration(milliseconds: 400));
     expect(vault.fingerprintOn.value, isTrue);
+  });
+
+  screenTest('an iPhone with Face ID never says fingerprint', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            channel,
+            (call) async => switch (call.method) {
+              'kind' => 'face',
+              'available' || 'enable' => true,
+              _ => null,
+            },
+          );
+      await setUpVault(tester);
+      await host(tester, const VaultSettingsScreen());
+      await settle(tester);
+      expect(find.text('Use Face ID'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp('fingerprint', caseSensitive: false)),
+        findsNothing,
+      );
+
+      await tester.tap(find.text('Use Face ID'));
+      await tester.pump();
+      expect(find.text('Use Face ID?'), findsOneWidget);
+      expect(
+        find.textContaining('Anyone whose face is set up'),
+        findsOneWidget,
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      VaultBiometric.kind = BiometricKind.fingerprint;
+    }
   });
 
   screenTest('the fingerprint switch is hidden when the phone has none', (

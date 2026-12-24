@@ -15,6 +15,7 @@
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		42CFAC7130F54F8F3CB74D12 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0E27F86E7449F3D87AF125AA /* Assets.xcassets */; };
 		5C1D7E2A9B3F4A6E8D0C1B2A /* VaultChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D2E8F3BAC4F5B7F9E1D2C3B /* VaultChannel.swift */; };
+		5C1D7E2A9B3F4A6E8D0C1B2C /* CameraChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D2E8F3BAC4F5B7F9E1D2C3D /* CameraChannel.swift */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7B0B76A389FE0C55DD6BDF0A /* VideoChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DACAB4B452FAFB0719873AE /* VideoChannel.swift */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
@@ -80,6 +81,7 @@
 		514C36C44A62963A220178C3 /* ChirpWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChirpWidgets.swift; sourceTree = "<group>"; };
 		59E64E162E50809225409955 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		6D2E8F3BAC4F5B7F9E1D2C3B /* VaultChannel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultChannel.swift; sourceTree = "<group>"; };
+		6D2E8F3BAC4F5B7F9E1D2C3D /* CameraChannel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CameraChannel.swift; sourceTree = "<group>"; };
 		6DACAB4B452FAFB0719873AE /* VideoChannel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VideoChannel.swift; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -211,6 +213,7 @@
 				6DACAB4B452FAFB0719873AE /* VideoChannel.swift */,
 				22E68614B6C8796F30118767 /* DictationChannel.swift */,
 				6D2E8F3BAC4F5B7F9E1D2C3B /* VaultChannel.swift */,
+				6D2E8F3BAC4F5B7F9E1D2C3D /* CameraChannel.swift */,
 				E8E07F6AEFCD1802B5F92682 /* Runner.entitlements */,
 			);
 			path = Runner;
@@ -531,6 +534,7 @@
 				7B0B76A389FE0C55DD6BDF0A /* VideoChannel.swift in Sources */,
 				1A8B0CFF28F7DBE0D9A4CF0E /* DictationChannel.swift in Sources */,
 				5C1D7E2A9B3F4A6E8D0C1B2A /* VaultChannel.swift in Sources */,
+				5C1D7E2A9B3F4A6E8D0C1B2C /* CameraChannel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -6,6 +6,7 @@ import 'package:chirp_journal/services/draft_entries.dart';
 import 'package:chirp_journal/services/external_activity.dart';
 import 'package:chirp_journal/services/functions.dart';
 import 'package:chirp_journal/shared/variables.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 import 'package:permission_handler/permission_handler.dart';
 
@@ -49,6 +50,48 @@ Future<CapturedMedia> captureMedia(
     ),
   );
   return savePickedFiles(files, source, entry: entry, pickedSince: started);
+}
+
+/// Opens the photo and video picker (as many as the writer likes) and saves
+/// what was chosen for [entry]: the photos, then the videos. Empty if the
+/// user cancels.
+Future<List<CapturedMedia>> captureLibraryMedia({JournalModel? entry}) async {
+  final started = DateTime.now();
+  final files = await ExternalActivity.run(
+    () => AppFunctions().selectFiles(type: FileSelectType.media),
+  );
+  return saveLibraryFiles(files, entry: entry, pickedSince: started);
+}
+
+/// Saves a mix of photos and videos, each as its own kind.
+@visibleForTesting
+Future<List<CapturedMedia>> saveLibraryFiles(
+  List<File?> files, {
+  JournalModel? entry,
+  required DateTime pickedSince,
+}) async {
+  final photos = <File>[];
+  final videos = <File>[];
+  for (final file in files.nonNulls) {
+    (isVideoFile(file.path) ? videos : photos).add(file);
+  }
+  final batches = [
+    if (photos.isNotEmpty) (FileSelectType.image, photos),
+    if (videos.isNotEmpty) (FileSelectType.video, videos),
+  ];
+  final saved = <CapturedMedia>[];
+  for (final (i, (source, batch)) in batches.indexed) {
+    final media = await savePickedFiles(
+      batch,
+      source,
+      entry: entry,
+      // * Only once everything is saved: this deletes the picker's copies,
+      // * the next batch's too.
+      pickedSince: i == batches.length - 1 ? pickedSince : null,
+    );
+    if (!media.isEmpty) saved.add(media);
+  }
+  return saved;
 }
 
 /// Copies [files], picked or recorded for [source], into app storage for

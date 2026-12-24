@@ -9,6 +9,7 @@ import Flutter
   private var videoChannel: VideoChannel?
   private var dictationChannel: DictationChannel?
   private var vaultChannel: VaultChannel?
+  private var cameraChannel: CameraChannel?
 
   override func application(
     _ application: UIApplication,
@@ -33,6 +34,9 @@ import Flutter
     }
     if let registrar = plugins.registrar(forPlugin: "ChirpVaultChannel") {
       vaultChannel = VaultChannel(messenger: registrar.messenger())
+    }
+    if let registrar = plugins.registrar(forPlugin: "ChirpCameraChannel") {
+      cameraChannel = CameraChannel(messenger: registrar.messenger())
     }
     if let registrar = plugins.registrar(forPlugin: "ChirpDeviceChannel") {
       // chirp/device: what the on-device AI needs to know (see DeviceChannel.kt).

@@ -96,7 +96,7 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/widgets/badges/` | `BadgeArt`: badge trinkets in Nib's nest drawn in code, with glint, twinkle and trinket motion. CC BY-NC-SA like Nib |
 | `lib/services/let_go_log.dart` | `LetGoLog`: the times rants were let go, nothing else. Hive box `letgo_<uid>`; feeds the "Let go N times" line on `/moods`. |
 | `lib/services/tea.dart` | Tea entries: Add update heading, people names, the Keep it / Keep it in the vault sheet. |
-| `lib/services/vault/` | The vault: `VaultService` (set up, unlock, lock, idle and background lock, PIN, recovery code, fingerprint, sealing waiting entries), `VaultEntries` (opened entries in memory while unlocked), `vault_stub.dart` (seal and open a stub), `vault_media.dart` (`.cjm` media, `DecryptedMedia`, `VaultMediaQueue`), `vault_crypto.dart`, `vault_key_record.dart`, `pin_throttle.dart`, `vault_biometric.dart` (`chirp/vault`: fingerprint key, blank recents picture) |
+| `lib/services/vault/` | The vault: `VaultService` (set up, unlock, lock, idle and background lock, PIN, recovery code, fingerprint, sealing waiting entries), `VaultEntries` (opened entries in memory while unlocked), `vault_stub.dart` (seal and open a stub), `vault_media.dart` (`.cjm` media, `DecryptedMedia`, `VaultMediaQueue`), `vault_crypto.dart`, `vault_key_record.dart`, `pin_throttle.dart`, `vault_biometric.dart` (`chirp/vault`: fingerprint key, blank recents picture, and `BiometricKind`: take "Face ID" / "Touch ID" / "fingerprint" wording from it, never hard-code it) |
 | `lib/services/nib_rhymes.dart` | The rhymes Nib says after a let-go. CC BY-NC-SA. |
 | `lib/screens/rant/` | `RantPage` (`/rant`): the editor in draft mode, full screen over any layout. |
 | `lib/screens/vault/` | Vault setup and unlock screens, and `ensureVaultSetUp`, `ensureVaultUnlocked`, `askIncludeVault` |
@@ -116,6 +116,7 @@ Keep the version in the release commit only, not mixed into feature commits.
 | `lib/screens/map/` | `/map` (`MapScreen`, MapLibre + OpenFreeMap, clustered pins), `map_data.dart` (pure helpers), stack sheet, pick-on-map screen |
 | `lib/widgets/place_sheet.dart` | The editor's place sheet: rename, use where I am, choose on map, remove |
 | `lib/screens/settings/location_settings.dart` | Settings › Location: Save places, Look up place names, Find places from your photos |
+| `lib/services/quick_camera.dart` | `QuickCamera` over `chirp/camera` (`CameraChannel.swift`): on iPhones, Apple's camera under Chirp's own buttons, so there's no "Use Photo" step. Android and iPads get the stock camera |
 | `lib/services/clips.dart` | One second a day helpers, pure Dart: `clipsOnDay`, `clipForDay` (newest wins), `clipsByDay`, `clipFileName`, `clipLengthMs` |
 | `lib/services/clip_service.dart` | `ClipService`: saves a trimmed clip as today's (replacing the day's others), deletes one; `ClipSettings` (clip length 1–5 s) |
 | `lib/services/video_native.dart` | `VideoNative` over `chirp/video`: trim, duration, size, first frame, loudness, `makeMovie`, progress, cancel (`VideoChannel.kt` / `VideoChannel.swift`) |

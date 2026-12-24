@@ -23,6 +23,8 @@ final class VaultChannel {
       switch call.method {
       case "available":
         result(self.available())
+      case "kind":
+        result(self.kind())
       case "enable":
         guard let key = args?["key"] as? FlutterStandardTypedData, !uid.isEmpty else {
           result(false)
@@ -48,6 +50,17 @@ final class VaultChannel {
     return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
   }
 
+  /// "face", "touch" or "none". `biometryType` is only set after a check.
+  private func kind() -> String {
+    let context = LAContext()
+    _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+    switch context.biometryType {
+    case .faceID: return "face"
+    case .touchID: return "touch"
+    default: return "none"
+    }
+  }
+
   /// Marks that this phone has a copy for `uid`, so a missing item means
   /// the copy was destroyed rather than never made.
   private func markerKey(_ uid: String) -> String { "chirp.vault.on.\(uid)" }
@@ -57,7 +70,7 @@ final class VaultChannel {
     context.localizedFallbackTitle = ""
     context.evaluatePolicy(
       .deviceOwnerAuthenticationWithBiometrics,
-      localizedReason: "Use Face ID or Touch ID for your vault"
+      localizedReason: "Use \(kind() == "face" ? "Face ID" : "Touch ID") for your vault"
     ) { ok, _ in
       DispatchQueue.main.async {
         guard ok else {

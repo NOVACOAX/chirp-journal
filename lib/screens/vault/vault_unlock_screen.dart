@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chirp_journal/services/vault/vault_crypto.dart' as vc;
 import 'package:chirp_journal/services/vault/vault_entries.dart';
+import 'package:chirp_journal/services/vault/vault_biometric.dart';
 import 'package:chirp_journal/services/vault/vault_service.dart';
 import 'package:chirp_journal/widgets/vault/pin_pad.dart';
 import 'package:flutter/material.dart';
@@ -84,8 +85,8 @@ class _VaultUnlockScreenState extends State<VaultUnlockScreen> {
     if (!_vault.fingerprintOn.value) {
       setState(
         () => _error =
-            'Fingerprint unlock is off because the fingerprints on this '
-            'phone changed. Use your PIN.',
+            '${VaultBiometric.kind.labelCapital} unlock is off because '
+            '${VaultBiometric.kind.changed}. Use your PIN.',
       );
     }
   }
@@ -169,8 +170,8 @@ class _VaultUnlockScreenState extends State<VaultUnlockScreen> {
             if (_vault.fingerprintOn.value)
               TextButton.icon(
                 onPressed: _fingerprint,
-                icon: const Icon(Icons.fingerprint),
-                label: const Text('Use fingerprint'),
+                icon: Icon(VaultBiometric.kind.icon),
+                label: Text('Use ${VaultBiometric.kind.label}'),
               ),
             TextButton(
               onPressed: () => setState(() {

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:chirp_journal/models/journal_model.dart';
 import 'package:chirp_journal/screens/clips/trim_screen.dart';
 import 'package:chirp_journal/services/external_activity.dart';
+import 'package:chirp_journal/services/quick_camera.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -73,12 +74,12 @@ Future<bool> showAddClipSheet(DateTime day) async {
   switch (source) {
     case _ClipSource.record || _ClipSource.gallery:
       final picked = await ExternalActivity.run(
-        () => ImagePicker().pickVideo(
-          source: source == _ClipSource.record
-              ? ImageSource.camera
-              : ImageSource.gallery,
-          maxDuration: const Duration(seconds: 10),
-        ),
+        () => source == _ClipSource.record
+            ? QuickCamera.video(maxDuration: const Duration(seconds: 10))
+            : ImagePicker().pickVideo(
+                source: ImageSource.gallery,
+                maxDuration: const Duration(seconds: 10),
+              ),
       );
       path = picked?.path;
       temp = true;

@@ -7,10 +7,10 @@ import 'package:chirp_journal/widgets/vault/recovery_code_view.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-/// The fixed fingerprint warning.
-const fingerprintWarning =
-    'Anyone whose fingerprint or face is set up on this phone will be able '
-    'to open your vault.';
+/// The fixed warning before a fingerprint or face can open the vault.
+String get biometricWarning =>
+    'Anyone whose ${VaultBiometric.kind.who} is set up on this phone will be '
+    'able to open your vault.';
 
 /// Settings › Vault: PIN, fingerprint, lock time, recovery code, and what
 /// the vault doesn't protect against.
@@ -65,8 +65,8 @@ class _VaultSettingsScreenState extends State<VaultSettingsScreen> {
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Use fingerprint?'),
-        content: const Text(fingerprintWarning),
+        title: Text('Use ${VaultBiometric.kind.label}?'),
+        content: Text(biometricWarning),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -83,7 +83,7 @@ class _VaultSettingsScreenState extends State<VaultSettingsScreen> {
     final pin = await askForPin(context);
     if (pin == null) return;
     if (!await _vault.enableFingerprint(pin)) {
-      _say('${_refused()}. Fingerprint is still off.');
+      _say('${_refused()}. ${VaultBiometric.kind.labelCapital} is still off.');
     }
   }
 
@@ -131,12 +131,12 @@ class _VaultSettingsScreenState extends State<VaultSettingsScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Text('What the vault protects', style: theme.textTheme.titleSmall),
     ),
-    const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Text(
         "The vault keeps entries behind a PIN of your own, so people who "
         "pick up your phone can't read them, even if they know your "
-        "phone's PIN or their fingerprint opens it. It doesn't protect "
+        "phone's PIN or their ${VaultBiometric.kind.opens} opens it. It doesn't protect "
         'against everything:',
       ),
     ),
@@ -204,11 +204,9 @@ class _VaultSettingsScreenState extends State<VaultSettingsScreen> {
             ),
             if (_fingerprintAvailable)
               SwitchListTile(
-                secondary: const Icon(Icons.fingerprint),
-                title: const Text('Use fingerprint'),
-                subtitle: const Text(
-                  'Open the vault with a fingerprint or face',
-                ),
+                secondary: Icon(VaultBiometric.kind.icon),
+                title: Text('Use ${VaultBiometric.kind.label}'),
+                subtitle: Text(VaultBiometric.kind.subtitle),
                 value: _vault.fingerprintOn.value,
                 onChanged: _setFingerprint,
               ),

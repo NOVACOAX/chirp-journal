@@ -45,6 +45,7 @@ import 'package:chirp_journal/services/let_go_log.dart';
 import 'package:chirp_journal/services/streak_service.dart';
 import 'package:chirp_journal/services/sync/sync_service.dart';
 import 'package:chirp_journal/services/storage.dart';
+import 'package:chirp_journal/services/quick_camera.dart';
 import 'package:chirp_journal/shared/variables.dart';
 import 'package:path/path.dart' as path;
 import 'package:side_sheet/side_sheet.dart';
@@ -62,6 +63,21 @@ List<Permission> galleryPermissions({
     : androidVersion < 13
     ? [Permission.storage]
     : [];
+
+/// Whether a picked file is a video, by its extension.
+bool isVideoFile(String file) => const {
+  '.mp4',
+  '.mov',
+  '.m4v',
+  '.3gp',
+  '.3g2',
+  '.webm',
+  '.mkv',
+  '.avi',
+  '.ts',
+  '.mpg',
+  '.mpeg',
+}.contains(path.extension(file).toLowerCase());
 
 class AppFunctions {
   /// The function `formatFirebaseTimestamp` takes a `Timestamp` object and a `TimeFormatType` enum as
@@ -365,14 +381,14 @@ class AppFunctions {
 
     if (type == FileSelectType.media) {
       DialogHelper.showLoading();
-      final pickedFiles = await picker.pickMultipleMedia(
-        imageQuality: 90,
-        requestFullMetadata: false,
-        limit: 10,
-      );
-      // final pickedFiles =
-      //     await picker.pickMultiImage(imageQuality: 90, limit: 10);
-      mediaList = pickedFiles.map((file) => File(file.path)).toList();
+      final pickedFiles = await picker.pickMultipleMedia(imageQuality: 90);
+      if (pickedFiles.length == 1 && !isVideoFile(pickedFiles.first.path)) {
+        // * One photo on its own can be cropped, as with [image].
+        final image = await cropImage(imgFile: File(pickedFiles.first.path));
+        if (image != null) mediaList.add(image);
+      } else {
+        mediaList = pickedFiles.map((file) => File(file.path)).toList();
+      }
       DialogHelper.hideLoading();
     } else if (type == FileSelectType.photoCapture) {
       if (await requestPermission(permissions: [Permission.camera]) == true) {
@@ -381,21 +397,19 @@ class AppFunctions {
           var images = await picker.pickMultiImage(limit: 10, imageQuality: 90);
           mediaList = images.map((file) => File(file.path)).toList();
         } else {
-          var image = await picker
-              .pickImage(source: ImageSource.camera, imageQuality: 90)
-              .then((value) async {
-                if (value != null) {
-                  File? image = await cropImage(
-                    imgFile: File(value.path),
-                    lockAspectRatio: lockAspectRatio,
-                    ratioX: ratioX,
-                    ratioY: ratioY,
-                  );
-                  return image;
-                }
-                return null;
-                // Navigator.of(Get.overlayContext!).pop();
-              });
+          var image = await QuickCamera.photo().then((value) async {
+            if (value != null) {
+              File? image = await cropImage(
+                imgFile: File(value.path),
+                lockAspectRatio: lockAspectRatio,
+                ratioX: ratioX,
+                ratioY: ratioY,
+              );
+              return image;
+            }
+            return null;
+            // Navigator.of(Get.overlayContext!).pop();
+          });
           if (image != null) {
             mediaList.add(image);
           }

@@ -153,6 +153,46 @@ void main() {
     });
   });
 
+  group('saveLibraryFiles', () {
+    test('saves photos and videos picked together, each in its list', () async {
+      final e = entry('e1');
+      final saved = await saveLibraryFiles(
+        [picked('a.jpg'), picked('b.MOV'), picked('c.heic'), picked('d.mp4')],
+        entry: e,
+        pickedSince: DateTime.now(),
+      );
+      for (final media in saved) {
+        attachMedia(e, media);
+      }
+      expect(e.images, hasLength(2));
+      expect(e.videos, hasLength(2));
+      expect(filesIn(cache), isEmpty);
+    });
+
+    test('a rant keeps its videos while the picker\'s copies go', () async {
+      final e = entry('d1');
+      DraftEntries.start(e);
+      final photos = Directory(
+        '${cache.path}/0a1b2c3d-0000-4000-8000-000000000001',
+      );
+      final videos = Directory(
+        '${cache.path}/0a1b2c3d-0000-4000-8000-000000000002',
+      );
+      final saved = await saveLibraryFiles(
+        [picked('a.jpg', folder: photos), picked('b.mp4', folder: videos)],
+        entry: e,
+        pickedSince: DateTime.now(),
+      );
+      expect([for (final m in saved) m.kind], [Filetype.image, Filetype.video]);
+      expect(filesIn(cache), isEmpty);
+      expect(await pending(), hasLength(2));
+    });
+
+    test('nothing picked saves nothing', () async {
+      expect(await saveLibraryFiles([], pickedSince: DateTime.now()), isEmpty);
+    });
+  });
+
   group('Analytics', () {
     test('stays quiet while a draft is open', () async {
       DraftEntries.start(entry('d1'));

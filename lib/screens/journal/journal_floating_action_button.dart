@@ -58,12 +58,6 @@ class JournalFAB extends StatelessWidget {
         //   },
         // ),
         SpeedDialChild(
-          label: 'Select video',
-          labelBackgroundColor: Get.theme.colorScheme.surfaceContainerHighest,
-          labelStyle: TextStyle(color: Get.theme.colorScheme.onSurfaceVariant),
-          onTap: () => _add(FileSelectType.video),
-        ),
-        SpeedDialChild(
           label: 'Record audio',
           labelBackgroundColor: Get.theme.colorScheme.surfaceContainerHighest,
           labelStyle: TextStyle(color: Get.theme.colorScheme.onSurfaceVariant),
@@ -76,23 +70,36 @@ class JournalFAB extends StatelessWidget {
           onTap: () => _add(FileSelectType.photoCapture),
         ),
         SpeedDialChild(
-          label: 'Select photos',
+          label: 'Select media',
           labelBackgroundColor: Get.theme.colorScheme.surfaceContainerHighest,
           labelStyle: TextStyle(color: Get.theme.colorScheme.onSurfaceVariant),
-          onTap: () => _add(FileSelectType.image),
+          onTap: _addFromLibrary,
         ),
       ],
     );
   }
 
-  Future<void> _add(FileSelectType source) async {
-    // * A draft's (a rant's) files are tracked as they are saved.
-    final media = await captureMedia(source, entry: entry);
+  Future<void> _add(FileSelectType source) async =>
+      // * A draft's (a rant's) files are tracked as they are saved.
+      _attach([await captureMedia(source, entry: entry)]);
+
+  Future<void> _addFromLibrary() async =>
+      _attach(await captureLibraryMedia(entry: entry));
+
+  Future<void> _attach(List<CapturedMedia> added) async {
+    final media = [
+      for (final m in added)
+        if (!m.isEmpty) m,
+    ];
     if (media.isEmpty) return;
-    attachMedia(entry, media);
+    for (final m in media) {
+      attachMedia(entry, m);
+    }
     await JournalEntriesController.instance.saveEntriesToLocalStorage(entry);
-    if (media.kind == Filetype.image) {
-      unawaited(Places.instance.fillFromPhotos(entry, media.names));
+    for (final m in media) {
+      if (m.kind == Filetype.image) {
+        unawaited(Places.instance.fillFromPhotos(entry, m.names));
+      }
     }
   }
 }

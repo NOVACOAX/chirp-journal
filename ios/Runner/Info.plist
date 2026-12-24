@@ -57,7 +57,7 @@
 		<key>kTCCServiceMediaLibrary</key>
 		<string>Chirp Journal needs permission to access your media library.</string>
 		<key>NSFaceIDUsageDescription</key>
-		<string>Chirp Journal needs permission to use Face Id for app lock.</string>
+		<string>Chirp Journal needs permission to use Face ID for app lock and your vault.</string>
 		<key>UIApplicationSceneManifest</key>
 		<dict>
 			<key>UIApplicationSupportsMultipleScenes</key>
